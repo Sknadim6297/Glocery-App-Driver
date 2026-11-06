@@ -287,7 +287,10 @@ describe('Phase 6 completed delivery history', () => {
     }
     assert.equal(state.activeDelivery?.stage, 'en_route');
 
-    const completed = completeActiveDelivery(state, '3:00 PM');
+    const completed = completeActiveDelivery(state, '3:00 PM', {
+      deliveryOtpVerified: true,
+      deliveryOtpOrderId: orderId,
+    });
     assert.equal(completed.ok, true);
     if (!completed.ok) return;
     state = completed.next;
@@ -332,12 +335,25 @@ describe('Phase 6 completed delivery history', () => {
     assert.equal(state.activeDelivery?.payment, 'COD');
     assert.equal(state.activeDelivery?.collectAmount, '₹420');
 
-    const missingConfirm = completeActiveDelivery(state, '3:05 PM');
+    const missingOtp = completeActiveDelivery(state, '3:04 PM', {
+      cashCollectedConfirmed: true,
+    });
+    assert.equal(missingOtp.ok, false);
+    if (!missingOtp.ok) assert.equal(missingOtp.reason, 'otp_required');
+
+    const missingConfirm = completeActiveDelivery(state, '3:05 PM', {
+      deliveryOtpVerified: true,
+      deliveryOtpOrderId: orderId,
+    });
     assert.equal(missingConfirm.ok, false);
     if (missingConfirm.ok) return;
     assert.equal(missingConfirm.reason, 'cod_not_confirmed');
 
-    const done = completeActiveDelivery(state, '3:06 PM', { cashCollectedConfirmed: true });
+    const done = completeActiveDelivery(state, '3:06 PM', {
+      cashCollectedConfirmed: true,
+      deliveryOtpVerified: true,
+      deliveryOtpOrderId: orderId,
+    });
     assert.equal(done.ok, true);
     if (!done.ok) return;
     assert.equal(hasActiveDelivery(done.next), false);
@@ -360,11 +376,37 @@ describe('Phase 6 completed delivery history', () => {
       },
     };
 
-    const blocked = completeActiveDelivery(state, '3:10 PM', { cashCollectedConfirmed: true });
+    const blocked = completeActiveDelivery(state, '3:10 PM', {
+      cashCollectedConfirmed: true,
+      deliveryOtpVerified: true,
+      deliveryOtpOrderId: DEMO_ORDER_REQUESTS[0]!.id,
+    });
     assert.equal(blocked.ok, false);
     if (blocked.ok) return;
     assert.equal(blocked.reason, 'cod_missing');
     assert.equal(hasActiveDelivery(blocked.next), true);
+  });
+
+  it('rejects OTP verified for a different order id', () => {
+    let state = withCheckedInFeed();
+    const orderId = DEMO_ORDER_REQUESTS[0]!.id;
+    const accepted = acceptDemoOrder(state, orderId, true);
+    assert.equal(accepted.ok, true);
+    if (!accepted.ok) return;
+    state = clearBusyOrder(accepted.next);
+    for (let i = 0; i < 3; i += 1) {
+      const step = advanceDeliveryStage(state);
+      assert.equal(step.ok, true);
+      if (!step.ok) return;
+      state = clearBusyOrder(step.next);
+    }
+
+    const mismatched = completeActiveDelivery(state, '3:20 PM', {
+      deliveryOtpVerified: true,
+      deliveryOtpOrderId: 'OTHER-ORDER',
+    });
+    assert.equal(mismatched.ok, false);
+    if (!mismatched.ok) assert.equal(mismatched.reason, 'otp_order_mismatch');
   });
 });
 
@@ -403,7 +445,10 @@ describe('Phase 6 active-order conflict and sync', () => {
     assert.equal(blocked.ok, false);
     assert.equal(blocked.next.activeDelivery?.id, activeId);
 
-    const done = completeActiveDelivery(state, '4:10 PM');
+    const done = completeActiveDelivery(state, '4:10 PM', {
+      deliveryOtpVerified: true,
+      deliveryOtpOrderId: activeId,
+    });
     assert.equal(done.ok, true);
     if (!done.ok) return;
     assert.equal(hasActiveDelivery(done.next), false);
@@ -412,7 +457,10 @@ describe('Phase 6 active-order conflict and sync', () => {
 
   it('exposes empty active-delivery state after completion', () => {
     let state = withSeedActiveEnRoute();
-    const done = completeActiveDelivery(state, '5:00 PM');
+    const done = completeActiveDelivery(state, '5:00 PM', {
+      deliveryOtpVerified: true,
+      deliveryOtpOrderId: state.activeDelivery!.id,
+    });
     assert.equal(done.ok, true);
     if (!done.ok) return;
     assert.equal(hasActiveDelivery(done.next), false);

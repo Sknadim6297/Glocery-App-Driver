@@ -18,6 +18,8 @@ export type DemoAssignedStore = {
   address: string;
   hubCode: string;
   shiftLabel: string;
+  /** Scheduled weekly-off weekdays (0=Sun … 6=Sat). Schedule only — not fake attendance. */
+  weeklyOffDays: readonly number[];
 };
 
 /** Clearly labeled demo hub for check-in preview. */
@@ -27,6 +29,7 @@ export const DEMO_ASSIGNED_STORE: DemoAssignedStore = {
   address: 'Main Market Complex, Mayapur',
   hubCode: 'MB-HUB-01',
   shiftLabel: 'Today · 8:00 AM – 6:00 PM',
+  weeklyOffDays: [0],
 };
 
 export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {

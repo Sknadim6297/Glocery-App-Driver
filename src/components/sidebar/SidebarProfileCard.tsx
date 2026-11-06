@@ -18,12 +18,12 @@ export function SidebarProfileCard({
 }: SidebarProfileCardProps) {
   const hasEmployeeId = Boolean(employeeId?.trim());
 
+  const initial = (storeName.trim().charAt(0) || 'M').toUpperCase();
+
   return (
     <View style={styles.header} testID="sidebar-profile-card">
       <View style={styles.avatar} accessibilityElementsHidden>
-        <View style={styles.bikeBody} />
-        <View style={styles.bikeWheelLeft} />
-        <View style={styles.bikeWheelRight} />
+        <Text style={styles.avatarInitial}>{initial}</Text>
       </View>
 
       <View style={styles.copy}>
@@ -64,33 +64,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bikeBody: {
-    width: 22,
-    height: 10,
-    borderRadius: 3,
-    backgroundColor: CHARCOAL,
-  },
-  bikeWheelLeft: {
-    position: 'absolute',
-    left: 10,
-    bottom: 12,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 2,
-    borderColor: CHARCOAL,
-    backgroundColor: colors.white,
-  },
-  bikeWheelRight: {
-    position: 'absolute',
-    right: 10,
-    bottom: 12,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 2,
-    borderColor: CHARCOAL,
-    backgroundColor: colors.white,
+  avatarInitial: {
+    fontFamily: fonts.extrabold,
+    fontSize: 22,
+    lineHeight: 26,
+    color: CHARCOAL,
   },
   copy: {
     flex: 1,

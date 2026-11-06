@@ -4,6 +4,7 @@ import {
   useContext,
   useMemo,
   useState,
+  type Context,
   type ReactNode,
 } from 'react';
 
@@ -22,6 +23,7 @@ import {
   type CheckOutResult,
   type DemoDutySnapshot,
 } from '@/duty/demoDutyState';
+import type { ShiftRecord } from '@/duty/shiftAttendance';
 
 type DemoDutyContextValue = {
   approvalStatus: ApprovalStatus;
@@ -29,6 +31,9 @@ type DemoDutyContextValue = {
   assignedStore: DemoAssignedStore;
   checkInTime: string | null;
   checkOutTime: string | null;
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  shiftHistory: ShiftRecord[];
   dutyBusy: boolean;
   isCheckedIn: boolean;
   isApproved: boolean;
@@ -37,12 +42,27 @@ type DemoDutyContextValue = {
   simulateAdminRejectionPreview: () => void;
   simulateAdminSuspensionPreview: () => void;
   checkIn: (slideProgress: number, timeLabel?: string) => CheckInResult;
-  checkOut: (hasActiveDelivery: boolean, timeLabel?: string) => CheckOutResult;
+  checkOut: (
+    hasActiveDelivery: boolean,
+    timeLabel?: string,
+    options?: {
+      hasOutstandingCod?: boolean;
+      requireSettledCodBeforeCheckout?: boolean;
+      acknowledgePendingCod?: boolean;
+    },
+  ) => CheckOutResult;
   releaseDutyBusy: () => void;
   resetDutySession: () => void;
 };
 
-const DemoDutyContext = createContext<DemoDutyContextValue | null>(null);
+/** Keep one Context identity across Fast Refresh so providers/consumers do not desync. */
+const DUTY_CONTEXT_KEY = '__MayapurBazaarDriver_DemoDutyContext';
+const dutyGlobalStore = globalThis as typeof globalThis & {
+  [DUTY_CONTEXT_KEY]?: Context<DemoDutyContextValue | null>;
+};
+const DemoDutyContext =
+  dutyGlobalStore[DUTY_CONTEXT_KEY] ?? createContext<DemoDutyContextValue | null>(null);
+dutyGlobalStore[DUTY_CONTEXT_KEY] = DemoDutyContext;
 
 function formatNowLabel(): string {
   try {
@@ -81,10 +101,12 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
       reason: 'not_approved',
       next: createInitialDemoDuty(),
     };
+    const checkedInAt = new Date().toISOString();
     setState((prev) => {
       result = checkInDemoDuty(prev, {
         slideProgress,
         timeLabel: timeLabel ?? formatNowLabel(),
+        checkedInAt,
       });
       return result.next;
     });
@@ -92,16 +114,29 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const checkOut = useCallback(
-    (hasActiveDelivery: boolean, timeLabel?: string): CheckOutResult => {
+    (
+      hasActiveDelivery: boolean,
+      timeLabel?: string,
+      options?: {
+        hasOutstandingCod?: boolean;
+        requireSettledCodBeforeCheckout?: boolean;
+        acknowledgePendingCod?: boolean;
+      },
+    ): CheckOutResult => {
       let result: CheckOutResult = {
         ok: false,
         reason: 'not_checked_in',
         next: createInitialDemoDuty(),
       };
+      const checkedOutAt = new Date().toISOString();
       setState((prev) => {
         result = checkOutDemoDuty(prev, {
           hasActiveDelivery,
           timeLabel: timeLabel ?? formatNowLabel(),
+          checkedOutAt,
+          hasOutstandingCod: options?.hasOutstandingCod,
+          requireSettledCodBeforeCheckout: options?.requireSettledCodBeforeCheckout,
+          acknowledgePendingCod: options?.acknowledgePendingCod,
         });
         return result.next;
       });
@@ -125,6 +160,9 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
       assignedStore: state.assignedStore,
       checkInTime: state.checkInTime,
       checkOutTime: state.checkOutTime,
+      checkInAt: state.checkInAt,
+      checkOutAt: state.checkOutAt,
+      shiftHistory: state.shiftHistory,
       dutyBusy: state.dutyBusy,
       isCheckedIn: state.dutyStatus === 'checked_in',
       isApproved: state.approvalStatus === 'approved',

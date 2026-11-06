@@ -9,7 +9,6 @@ export type DriverMenuIcon =
   | 'referral'
   | 'bonus'
   | 'wallet'
-  | 'training'
   | 'profile'
   | 'loginHistory'
   | 'finance'
@@ -116,14 +115,6 @@ export const DRIVER_MENU_ITEMS: readonly DriverMenuItem[] = [
     icon: 'wallet',
     section: 'menu',
     matchPaths: ['/partner/asset-wallet'],
-  },
-  {
-    id: 'training',
-    label: 'My Training',
-    href: '/partner/training',
-    icon: 'training',
-    section: 'menu',
-    matchPaths: ['/partner/training'],
   },
   {
     id: 'profile',

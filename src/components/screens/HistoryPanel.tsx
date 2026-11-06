@@ -1,16 +1,16 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { DemoHistoryEntry } from '@/constants/dashboardDemo';
+import type { DemoHistoryEntry, DemoHistoryStatus } from '@/constants/dashboardDemo';
 import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
-
-type HistoryStatus = 'completed' | 'rejected';
 
 type HistoryOrder = {
   id: string;
   payment: string;
   total: string;
-  status: HistoryStatus;
+  status: DemoHistoryStatus;
   time: string;
+  destination?: string;
+  issueReason?: string;
 };
 
 const YESTERDAY_SEED: HistoryOrder[] = [
@@ -20,6 +20,7 @@ const YESTERDAY_SEED: HistoryOrder[] = [
     total: '₹290.00',
     status: 'completed',
     time: '4:18 PM',
+    destination: 'Temple Road lane 2',
   },
   {
     id: 'ACR148805',
@@ -27,6 +28,7 @@ const YESTERDAY_SEED: HistoryOrder[] = [
     total: '₹210.00',
     status: 'rejected',
     time: '10:50 AM',
+    destination: 'Guest House gate',
   },
 ];
 
@@ -38,6 +40,7 @@ type HistoryPanelProps = {
 /**
  * Premium order history — Slate Dispatch.
  * Merges shared demo history (including Active Delivery completions) into Today.
+ * Failed / returned are never counted as completed deliveries.
  */
 export function HistoryPanel({ entries = [] }: HistoryPanelProps) {
   const todayOrders: HistoryOrder[] = entries.map((entry) => ({
@@ -46,6 +49,8 @@ export function HistoryPanel({ entries = [] }: HistoryPanelProps) {
     total: entry.total,
     status: entry.status,
     time: entry.time,
+    destination: entry.destination,
+    issueReason: entry.issueReason,
   }));
 
   const sessionCompleted = entries.filter(
@@ -55,7 +60,10 @@ export function HistoryPanel({ entries = [] }: HistoryPanelProps) {
     (entry) => entry.source === 'seed' && entry.status === 'completed',
   ).length;
   const completedCount = seedCompleted + sessionCompleted + 2; // yesterday seed completed
-  const rejectedCount = entries.filter((e) => e.status === 'rejected').length + 1;
+  const unresolvedCount =
+    entries.filter(
+      (e) => e.status === 'rejected' || e.status === 'failed' || e.status === 'returned',
+    ).length + 1;
 
   const groups = [
     {
@@ -79,9 +87,9 @@ export function HistoryPanel({ entries = [] }: HistoryPanelProps) {
         </View>
         <View style={styles.summaryCard}>
           <Text style={[styles.summaryValue, styles.summaryValueMuted]}>
-            {String(rejectedCount).padStart(2, '0')}
+            {String(unresolvedCount).padStart(2, '0')}
           </Text>
-          <Text style={styles.summaryLabel}>Rejected</Text>
+          <Text style={styles.summaryLabel}>Failed / other</Text>
         </View>
         <View style={[styles.summaryCard, styles.summaryCardAccent]}>
           <Text style={styles.summaryValueAccent}>Week</Text>
@@ -136,10 +144,23 @@ export function HistoryPanel({ entries = [] }: HistoryPanelProps) {
                     <Text style={styles.metaValue}>{order.payment}</Text>
                   </View>
                   <View style={styles.metaColRight}>
-                    <Text style={styles.metaLabel}>Total payment</Text>
+                    <Text style={styles.metaLabel}>
+                      {order.status === 'completed' ? 'Total payment' : 'Reference'}
+                    </Text>
                     <Text style={styles.totalValue}>{order.total}</Text>
                   </View>
                 </View>
+
+                {order.destination ? (
+                  <Text style={styles.destination} numberOfLines={2}>
+                    {order.destination}
+                  </Text>
+                ) : null}
+                {order.issueReason ? (
+                  <Text style={styles.issueReason} numberOfLines={2}>
+                    Issue: {order.issueReason}
+                  </Text>
+                ) : null}
 
                 <Text style={styles.timeStamp}>{order.time}</Text>
               </Pressable>
@@ -151,15 +172,53 @@ export function HistoryPanel({ entries = [] }: HistoryPanelProps) {
   );
 }
 
-function StatusPill({ status }: { status: HistoryStatus }) {
+function statusLabel(status: DemoHistoryStatus): string {
+  switch (status) {
+    case 'completed':
+      return 'Delivered';
+    case 'failed':
+      return 'Failed';
+    case 'returned':
+      return 'Returned to Store';
+    case 'rejected':
+      return 'Rejected';
+  }
+}
+
+function StatusPill({ status }: { status: DemoHistoryStatus }) {
   const completed = status === 'completed';
+  const returned = status === 'returned';
   return (
     <View
-      style={[styles.statusPill, completed ? styles.statusCompleted : styles.statusRejected]}
-      accessibilityLabel={completed ? 'Completed' : 'Rejected'}>
-      <View style={[styles.statusDot, completed ? styles.dotCompleted : styles.dotRejected]} />
-      <Text style={[styles.statusText, completed ? styles.statusTextOk : styles.statusTextBad]}>
-        {completed ? 'Completed' : 'Rejected'}
+      style={[
+        styles.statusPill,
+        completed
+          ? styles.statusCompleted
+          : returned
+            ? styles.statusReturned
+            : styles.statusRejected,
+      ]}
+      accessibilityLabel={statusLabel(status)}>
+      <View
+        style={[
+          styles.statusDot,
+          completed
+            ? styles.dotCompleted
+            : returned
+              ? styles.dotReturned
+              : styles.dotRejected,
+        ]}
+      />
+      <Text
+        style={[
+          styles.statusText,
+          completed
+            ? styles.statusTextOk
+            : returned
+              ? styles.statusTextReturned
+              : styles.statusTextBad,
+        ]}>
+        {statusLabel(status)}
       </Text>
     </View>
   );
@@ -340,6 +399,9 @@ const styles = StyleSheet.create({
   statusRejected: {
     backgroundColor: '#FCECEE',
   },
+  statusReturned: {
+    backgroundColor: '#FFF1D6',
+  },
   statusDot: {
     width: 7,
     height: 7,
@@ -351,6 +413,9 @@ const styles = StyleSheet.create({
   dotRejected: {
     backgroundColor: colors.danger,
   },
+  dotReturned: {
+    backgroundColor: colors.warning,
+  },
   statusText: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
@@ -361,6 +426,21 @@ const styles = StyleSheet.create({
   },
   statusTextBad: {
     color: colors.danger,
+  },
+  statusTextReturned: {
+    color: colors.warning,
+  },
+  destination: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
+  },
+  issueReason: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.primaryInk,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

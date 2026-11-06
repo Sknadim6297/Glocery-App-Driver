@@ -64,6 +64,48 @@ export type DemoOrderRequest = {
   offerDeadlineAt?: number;
 };
 
+/** Local failed-delivery issue taxonomy (frontend workflow). */
+export type DeliveryIssueReason =
+  | 'customer_unavailable'
+  | 'customer_refused'
+  | 'incorrect_address'
+  | 'customer_cancellation'
+  | 'damaged_items'
+  | 'missing_items'
+  | 'store_package_issue'
+  | 'other';
+
+export type DeliveryIssueStatus =
+  | 'reported'
+  | 'retry_eligible'
+  | 'returning'
+  | 'escalated'
+  | 'resolved_failed'
+  | 'resolved_returned';
+
+export type DeliveryIssueRecord = {
+  orderId: string;
+  reason: DeliveryIssueReason;
+  notes: string;
+  reportedAt: number;
+  status: DeliveryIssueStatus;
+  escalated: boolean;
+};
+
+export type ReturnStage =
+  | 'return_initiated'
+  | 'returning_to_store'
+  | 'arrived_at_store'
+  | 'handover_pending'
+  | 'return_completed';
+
+export type ReturnFlowState = {
+  orderId: string;
+  stage: ReturnStage;
+  reason: DeliveryIssueReason;
+  handoverConfirmed: boolean;
+};
+
 export type DemoActiveDelivery = {
   id: string;
   stage: DeliveryStage;
@@ -80,6 +122,20 @@ export type DemoActiveDelivery = {
   itemsSummary: string;
   storePhone?: string;
   customerPhone?: string;
+  /** Latest reported delivery issue for this active order (if any). */
+  issue?: DeliveryIssueRecord | null;
+  /** Active return-to-store workflow — keeps the delivery slot occupied. */
+  returnFlow?: ReturnFlowState | null;
+  /** Successful dialer opens recorded locally (not call outcome). */
+  contactAttempts?: number;
+  /** How many times delivery was retried after an eligible issue. */
+  retryCount?: number;
+  /**
+   * Cash was marked collected before a failed/return path.
+   * Flags reconciliation — never treated as completed COD settlement.
+   */
+  codCashRecorded?: boolean;
+  codReconciliationNeeded?: boolean;
 };
 
 /** Driver-facing workflow steps before completion (excludes delivered). */
@@ -90,13 +146,23 @@ export const DRIVER_PROGRESS_STAGES: readonly DeliveryStage[] = [
   'en_route',
 ] as const;
 
+export type DemoHistoryStatus = 'completed' | 'failed' | 'returned' | 'rejected';
+
 export type DemoHistoryEntry = {
   id: string;
   payment: string;
   total: string;
-  status: 'completed' | 'rejected';
+  status: DemoHistoryStatus;
   time: string;
   source: 'seed' | 'session';
+  /** Drop-off / destination label when available. */
+  destination?: string;
+  /** Issue reason label when failed or returned. */
+  issueReason?: string;
+  /** True when COD cash was recorded but delivery did not complete successfully. */
+  codReconciliationNeeded?: boolean;
+  /** Earnings credited only for successful completed deliveries. */
+  earningsCredited?: boolean;
 };
 
 export const DEMO_TODAY_STATS = {
@@ -115,6 +181,7 @@ export const DEMO_SEED_ACTIVE_DELIVERY: DemoActiveDelivery = {
   pickup: 'Mayapur Bazaar Hub',
   pickupAddress: 'Main Market Complex, Mayapur',
   dropoff: 'Goshala Road, Mayapur',
+  customerName: 'Sourav Mitra',
   distance: '2.8 km',
   payout: '₹95',
   eta: '12 min',
@@ -144,6 +211,8 @@ export const DEMO_HISTORY_SEED: DemoHistoryEntry[] = [
     status: 'completed',
     time: '2:14 PM',
     source: 'seed',
+    destination: 'Goshala Road, Mayapur',
+    earningsCredited: true,
   },
   {
     id: 'ACR148851',
@@ -152,6 +221,8 @@ export const DEMO_HISTORY_SEED: DemoHistoryEntry[] = [
     status: 'completed',
     time: '12:40 PM',
     source: 'seed',
+    destination: 'Yoga Pith Road',
+    earningsCredited: true,
   },
   {
     id: 'ACR148832',
@@ -160,6 +231,8 @@ export const DEMO_HISTORY_SEED: DemoHistoryEntry[] = [
     status: 'completed',
     time: '7:22 PM',
     source: 'seed',
+    destination: 'Nabadwip Ghat Road',
+    earningsCredited: true,
   },
 ];
 
@@ -169,6 +242,7 @@ export const DEMO_ORDER_REQUESTS: DemoOrderRequest[] = [
     pickup: 'Mayapur Bazaar Hub',
     pickupAddress: 'Main Market Complex, Mayapur',
     dropoff: 'Yoga Pith Road, near Guest House',
+    customerName: 'Ananya Das',
     distance: '2.4 km',
     payout: '₹85',
     eta: '18 min',
@@ -182,6 +256,7 @@ export const DEMO_ORDER_REQUESTS: DemoOrderRequest[] = [
     pickup: 'Iskcon Temple Gate',
     pickupAddress: 'Temple Road entrance counter',
     dropoff: 'Bhaktisiddhanta Road',
+    customerName: 'Rahul Sen',
     distance: '3.1 km',
     payout: '₹110',
     collectAmount: '₹420',
@@ -196,6 +271,7 @@ export const DEMO_ORDER_REQUESTS: DemoOrderRequest[] = [
     pickup: 'Mayapur Bazaar Hub',
     pickupAddress: 'Cold storage bay B2',
     dropoff: 'Nabadwip Ghat Road',
+    customerName: 'Priya Ghosh',
     distance: '4.0 km',
     payout: '₹130',
     eta: '28 min',

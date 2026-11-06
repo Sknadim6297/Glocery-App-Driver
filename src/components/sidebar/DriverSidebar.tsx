@@ -22,6 +22,7 @@ import { LogoutConfirmation } from '@/components/driver/LogoutConfirmation';
 import { SidebarMenuItem } from '@/components/sidebar/SidebarMenuItem';
 import { SidebarProfileCard } from '@/components/sidebar/SidebarProfileCard';
 import { colors, fonts, motion, space, typeScale } from '@/constants/theme';
+import { useCodLedger } from '@/context/CodLedgerContext';
 import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
@@ -57,6 +58,11 @@ export function DriverSidebar() {
     assignedStore,
   } = useDemoDuty();
   const { activeDelivery, onDutyCheckOut, refresh } = useDemoOrders();
+  const {
+    hasOutstandingCod,
+    requireSettledCodBeforeCheckout,
+    pendingSettlementLabel,
+  } = useCodLedger();
   const [logoutVisible, setLogoutVisible] = useState(false);
   const [checkoutVisible, setCheckoutVisible] = useState(false);
 
@@ -132,8 +138,12 @@ export function DriverSidebar() {
     router.replace('/welcome');
   }
 
-  function onConfirmCheckout() {
-    const result = checkOut(activeDelivery != null);
+  function onConfirmCheckout(acknowledgePendingCod: boolean) {
+    const result = checkOut(activeDelivery != null, undefined, {
+      hasOutstandingCod,
+      requireSettledCodBeforeCheckout,
+      acknowledgePendingCod,
+    });
     if (!result.ok) {
       releaseDutyBusy();
       return;
@@ -219,6 +229,9 @@ export function DriverSidebar() {
         visible={checkoutVisible}
         checkInTime={checkInTime}
         blockedByActiveDelivery={activeDelivery != null}
+        blockedByCodSettlement={hasOutstandingCod && requireSettledCodBeforeCheckout}
+        hasOutstandingCod={hasOutstandingCod}
+        pendingCodLabel={pendingSettlementLabel}
         onCancel={() => setCheckoutVisible(false)}
         onConfirm={onConfirmCheckout}
       />

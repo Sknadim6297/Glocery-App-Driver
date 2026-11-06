@@ -16,7 +16,7 @@ import {
 describe('driverMenu config', () => {
   it('exposes Flipkart-style menu entries including duty action and essentials', () => {
     assert.equal(DRIVER_MENU_ITEMS.length, DRIVER_MENU_COUNT);
-    assert.equal(DRIVER_MENU_COUNT, 22);
+    assert.equal(DRIVER_MENU_COUNT, 21);
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.isDutyAction));
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.id === 'home'));
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.id === 'new-orders'));

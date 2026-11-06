@@ -5,13 +5,23 @@ import {
   type DemoAssignedStore,
   type DutyStatus,
 } from '@/constants/dutyDemo';
+import {
+  appendCompletedShift,
+  type ShiftRecord,
+} from '@/duty/shiftAttendance';
 
 export type DemoDutySnapshot = {
   approvalStatus: ApprovalStatus;
   dutyStatus: DutyStatus;
   assignedStore: DemoAssignedStore;
+  /** Display label for UI (device-local time string). */
   checkInTime: string | null;
   checkOutTime: string | null;
+  /** ISO timestamp for duration / attendance math. */
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  /** Completed shifts only — never invented. */
+  shiftHistory: ShiftRecord[];
   /** Prevents duplicate check-in / check-out commits */
   dutyBusy: boolean;
 };
@@ -28,8 +38,14 @@ export type CheckOutResult =
   | { ok: true; next: DemoDutySnapshot }
   | {
       ok: false;
-      reason: 'not_checked_in' | 'busy' | 'active_delivery';
+      reason:
+        | 'not_checked_in'
+        | 'busy'
+        | 'active_delivery'
+        | 'cod_settlement_required'
+        | 'cod_ack_required';
       next: DemoDutySnapshot;
+      message?: string;
     };
 
 export function createInitialDemoDuty(): DemoDutySnapshot {
@@ -39,6 +55,9 @@ export function createInitialDemoDuty(): DemoDutySnapshot {
     assignedStore: { ...DEMO_ASSIGNED_STORE },
     checkInTime: null,
     checkOutTime: null,
+    checkInAt: null,
+    checkOutAt: null,
+    shiftHistory: [],
     dutyBusy: false,
   };
 }
@@ -72,6 +91,8 @@ export function submitDemoRegistration(state: DemoDutySnapshot): DemoDutySnapsho
     dutyStatus: 'checked_out',
     checkInTime: null,
     checkOutTime: null,
+    checkInAt: null,
+    checkOutAt: null,
     dutyBusy: false,
   };
 }
@@ -87,6 +108,8 @@ export function simulateAdminApproval(state: DemoDutySnapshot): DemoDutySnapshot
     dutyStatus: 'checked_out',
     checkInTime: null,
     checkOutTime: null,
+    checkInAt: null,
+    checkOutAt: null,
     dutyBusy: false,
   };
 }
@@ -101,6 +124,8 @@ export function simulateAdminRejection(state: DemoDutySnapshot): DemoDutySnapsho
     dutyStatus: 'checked_out',
     checkInTime: null,
     checkOutTime: null,
+    checkInAt: null,
+    checkOutAt: null,
     dutyBusy: false,
   };
 }
@@ -115,13 +140,15 @@ export function simulateAdminSuspension(state: DemoDutySnapshot): DemoDutySnapsh
     dutyStatus: 'checked_out',
     checkInTime: null,
     checkOutTime: null,
+    checkInAt: null,
+    checkOutAt: null,
     dutyBusy: false,
   };
 }
 
 export function checkInDemoDuty(
   state: DemoDutySnapshot,
-  options: { slideProgress: number; timeLabel: string },
+  options: { slideProgress: number; timeLabel: string; checkedInAt?: string },
 ): CheckInResult {
   if (!canCheckIn(state.approvalStatus)) {
     return { ok: false, reason: 'not_approved', next: state };
@@ -141,6 +168,8 @@ export function checkInDemoDuty(
     dutyStatus: 'checked_in',
     checkInTime: options.timeLabel,
     checkOutTime: null,
+    checkInAt: options.checkedInAt ?? new Date().toISOString(),
+    checkOutAt: null,
     dutyBusy: true,
   };
   return { ok: true, next };
@@ -148,7 +177,17 @@ export function checkInDemoDuty(
 
 export function checkOutDemoDuty(
   state: DemoDutySnapshot,
-  options: { hasActiveDelivery: boolean; timeLabel: string },
+  options: {
+    hasActiveDelivery: boolean;
+    timeLabel: string;
+    checkedOutAt?: string;
+    /** Outstanding COD cash still with the driver. */
+    hasOutstandingCod?: boolean;
+    /** Strict store policy — settle COD before checkout. */
+    requireSettledCodBeforeCheckout?: boolean;
+    /** Soft policy acknowledgment that pending COD remains. */
+    acknowledgePendingCod?: boolean;
+  },
 ): CheckOutResult {
   if (state.dutyStatus !== 'checked_in') {
     return { ok: false, reason: 'not_checked_in', next: state };
@@ -159,11 +198,45 @@ export function checkOutDemoDuty(
   if (options.hasActiveDelivery) {
     return { ok: false, reason: 'active_delivery', next: state };
   }
+  if (options.hasOutstandingCod) {
+    if (options.requireSettledCodBeforeCheckout) {
+      return {
+        ok: false,
+        reason: 'cod_settlement_required',
+        next: state,
+        message: 'Settle pending COD cash with the store before checking out.',
+      };
+    }
+    if (!options.acknowledgePendingCod) {
+      return {
+        ok: false,
+        reason: 'cod_ack_required',
+        next: state,
+        message:
+          'You still hold unsettled COD cash. Acknowledge the pending obligation to check out.',
+      };
+    }
+  }
+
+  const checkOutAt = options.checkedOutAt ?? new Date().toISOString();
+  const checkInAt = state.checkInAt;
+  let shiftHistory = state.shiftHistory;
+
+  if (checkInAt) {
+    shiftHistory = appendCompletedShift(state.shiftHistory, {
+      storeId: state.assignedStore.id,
+      storeName: state.assignedStore.name,
+      checkInAt,
+      checkOutAt,
+    });
+  }
 
   const next: DemoDutySnapshot = {
     ...state,
     dutyStatus: 'checked_out',
     checkOutTime: options.timeLabel,
+    checkOutAt,
+    shiftHistory,
     dutyBusy: true,
   };
   return { ok: true, next };
@@ -174,13 +247,15 @@ export function clearDutyBusy(state: DemoDutySnapshot): DemoDutySnapshot {
   return { ...state, dutyBusy: false };
 }
 
-/** Logout / session end — never silently keep a verified shift. */
+/** Logout / session end — never silently keep an open verified shift. History preserved. */
 export function resetDutyOnSignOut(state: DemoDutySnapshot): DemoDutySnapshot {
   return {
     ...state,
     dutyStatus: 'checked_out',
     checkInTime: null,
     checkOutTime: null,
+    checkInAt: null,
+    checkOutAt: null,
     dutyBusy: false,
   };
 }

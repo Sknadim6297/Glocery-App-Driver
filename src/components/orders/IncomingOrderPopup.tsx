@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { OfferRadarTimer } from '@/components/orders/OfferRadarTimer';
 import { INCOMING_ORDER_ALERT_MS } from '@/constants/incomingOrderAlert';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import type { IncomingAlertOrder } from '@/orders/incomingOrderAlertLogic';
@@ -22,6 +21,7 @@ import {
 const CHARCOAL = '#1C1C1C';
 const TOTAL_SECONDS = Math.round(INCOMING_ORDER_ALERT_MS / 1000);
 const EXIT_MS = 280;
+const URGENT_SECONDS = 5;
 
 type IncomingOrderPopupProps = {
   visible: boolean;
@@ -68,6 +68,7 @@ export function IncomingOrderPopup({
   const declineDisabled = busy || popupOnly || !order || exitRequested;
   const acceptDisabled = !canAccept || busy || popupOnly || !order || exitRequested;
   const show = visible && order != null;
+  const urgent = secondsLeft <= URGENT_SECONDS;
 
   useEffect(() => {
     if (!show || deadlineAt <= 0) return;
@@ -148,14 +149,23 @@ export function IncomingOrderPopup({
 
           <View style={styles.header}>
             <Text style={styles.liveBadge}>NEW REQUEST</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              onPress={onDismiss}
-              style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
-              testID="incoming-order-close">
-              <Text style={styles.closeText}>✕</Text>
-            </Pressable>
+            <View style={styles.headerRight}>
+              <Text
+                style={[styles.countdown, urgent && styles.countdownUrgent]}
+                accessibilityLabel={`Offer expires in ${secondsLeft} seconds`}
+                testID="incoming-countdown">
+                {secondsLeft}
+                <Text style={[styles.countdownUnit, urgent && styles.countdownUrgent]}>s</Text>
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                onPress={onDismiss}
+                style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
+                testID="incoming-order-close">
+                <Text style={styles.closeText}>✕</Text>
+              </Pressable>
+            </View>
           </View>
 
           <View style={styles.card} testID={`incoming-order-${order?.id}`}>
@@ -223,17 +233,6 @@ export function IncomingOrderPopup({
             </Pressable>
           </View>
 
-          <View style={styles.countdownBlock}>
-            <Text style={styles.countdown} testID="incoming-countdown">
-              {secondsLeft}s
-            </Text>
-            <OfferRadarTimer
-              deadlineAt={deadlineAt}
-              compact
-              testID="incoming-radar-timer"
-            />
-          </View>
-
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="View all new orders"
@@ -243,10 +242,13 @@ export function IncomingOrderPopup({
             <Text style={styles.viewAllText}>View all in New Orders</Text>
           </Pressable>
 
-          <View style={styles.progressTrack}>
+          <View
+            style={[styles.progressTrack, urgent && styles.progressTrackUrgent]}
+            accessibilityElementsHidden>
             <Animated.View
               style={[
                 styles.progressFill,
+                urgent && styles.progressFillUrgent,
                 {
                   width: progress.interpolate({
                     inputRange: [0, 1],
@@ -289,6 +291,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: space.sm,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
   },
   liveBadge: {
     fontFamily: fonts.extrabold,
@@ -425,17 +433,25 @@ const styles = StyleSheet.create({
     fontSize: typeScale.label.size,
     color: colors.ink,
   },
-  countdownBlock: {
-    alignItems: 'center',
-    gap: space.sm,
-  },
   countdown: {
-    alignSelf: 'center',
+    minWidth: 44,
+    textAlign: 'right',
     fontFamily: fonts.extrabold,
-    fontSize: 34,
-    lineHeight: 40,
+    fontSize: 28,
+    lineHeight: 32,
     color: CHARCOAL,
-    letterSpacing: -0.5,
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  countdownUnit: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    lineHeight: 32,
+    color: colors.textSecondary,
+    letterSpacing: 0,
+  },
+  countdownUrgent: {
+    color: colors.danger,
   },
   disabled: {
     opacity: 0.45,
@@ -457,9 +473,15 @@ const styles = StyleSheet.create({
     marginHorizontal: -space.lg,
     backgroundColor: colors.borderSubtle,
   },
+  progressTrackUrgent: {
+    backgroundColor: 'rgba(196, 43, 54, 0.16)',
+  },
   progressFill: {
     height: 4,
     backgroundColor: colors.primary,
+  },
+  progressFillUrgent: {
+    backgroundColor: colors.danger,
   },
   pressed: {
     opacity: 0.88,

@@ -23,13 +23,23 @@ const SNAPSHOT = [
 type EarningPanelProps = {
   period: (typeof PERIODS)[number];
   onPeriodChange: (period: (typeof PERIODS)[number]) => void;
+  /** COD cash in hand — owed to store, not driver earnings. */
+  codCashInHandLabel?: string;
+  /** Unsettled COD pending handover. */
+  codPendingLabel?: string;
 };
 
 /**
  * Premium earnings desk — Slate Dispatch.
  * Ink hero, brass accents, clean daily ledger. UI preview only.
+ * COD figures are store obligations and are never mixed into driver earnings.
  */
-export function EarningPanel({ period, onPeriodChange }: EarningPanelProps) {
+export function EarningPanel({
+  period,
+  onPeriodChange,
+  codCashInHandLabel,
+  codPendingLabel,
+}: EarningPanelProps) {
   return (
     <View style={styles.root}>
       <LinearGradient
@@ -40,7 +50,7 @@ export function EarningPanel({ period, onPeriodChange }: EarningPanelProps) {
         <View style={styles.heroGlow} />
         <View style={styles.heroTop}>
           <View style={styles.heroCopy}>
-            <Text style={styles.heroEyebrow}>Total earnings</Text>
+            <Text style={styles.heroEyebrow}>Driver earnings</Text>
             <Text style={styles.heroAmount}>₹1,800</Text>
             <Text style={styles.heroMeta}>Settled this {period.toLowerCase()}</Text>
           </View>
@@ -83,6 +93,17 @@ export function EarningPanel({ period, onPeriodChange }: EarningPanelProps) {
           </View>
         ))}
       </View>
+
+      {(codCashInHandLabel || codPendingLabel) && (
+        <View style={styles.codStrip} testID="earning-cod-strip">
+          <Text style={styles.codStripTitle}>COD (owed to store)</Text>
+          <Text style={styles.codStripLine}>Cash in hand · {codCashInHandLabel ?? '₹0.00'}</Text>
+          <Text style={styles.codStripLine}>Pending handover · {codPendingLabel ?? '₹0.00'}</Text>
+          <Text style={styles.codStripNote}>
+            Not driver payout. Settle via COD Settlement.
+          </Text>
+        </View>
+      )}
 
       <View style={styles.listHeader}>
         <Text style={styles.listTitle}>Daily earnings</Text>
@@ -132,6 +153,29 @@ export type EarningPeriod = (typeof PERIODS)[number];
 const styles = StyleSheet.create({
   root: {
     gap: space.md,
+  },
+  codStrip: {
+    backgroundColor: colors.softYellow,
+    borderRadius: radii.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: space.md,
+    gap: 4,
+  },
+  codStripTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: typeScale.label.size,
+    color: colors.text,
+  },
+  codStripLine: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: colors.primaryInk,
+  },
+  codStripNote: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.micro.size,
+    color: colors.textSecondary,
   },
   hero: {
     borderRadius: radii.lg,

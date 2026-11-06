@@ -20,7 +20,6 @@ const ICON_MAP: Record<DriverMenuIcon, Glyph> = {
   referral: 'account-multiple-outline',
   bonus: 'wallet-outline',
   wallet: 'wallet-outline',
-  training: 'monitor',
   profile: 'account-outline',
   loginHistory: 'calendar-clock-outline',
   finance: 'cash-multiple',

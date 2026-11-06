@@ -16,6 +16,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CompleteDeliveryModal } from '@/components/driver/CompleteDeliveryModal';
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { PickupConfirmModal } from '@/components/driver/PickupConfirmModal';
+import { ReportDeliveryIssueModal } from '@/components/driver/ReportDeliveryIssueModal';
+import { StoreHandoverModal } from '@/components/driver/StoreHandoverModal';
 import {
   DRIVER_PROGRESS_STAGES,
   DELIVERY_STAGE_LABELS,
@@ -25,6 +27,7 @@ import {
   resolveCustomerDialTarget,
   resolveStoreDialTarget,
   type DemoActiveDelivery,
+  type DeliveryIssueReason,
   type DeliveryStage,
 } from '@/constants/dashboardDemo';
 import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
@@ -32,6 +35,16 @@ import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
+import {
+  canStartReturn,
+  getIssuePolicy,
+  getReturnCtaLabel,
+  getReturnProgressIndex,
+  isRetryEligible,
+  issueReasonLabel,
+  RETURN_STAGE_LABELS,
+  RETURN_STAGES,
+} from '@/orders/failedDelivery';
 
 /**
  * Active Delivery — local last-mile workflow (frontend only).
@@ -50,16 +63,37 @@ export default function ActiveDeliveryScreen() {
     busyOrderId,
     advanceStage,
     completeDelivery,
+    reportIssue,
+    retryDelivery,
+    startReturn,
+    advanceReturn,
+    completeReturn,
+    escalateIssue,
+    recordContactAttempt,
     releaseBusy,
   } = useDemoOrders();
   const driverPhone = session.signedIn ? session.phone : undefined;
 
   const [confirmPickup, setConfirmPickup] = useState(false);
   const [confirmComplete, setConfirmComplete] = useState(false);
+  const [confirmIssue, setConfirmIssue] = useState(false);
+  const [confirmHandover, setConfirmHandover] = useState(false);
   const [completeResetKey, setCompleteResetKey] = useState(0);
   const [actionHint, setActionHint] = useState<string | null>(null);
 
   const locked = transitionLock || busyOrderId != null;
+  const returnFlow = activeDelivery?.returnFlow ?? null;
+  const issueRequiresImmediateReturn =
+    Boolean(activeDelivery?.issue) &&
+    !returnFlow &&
+    getIssuePolicy(activeDelivery!.issue!.reason).returnRequired;
+  const primaryCtaLabel = returnFlow
+    ? getReturnCtaLabel(returnFlow.stage)
+    : issueRequiresImmediateReturn
+      ? 'Return to Store'
+      : activeDelivery
+        ? getStageCtaLabel(activeDelivery.stage)
+        : null;
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -75,6 +109,14 @@ export default function ActiveDeliveryScreen() {
         setConfirmComplete(false);
         return true;
       }
+      if (confirmIssue) {
+        setConfirmIssue(false);
+        return true;
+      }
+      if (confirmHandover) {
+        setConfirmHandover(false);
+        return true;
+      }
       if (router.canGoBack()) {
         router.back();
         return true;
@@ -82,10 +124,40 @@ export default function ActiveDeliveryScreen() {
       return false;
     });
     return () => sub.remove();
-  }, [isOpen, closeDrawer, confirmPickup, confirmComplete]);
+  }, [isOpen, closeDrawer, confirmPickup, confirmComplete, confirmIssue, confirmHandover]);
 
   const onPrimaryAction = useCallback(() => {
     if (!activeDelivery || locked) return;
+
+    if (activeDelivery.returnFlow) {
+      const stage = activeDelivery.returnFlow.stage;
+      if (stage === 'arrived_at_store' || stage === 'handover_pending') {
+        setConfirmHandover(true);
+        return;
+      }
+      const result = advanceReturn(activeDelivery.id);
+      if (!result.ok) {
+        setActionHint('Unable to update return status right now.');
+        return;
+      }
+      releaseBusy();
+      setActionHint(null);
+      return;
+    }
+
+    if (
+      activeDelivery.issue &&
+      getIssuePolicy(activeDelivery.issue.reason).returnRequired
+    ) {
+      const started = startReturn(activeDelivery.id);
+      if (!started.ok) {
+        setActionHint('Unable to start return to store right now.');
+        return;
+      }
+      releaseBusy();
+      setActionHint('Return initiated. Follow the return steps to the store.');
+      return;
+    }
 
     if (activeDelivery.stage === 'arrived_pickup') {
       setConfirmPickup(true);
@@ -110,7 +182,7 @@ export default function ActiveDeliveryScreen() {
     }
     releaseBusy();
     setActionHint(null);
-  }, [activeDelivery, locked, advanceStage, releaseBusy]);
+  }, [activeDelivery, locked, advanceStage, advanceReturn, startReturn, releaseBusy]);
 
   const onConfirmPickup = useCallback(() => {
     setConfirmPickup(false);
@@ -125,24 +197,127 @@ export default function ActiveDeliveryScreen() {
   }, [activeDelivery, locked, advanceStage, releaseBusy]);
 
   const onConfirmComplete = useCallback(
-    (cashCollectedConfirmed: boolean) => {
+    (payload: {
+      cashCollectedConfirmed: boolean;
+      deliveryOtpVerified: boolean;
+      deliveryOtpOrderId: string;
+    }) => {
       if (!activeDelivery || locked) return;
-      const result = completeDelivery(undefined, { cashCollectedConfirmed });
+      if (activeDelivery.id !== payload.deliveryOtpOrderId) {
+        setActionHint('Active order changed. Close and verify again.');
+        setConfirmComplete(false);
+        return;
+      }
+      if (activeDelivery.stage !== 'en_route') {
+        setActionHint('Delivery is not ready to complete.');
+        setConfirmComplete(false);
+        return;
+      }
+
+      const result = completeDelivery(undefined, {
+        cashCollectedConfirmed: payload.cashCollectedConfirmed,
+        deliveryOtpVerified: payload.deliveryOtpVerified,
+        deliveryOtpOrderId: payload.deliveryOtpOrderId,
+      });
       if (!result.ok) {
         if (result.reason === 'cod_missing') {
           setActionHint('COD collection amount is missing. Cannot complete this delivery.');
         } else if (result.reason === 'cod_not_confirmed') {
           setActionHint('Confirm cash collected before completing a COD delivery.');
+        } else if (result.reason === 'otp_required' || result.reason === 'otp_order_mismatch') {
+          setActionHint('Delivery code verification is required for this order.');
+        } else if (result.reason === 'return_required' || result.reason === 'return_in_progress') {
+          setActionHint('Complete the return to store workflow for this order.');
+          setConfirmComplete(false);
+        } else if (result.reason === 'empty') {
+          setActionHint('No active delivery to complete.');
+          setConfirmComplete(false);
         } else {
           setActionHint('Unable to complete delivery right now.');
         }
         return;
       }
       setConfirmComplete(false);
+      releaseBusy();
       setActionHint(`Delivery complete · #${result.historyEntry.id} added to history`);
     },
-    [activeDelivery, locked, completeDelivery],
+    [activeDelivery, locked, completeDelivery, releaseBusy],
   );
+
+  const onReportIssue = useCallback(
+    (payload: { reason: DeliveryIssueReason; notes: string }) => {
+      if (!activeDelivery || locked) return;
+      const result = reportIssue({
+        orderId: activeDelivery.id,
+        reason: payload.reason,
+        notes: payload.notes,
+      });
+      setConfirmIssue(false);
+      if (!result.ok) {
+        if (result.reason === 'duplicate') {
+          setActionHint('An issue is already recorded for this order.');
+        } else if (result.reason === 'notes_required') {
+          setActionHint(result.message ?? 'Add notes for this issue type.');
+        } else {
+          setActionHint('Unable to report issue right now.');
+        }
+        return;
+      }
+      setActionHint('Issue recorded. Follow the next steps shown below.');
+    },
+    [activeDelivery, locked, reportIssue],
+  );
+
+  const onRetryDelivery = useCallback(() => {
+    if (!activeDelivery || locked) return;
+    const result = retryDelivery(activeDelivery.id);
+    if (!result.ok) {
+      setActionHint(
+        result.reason === 'max_retries'
+          ? 'Retry limit reached. Return this order to the store.'
+          : 'Retry is not available for this issue.',
+      );
+      return;
+    }
+    setActionHint('Retry started. Verify delivery with OTP when completing.');
+  }, [activeDelivery, locked, retryDelivery]);
+
+  const onStartReturn = useCallback(() => {
+    if (!activeDelivery || locked) return;
+    const result = startReturn(activeDelivery.id);
+    if (!result.ok) {
+      setActionHint('Unable to start return to store right now.');
+      return;
+    }
+    releaseBusy();
+    setActionHint('Return initiated. Follow the return steps to the store.');
+  }, [activeDelivery, locked, startReturn, releaseBusy]);
+
+  const onEscalate = useCallback(() => {
+    if (!activeDelivery || locked) return;
+    const result = escalateIssue(activeDelivery.id);
+    if (!result.ok) {
+      setActionHint('Unable to escalate right now.');
+      return;
+    }
+    router.push('/support');
+  }, [activeDelivery, locked, escalateIssue]);
+
+  const onConfirmHandover = useCallback(() => {
+    if (!activeDelivery || locked) return;
+    const result = completeReturn(activeDelivery.id, true);
+    setConfirmHandover(false);
+    if (!result.ok) {
+      setActionHint(
+        result.reason === 'handover_required'
+          ? 'Store handover confirmation is required.'
+          : 'Unable to complete return right now.',
+      );
+      return;
+    }
+    releaseBusy();
+    setActionHint(`Returned to store · #${result.historyEntry.id} added to history`);
+  }, [activeDelivery, locked, completeReturn, releaseBusy]);
 
   const openDirections = useCallback(async (destination: string) => {
     const trimmed = destination.trim();
@@ -182,11 +357,12 @@ export default function ActiveDeliveryScreen() {
         return;
       }
       await Linking.openURL(target.telUrl);
+      recordContactAttempt(activeDelivery.id);
       setActionHint(null);
     } catch {
       setActionHint('Could not open the phone dialer.');
     }
-  }, [activeDelivery, driverPhone]);
+  }, [activeDelivery, driverPhone, recordContactAttempt]);
 
   const openStoreDialer = useCallback(async () => {
     if (!activeDelivery) return;
@@ -230,9 +406,7 @@ export default function ActiveDeliveryScreen() {
             styles.content,
             compact && styles.contentCompact,
             {
-              paddingBottom:
-                (activeDelivery && getStageCtaLabel(activeDelivery.stage) ? 88 : space.xl) +
-                footerPad,
+              paddingBottom: (activeDelivery && primaryCtaLabel ? 88 : space.xl) + footerPad,
             },
           ]}>
           {actionHint ? (
@@ -245,22 +419,27 @@ export default function ActiveDeliveryScreen() {
             <ActiveDeliveryBody
               delivery={activeDelivery}
               driverPhone={driverPhone}
+              locked={locked}
               onDirections={openDirections}
               onCallStore={openStoreDialer}
               onCallCustomer={openCustomerDialer}
+              onReportIssue={() => setConfirmIssue(true)}
+              onRetry={onRetryDelivery}
+              onStartReturn={onStartReturn}
+              onEscalate={onEscalate}
             />
           ) : (
             <EmptyActiveState checkedIn={isCheckedIn} />
           )}
         </ScrollView>
 
-        {activeDelivery && getStageCtaLabel(activeDelivery.stage) ? (
+        {activeDelivery && primaryCtaLabel ? (
           <View
             style={[styles.stickyBar, { paddingBottom: footerPad }]}
             testID="active-sticky-actions">
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={getStageCtaLabel(activeDelivery.stage) ?? undefined}
+              accessibilityLabel={primaryCtaLabel}
               disabled={locked}
               onPress={onPrimaryAction}
               style={({ pressed }) => [
@@ -269,9 +448,7 @@ export default function ActiveDeliveryScreen() {
                 pressed && !locked && styles.pressed,
               ]}
               testID="active-stage-cta">
-              <Text style={styles.primaryBtnText}>
-                {getStageCtaLabel(activeDelivery.stage)}
-              </Text>
+              <Text style={styles.primaryBtnText}>{primaryCtaLabel}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -290,9 +467,30 @@ export default function ActiveDeliveryScreen() {
         dropoff={activeDelivery?.dropoff ?? ''}
         payment={activeDelivery?.payment ?? 'Prepaid'}
         collectAmount={activeDelivery?.collectAmount}
+        customerName={activeDelivery?.customerName}
         resetKey={completeResetKey}
         onCancel={() => setConfirmComplete(false)}
         onConfirm={onConfirmComplete}
+      />
+
+      <ReportDeliveryIssueModal
+        visible={confirmIssue}
+        orderId={activeDelivery?.id ?? ''}
+        dropoff={activeDelivery?.dropoff ?? ''}
+        customerName={activeDelivery?.customerName}
+        onCancel={() => setConfirmIssue(false)}
+        onConfirm={onReportIssue}
+      />
+
+      <StoreHandoverModal
+        visible={confirmHandover}
+        orderId={activeDelivery?.id ?? ''}
+        storeName={activeDelivery?.pickup ?? 'the store'}
+        issueReason={
+          activeDelivery?.issue ? issueReasonLabel(activeDelivery.issue.reason) : 'Issue'
+        }
+        onCancel={() => setConfirmHandover(false)}
+        onConfirm={onConfirmHandover}
       />
     </DriverScreenLayout>
   );
@@ -301,15 +499,25 @@ export default function ActiveDeliveryScreen() {
 function ActiveDeliveryBody({
   delivery,
   driverPhone,
+  locked,
   onDirections,
   onCallStore,
   onCallCustomer,
+  onReportIssue,
+  onRetry,
+  onStartReturn,
+  onEscalate,
 }: {
   delivery: DemoActiveDelivery;
   driverPhone?: string;
+  locked: boolean;
   onDirections: (destination: string) => void;
   onCallStore: () => void;
   onCallCustomer: () => void;
+  onReportIssue: () => void;
+  onRetry: () => void;
+  onStartReturn: () => void;
+  onEscalate: () => void;
 }) {
   const step = getDeliveryStepIndex(delivery.stage);
   const totalSteps = DRIVER_PROGRESS_STAGES.length;
@@ -318,15 +526,35 @@ function ActiveDeliveryBody({
   const storeDial = resolveStoreDialTarget(delivery.storePhone);
   const customerDial = resolveCustomerDialTarget(delivery.customerPhone, driverPhone);
   const customerName = delivery.customerName?.trim() || 'Customer';
+  const issue = delivery.issue ?? null;
+  const returnFlow = delivery.returnFlow ?? null;
+  const retryCount = delivery.retryCount ?? 0;
+  const canRetry = issue ? isRetryEligible(issue, retryCount) : false;
+  const canReturn = issue ? canStartReturn(issue, retryCount) && !returnFlow : false;
+  const showReportIssue =
+    !issue &&
+    !returnFlow &&
+    (delivery.stage === 'en_route' || delivery.stage === 'picked_up');
+  const headline = returnFlow
+    ? RETURN_STAGE_LABELS[returnFlow.stage]
+    : issue
+      ? 'Delivery issue reported'
+      : getStageHeadline(delivery.stage);
 
   return (
     <>
       <View style={styles.summary} testID={`active-order-${delivery.id}`}>
         <View style={styles.summaryTop}>
           <Text style={styles.orderRef}>ORDER #{delivery.id}</Text>
-          <StatusBadge stage={delivery.stage} />
+          {returnFlow ? (
+            <View style={styles.badgeReturn} testID="active-return-badge">
+              <Text style={styles.badgeReturnText}>Returning</Text>
+            </View>
+          ) : (
+            <StatusBadge stage={delivery.stage} />
+          )}
         </View>
-        <Text style={styles.headline}>{getStageHeadline(delivery.stage)}</Text>
+        <Text style={styles.headline}>{headline}</Text>
       </View>
 
       <View style={styles.panel}>
@@ -418,6 +646,117 @@ function ActiveDeliveryBody({
         </View>
       </View>
 
+      {issue ? (
+        <View style={styles.panel} testID="active-issue-panel">
+          <Text style={styles.panelTitle}>Reported issue</Text>
+          <Text style={styles.issueReason}>{issueReasonLabel(issue.reason)}</Text>
+          <Text style={styles.issueNext}>{getIssuePolicy(issue.reason).nextSteps}</Text>
+          {issue.notes ? (
+            <Text style={styles.issueNotes} testID="active-issue-notes">
+              Notes: {issue.notes}
+            </Text>
+          ) : null}
+          {delivery.contactAttempts ? (
+            <Text style={styles.issueMeta}>
+              Contact attempts: {delivery.contactAttempts}
+            </Text>
+          ) : null}
+          {retryCount > 0 ? (
+            <Text style={styles.issueMeta}>Retries used: {retryCount}</Text>
+          ) : null}
+          {delivery.codReconciliationNeeded ? (
+            <Text style={styles.issueWarn} testID="active-cod-reconcile">
+              COD cash was recorded earlier — flagged for reconciliation. Not treated as settled.
+            </Text>
+          ) : null}
+          {!returnFlow ? (
+            <View style={styles.issueActions}>
+              {canRetry ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={locked}
+                  onPress={onRetry}
+                  style={({ pressed }) => [
+                    styles.secondaryBtn,
+                    locked && styles.btnDisabled,
+                    pressed && !locked && styles.pressed,
+                  ]}
+                  testID="active-retry-delivery">
+                  <Text style={styles.secondaryBtnText}>Retry Delivery</Text>
+                </Pressable>
+              ) : null}
+              {canReturn ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={locked}
+                  onPress={onStartReturn}
+                  style={({ pressed }) => [
+                    styles.secondaryBtn,
+                    styles.secondaryBtnEmphasis,
+                    locked && styles.btnDisabled,
+                    pressed && !locked && styles.pressed,
+                  ]}
+                  testID="active-start-return">
+                  <Text style={styles.secondaryBtnText}>Return to Store</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={locked}
+                onPress={onEscalate}
+                style={({ pressed }) => [
+                  styles.secondaryBtnGhost,
+                  locked && styles.btnDisabled,
+                  pressed && !locked && styles.pressed,
+                ]}
+                testID="active-escalate-support">
+                <Text style={styles.secondaryBtnGhostText}>Contact Support</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {returnFlow ? (
+        <View style={styles.panel} testID="active-return-panel">
+          <View style={styles.progressHeader}>
+            <Text style={styles.panelTitle}>Return to store</Text>
+            <Text style={styles.progressStep} testID="active-return-step">
+              Step {getReturnProgressIndex(returnFlow.stage)} of {RETURN_STAGES.length}
+            </Text>
+          </View>
+          <Text style={styles.issueReason}>{RETURN_STAGE_LABELS[returnFlow.stage]}</Text>
+          <View style={styles.segments} testID="active-return-progress">
+            {RETURN_STAGES.map((stage, index) => {
+              const filled = index < getReturnProgressIndex(returnFlow.stage);
+              return (
+                <View
+                  key={stage}
+                  style={[styles.segment, filled && styles.segmentFilled]}
+                  testID={`active-return-segment-${index}`}
+                />
+              );
+            })}
+          </View>
+          <View style={styles.infoGrid}>
+            <InfoCell label="Order" value={`#${delivery.id}`} />
+            <InfoCell label="Store" value={delivery.pickup} />
+            <InfoCell label="Store address" value={delivery.pickupAddress} />
+            <InfoCell label="Return reason" value={issueReasonLabel(returnFlow.reason)} />
+            <InfoCell label="Package" value={delivery.itemsSummary} />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Directions to store"
+            onPress={() => onDirections(delivery.pickupAddress || delivery.pickup)}
+            style={({ pressed }) => [styles.directionsBtn, pressed && styles.pressed]}
+            testID="active-return-directions">
+            <NavGlyph />
+            <Text style={styles.directionsBtnText}>Directions to store</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       <View style={styles.panel}>
         <Text style={styles.panelTitle}>Quick actions</Text>
         <View style={styles.actionsRow}>
@@ -436,6 +775,21 @@ function ActiveDeliveryBody({
             icon={<SupportGlyph />}
           />
         </View>
+        {showReportIssue ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Report Issue"
+            disabled={locked}
+            onPress={onReportIssue}
+            style={({ pressed }) => [
+              styles.reportIssueBtn,
+              locked && styles.btnDisabled,
+              pressed && !locked && styles.pressed,
+            ]}
+            testID="active-report-issue">
+            <Text style={styles.reportIssueBtnText}>Report Issue</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <View style={styles.footerMeta}>
@@ -719,6 +1073,18 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.micro.line,
     color: '#8A5A12',
   },
+  badgeReturn: {
+    paddingHorizontal: space.sm,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: '#FCECEE',
+  },
+  badgeReturnText: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
+    color: colors.danger,
+  },
   headline: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.title.size,
@@ -954,6 +1320,81 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.micro.line,
     color: colors.text,
     textAlign: 'center',
+  },
+  issueReason: {
+    fontFamily: fonts.extrabold,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
+    color: colors.text,
+  },
+  issueNext: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.body.size,
+    lineHeight: typeScale.body.line,
+    color: colors.textSecondary,
+  },
+  issueNotes: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.text,
+  },
+  issueMeta: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: colors.textSecondary,
+  },
+  issueWarn: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.warning,
+  },
+  issueActions: {
+    gap: space.sm,
+  },
+  secondaryBtn: {
+    minHeight: 48,
+    borderRadius: radii.xs,
+    backgroundColor: colors.softBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.md,
+  },
+  secondaryBtnEmphasis: {
+    backgroundColor: colors.softYellow,
+    borderColor: colors.border,
+  },
+  secondaryBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    color: colors.ink,
+  },
+  secondaryBtnGhost: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtnGhostText: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.label.size,
+    color: colors.primaryInk,
+  },
+  reportIssueBtn: {
+    minHeight: 48,
+    borderRadius: radii.xs,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reportIssueBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    color: colors.text,
   },
   footerMeta: {
     flexDirection: 'row',

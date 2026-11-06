@@ -9,9 +9,23 @@ import {
   type DemoActiveDelivery,
   type DemoHistoryEntry,
   type DemoOrderRequest,
+  type DeliveryIssueReason,
   type DeliveryStage,
 } from '@/constants/dashboardDemo';
 import { INCOMING_ORDER_ALERT_MS } from '@/constants/incomingOrderAlert';
+import {
+  blocksSuccessfulDelivery,
+  canStartReturn,
+  createIssueRecord,
+  createReturnFlow,
+  getIssuePolicy,
+  getNextReturnStage,
+  isRetryEligible,
+  isReturnRequired,
+  issueReasonLabel,
+  MAX_CONTACT_ATTEMPTS,
+  validateIssueNotes,
+} from '@/orders/failedDelivery';
 
 /** Stagger between consecutive radar offers so they come and go, not all at once. */
 export const OFFER_RADAR_STAGGER_MS = 4_000;
@@ -70,13 +84,112 @@ export type AdvanceResult =
       next: DemoOrdersSnapshot;
     };
 
+/** Emitted on successful COD delivery for the finance ledger (never mixes with payout). */
+export type CodCollectionEvent = {
+  orderId: string;
+  collectAmount: string;
+  driverPayout?: string;
+  storeName: string;
+  storeAddress: string;
+};
+
+/** Emitted when cash was held but delivery failed/returned — reconciliation only. */
+export type CodDiscrepancyEvent = {
+  orderId: string;
+  amount: string;
+  storeName: string;
+  note: string;
+};
+
 export type CompleteResult =
-  | { ok: true; next: DemoOrdersSnapshot; historyEntry: DemoHistoryEntry }
+  | {
+      ok: true;
+      next: DemoOrdersSnapshot;
+      historyEntry: DemoHistoryEntry;
+      codCollectionEvent?: CodCollectionEvent;
+    }
   | {
       ok: false;
-      reason: 'empty' | 'busy' | 'not_en_route' | 'cod_missing' | 'cod_not_confirmed';
+      reason:
+        | 'empty'
+        | 'busy'
+        | 'not_en_route'
+        | 'cod_missing'
+        | 'cod_not_confirmed'
+        | 'otp_required'
+        | 'otp_order_mismatch'
+        | 'return_in_progress'
+        | 'return_required';
       next: DemoOrdersSnapshot;
     };
+
+export type ReportIssueResult =
+  | { ok: true; next: DemoOrdersSnapshot }
+  | {
+      ok: false;
+      reason:
+        | 'empty'
+        | 'busy'
+        | 'wrong_order'
+        | 'not_eligible_stage'
+        | 'invalid_reason'
+        | 'notes_required'
+        | 'duplicate'
+        | 'return_in_progress';
+      next: DemoOrdersSnapshot;
+      message?: string;
+    };
+
+export type RetryDeliveryResult =
+  | { ok: true; next: DemoOrdersSnapshot }
+  | {
+      ok: false;
+      reason: 'empty' | 'busy' | 'wrong_order' | 'not_eligible' | 'return_in_progress' | 'max_retries';
+      next: DemoOrdersSnapshot;
+    };
+
+export type StartReturnResult =
+  | { ok: true; next: DemoOrdersSnapshot }
+  | {
+      ok: false;
+      reason: 'empty' | 'busy' | 'wrong_order' | 'no_issue' | 'not_allowed' | 'already_returning';
+      next: DemoOrdersSnapshot;
+    };
+
+export type AdvanceReturnResult =
+  | { ok: true; next: DemoOrdersSnapshot; stage: ReturnStageLike }
+  | {
+      ok: false;
+      reason: 'empty' | 'busy' | 'wrong_order' | 'no_return' | 'invalid' | 'handover_required';
+      next: DemoOrdersSnapshot;
+    };
+
+export type CompleteReturnResult =
+  | {
+      ok: true;
+      next: DemoOrdersSnapshot;
+      historyEntry: DemoHistoryEntry;
+      codDiscrepancyEvent?: CodDiscrepancyEvent;
+    }
+  | {
+      ok: false;
+      reason: 'empty' | 'busy' | 'wrong_order' | 'no_return' | 'handover_required' | 'not_ready';
+      next: DemoOrdersSnapshot;
+    };
+
+export type EscalateIssueResult =
+  | { ok: true; next: DemoOrdersSnapshot }
+  | { ok: false; reason: 'empty' | 'busy' | 'wrong_order' | 'no_issue'; next: DemoOrdersSnapshot };
+
+export type RecordContactResult =
+  | { ok: true; next: DemoOrdersSnapshot; attempts: number }
+  | {
+      ok: false;
+      reason: 'empty' | 'wrong_order' | 'max_attempts';
+      next: DemoOrdersSnapshot;
+    };
+
+type ReturnStageLike = NonNullable<DemoActiveDelivery['returnFlow']>['stage'];
 
 /**
  * Cold-start orders: no visible offers until store check-in.
@@ -384,6 +497,7 @@ export function getLatestAcceptedId(state: DemoOrdersSnapshot): string | null {
 /**
  * Advance active delivery one valid stage forward.
  * Works offline — finishing an accepted trip does not require online status.
+ * Blocked while a return-to-store flow is active.
  */
 export function advanceDeliveryStage(state: DemoOrdersSnapshot): AdvanceResult {
   if (!state.activeDelivery) {
@@ -391,6 +505,9 @@ export function advanceDeliveryStage(state: DemoOrdersSnapshot): AdvanceResult {
   }
   if (state.transitionLock || state.busyOrderId != null) {
     return { ok: false, reason: 'busy', next: state };
+  }
+  if (state.activeDelivery.returnFlow) {
+    return { ok: false, reason: 'invalid', next: state };
   }
   if (state.activeDelivery.stage === 'delivered') {
     return { ok: false, reason: 'terminal', next: state };
@@ -415,12 +532,20 @@ export function advanceDeliveryStage(state: DemoOrdersSnapshot): AdvanceResult {
 
 /**
  * Complete an En Route delivery: move to history and clear Active Delivery.
- * COD orders require an explicit cash-collected confirmation and a collect amount.
+ * Requires prior local delivery OTP verification for the same order ID.
+ * COD orders also require cash-collected confirmation and a collect amount.
+ * Never completes while return-to-store is required or in progress.
  */
 export function completeActiveDelivery(
   state: DemoOrdersSnapshot,
   timeLabel: string,
-  options?: { cashCollectedConfirmed?: boolean },
+  options?: {
+    cashCollectedConfirmed?: boolean;
+    /** Must be true after successful delivery OTP verify (not login OTP). */
+    deliveryOtpVerified?: boolean;
+    /** Order ID that was OTP-verified — must match active delivery. */
+    deliveryOtpOrderId?: string;
+  },
 ): CompleteResult {
   if (!state.activeDelivery) {
     return { ok: false, reason: 'empty', next: state };
@@ -433,6 +558,21 @@ export function completeActiveDelivery(
   }
 
   const active = state.activeDelivery;
+
+  if (active.returnFlow) {
+    return { ok: false, reason: 'return_in_progress', next: state };
+  }
+  if (blocksSuccessfulDelivery(active)) {
+    return { ok: false, reason: 'return_required', next: state };
+  }
+
+  if (!options?.deliveryOtpVerified) {
+    return { ok: false, reason: 'otp_required', next: state };
+  }
+  if (options.deliveryOtpOrderId && options.deliveryOtpOrderId !== active.id) {
+    return { ok: false, reason: 'otp_order_mismatch', next: state };
+  }
+
   if (active.payment === 'COD') {
     if (!active.collectAmount) {
       return { ok: false, reason: 'cod_missing', next: state };
@@ -452,16 +592,445 @@ export function completeActiveDelivery(
     status: 'completed',
     time: timeLabel,
     source: 'session',
+    destination: active.dropoff,
+    earningsCredited: true,
+    codReconciliationNeeded: false,
   };
 
   const next: DemoOrdersSnapshot = {
     ...state,
     activeDelivery: null,
     transitionLock: false,
+    busyOrderId: null,
     history: [historyEntry, ...state.history.filter((entry) => entry.id !== active.id)],
   };
 
-  return { ok: true, next, historyEntry };
+  const codCollectionEvent: CodCollectionEvent | undefined =
+    active.payment === 'COD' && active.collectAmount && options?.cashCollectedConfirmed
+      ? {
+          orderId: active.id,
+          collectAmount: active.collectAmount,
+          driverPayout: active.payout,
+          storeName: active.pickup,
+          storeAddress: active.pickupAddress,
+        }
+      : undefined;
+
+  return { ok: true, next, historyEntry, codCollectionEvent };
+}
+
+/**
+ * Report a delivery issue against the exact active order.
+ * Does not complete, fail, or return the order by itself.
+ */
+export function reportDeliveryIssue(
+  state: DemoOrdersSnapshot,
+  input: {
+    orderId: string;
+    reason: DeliveryIssueReason;
+    notes?: string;
+    /** Cash already recorded before failure — flags reconciliation only. */
+    codCashRecorded?: boolean;
+  },
+): ReportIssueResult {
+  if (!state.activeDelivery) {
+    return { ok: false, reason: 'empty', next: state };
+  }
+  if (state.transitionLock || state.busyOrderId != null) {
+    return { ok: false, reason: 'busy', next: state };
+  }
+  const active = state.activeDelivery;
+  if (active.id !== input.orderId) {
+    return { ok: false, reason: 'wrong_order', next: state };
+  }
+  if (active.returnFlow) {
+    return { ok: false, reason: 'return_in_progress', next: state };
+  }
+  if (active.stage !== 'en_route' && active.stage !== 'picked_up') {
+    return { ok: false, reason: 'not_eligible_stage', next: state };
+  }
+  if (active.issue && active.issue.orderId === active.id) {
+    return { ok: false, reason: 'duplicate', next: state };
+  }
+
+  const notesCheck = validateIssueNotes(input.reason, input.notes ?? '');
+  if (!notesCheck.ok) {
+    return {
+      ok: false,
+      reason: 'notes_required',
+      next: state,
+      message: notesCheck.message,
+    };
+  }
+
+  const issue = createIssueRecord({
+    orderId: active.id,
+    reason: input.reason,
+    notes: input.notes ?? '',
+  });
+
+  const codCashRecorded = Boolean(input.codCashRecorded) || Boolean(active.codCashRecorded);
+  const next: DemoOrdersSnapshot = {
+    ...state,
+    activeDelivery: {
+      ...active,
+      issue,
+      codCashRecorded,
+      codReconciliationNeeded:
+        codCashRecorded && active.payment === 'COD' ? true : active.codReconciliationNeeded,
+    },
+  };
+
+  return { ok: true, next };
+}
+
+/** Retry an eligible failed attempt — stays active; OTP must be re-verified later. */
+export function retryActiveDelivery(
+  state: DemoOrdersSnapshot,
+  orderId: string,
+): RetryDeliveryResult {
+  if (!state.activeDelivery) {
+    return { ok: false, reason: 'empty', next: state };
+  }
+  if (state.transitionLock || state.busyOrderId != null) {
+    return { ok: false, reason: 'busy', next: state };
+  }
+  const active = state.activeDelivery;
+  if (active.id !== orderId) {
+    return { ok: false, reason: 'wrong_order', next: state };
+  }
+  if (active.returnFlow) {
+    return { ok: false, reason: 'return_in_progress', next: state };
+  }
+  if (!active.issue) {
+    return { ok: false, reason: 'not_eligible', next: state };
+  }
+  const retryCount = active.retryCount ?? 0;
+  if (!isRetryEligible(active.issue, retryCount)) {
+    return {
+      ok: false,
+      reason: retryCount >= 2 ? 'max_retries' : 'not_eligible',
+      next: state,
+    };
+  }
+
+  const next: DemoOrdersSnapshot = {
+    ...state,
+    activeDelivery: {
+      ...active,
+      stage: 'en_route',
+      retryCount: retryCount + 1,
+      issue: {
+        ...active.issue,
+        status: 'retry_eligible',
+      },
+      returnFlow: null,
+    },
+  };
+
+  return { ok: true, next };
+}
+
+export function startReturnToStore(
+  state: DemoOrdersSnapshot,
+  orderId: string,
+): StartReturnResult {
+  if (!state.activeDelivery) {
+    return { ok: false, reason: 'empty', next: state };
+  }
+  if (state.transitionLock || state.busyOrderId != null) {
+    return { ok: false, reason: 'busy', next: state };
+  }
+  const active = state.activeDelivery;
+  if (active.id !== orderId) {
+    return { ok: false, reason: 'wrong_order', next: state };
+  }
+  if (!active.issue) {
+    return { ok: false, reason: 'no_issue', next: state };
+  }
+  if (active.returnFlow) {
+    return { ok: false, reason: 'already_returning', next: state };
+  }
+  const retryCount = active.retryCount ?? 0;
+  if (!canStartReturn(active.issue, retryCount)) {
+    return { ok: false, reason: 'not_allowed', next: state };
+  }
+
+  const next: DemoOrdersSnapshot = {
+    ...state,
+    transitionLock: true,
+    activeDelivery: {
+      ...active,
+      returnFlow: createReturnFlow(active.id, active.issue.reason),
+      issue: {
+        ...active.issue,
+        status: 'returning',
+      },
+      codReconciliationNeeded:
+        active.payment === 'COD' && active.codCashRecorded
+          ? true
+          : active.codReconciliationNeeded,
+    },
+  };
+
+  return { ok: true, next };
+}
+
+export function advanceReturnStage(state: DemoOrdersSnapshot, orderId: string): AdvanceReturnResult {
+  if (!state.activeDelivery) {
+    return { ok: false, reason: 'empty', next: state };
+  }
+  if (state.transitionLock || state.busyOrderId != null) {
+    return { ok: false, reason: 'busy', next: state };
+  }
+  const active = state.activeDelivery;
+  if (active.id !== orderId) {
+    return { ok: false, reason: 'wrong_order', next: state };
+  }
+  if (!active.returnFlow) {
+    return { ok: false, reason: 'no_return', next: state };
+  }
+  if (active.returnFlow.stage === 'handover_pending') {
+    return { ok: false, reason: 'handover_required', next: state };
+  }
+
+  const nextStage = getNextReturnStage(active.returnFlow.stage);
+  if (!nextStage || nextStage === 'return_completed') {
+    return { ok: false, reason: 'invalid', next: state };
+  }
+
+  const next: DemoOrdersSnapshot = {
+    ...state,
+    transitionLock: true,
+    activeDelivery: {
+      ...active,
+      returnFlow: {
+        ...active.returnFlow,
+        stage: nextStage,
+      },
+    },
+  };
+
+  return { ok: true, next, stage: nextStage };
+}
+
+/**
+ * Finalize return only after explicit store handover confirmation.
+ * Writes Returned history — never Delivered — and clears Active Delivery.
+ */
+export function completeReturnToStore(
+  state: DemoOrdersSnapshot,
+  timeLabel: string,
+  options: { orderId: string; handoverConfirmed: boolean },
+): CompleteReturnResult {
+  if (!state.activeDelivery) {
+    return { ok: false, reason: 'empty', next: state };
+  }
+  if (state.transitionLock || state.busyOrderId != null) {
+    return { ok: false, reason: 'busy', next: state };
+  }
+  const active = state.activeDelivery;
+  if (active.id !== options.orderId) {
+    return { ok: false, reason: 'wrong_order', next: state };
+  }
+  if (!active.returnFlow || !active.issue) {
+    return { ok: false, reason: 'no_return', next: state };
+  }
+  if (
+    active.returnFlow.stage !== 'arrived_at_store' &&
+    active.returnFlow.stage !== 'handover_pending'
+  ) {
+    return { ok: false, reason: 'not_ready', next: state };
+  }
+  if (!options.handoverConfirmed) {
+    return { ok: false, reason: 'handover_required', next: state };
+  }
+
+  const needsReconcile = Boolean(
+    active.codReconciliationNeeded || (active.payment === 'COD' && active.codCashRecorded),
+  );
+
+  const historyEntry: DemoHistoryEntry = {
+    id: active.id,
+    payment: active.payment === 'COD' ? 'Cash on delivery' : 'Online',
+    total: active.payout ?? '—',
+    status: 'returned',
+    time: timeLabel,
+    source: 'session',
+    destination: active.dropoff,
+    issueReason: issueReasonLabel(active.issue.reason),
+    earningsCredited: false,
+    codReconciliationNeeded: needsReconcile,
+  };
+
+  const next: DemoOrdersSnapshot = {
+    ...state,
+    activeDelivery: null,
+    transitionLock: false,
+    busyOrderId: null,
+    history: [historyEntry, ...state.history.filter((entry) => entry.id !== active.id)],
+  };
+
+  const codDiscrepancyEvent: CodDiscrepancyEvent | undefined =
+    needsReconcile && active.collectAmount
+      ? {
+          orderId: active.id,
+          amount: active.collectAmount,
+          storeName: active.pickup,
+          note: 'Cash recorded before return — pending reconciliation (not a settled collection).',
+        }
+      : undefined;
+
+  return { ok: true, next, historyEntry, codDiscrepancyEvent };
+}
+
+/**
+ * Mark unresolved failed delivery into history without inventing a successful delivery.
+ * Only when return is not required / already impossible — prefer return path when required.
+ */
+export function markDeliveryFailed(
+  state: DemoOrdersSnapshot,
+  timeLabel: string,
+  orderId: string,
+): CompleteReturnResult {
+  if (!state.activeDelivery) {
+    return { ok: false, reason: 'empty', next: state };
+  }
+  if (state.transitionLock || state.busyOrderId != null) {
+    return { ok: false, reason: 'busy', next: state };
+  }
+  const active = state.activeDelivery;
+  if (active.id !== orderId) {
+    return { ok: false, reason: 'wrong_order', next: state };
+  }
+  if (!active.issue) {
+    return { ok: false, reason: 'no_return', next: state };
+  }
+  if (active.returnFlow) {
+    return { ok: false, reason: 'not_ready', next: state };
+  }
+  if (isReturnRequired(active.issue, active.retryCount ?? 0)) {
+    return { ok: false, reason: 'handover_required', next: state };
+  }
+
+  const needsReconcile = Boolean(
+    active.codReconciliationNeeded || (active.payment === 'COD' && active.codCashRecorded),
+  );
+
+  const historyEntry: DemoHistoryEntry = {
+    id: active.id,
+    payment: active.payment === 'COD' ? 'Cash on delivery' : 'Online',
+    total: active.payout ?? '—',
+    status: 'failed',
+    time: timeLabel,
+    source: 'session',
+    destination: active.dropoff,
+    issueReason: issueReasonLabel(active.issue.reason),
+    earningsCredited: false,
+    codReconciliationNeeded: needsReconcile,
+  };
+
+  const next: DemoOrdersSnapshot = {
+    ...state,
+    activeDelivery: null,
+    transitionLock: false,
+    busyOrderId: null,
+    history: [historyEntry, ...state.history.filter((entry) => entry.id !== active.id)],
+  };
+
+  const codDiscrepancyEvent: CodDiscrepancyEvent | undefined =
+    needsReconcile && active.collectAmount
+      ? {
+          orderId: active.id,
+          amount: active.collectAmount,
+          storeName: active.pickup,
+          note: 'Cash recorded before failed delivery — pending reconciliation.',
+        }
+      : undefined;
+
+  return { ok: true, next, historyEntry, codDiscrepancyEvent };
+}
+
+export function escalateDeliveryIssue(
+  state: DemoOrdersSnapshot,
+  orderId: string,
+): EscalateIssueResult {
+  if (!state.activeDelivery) {
+    return { ok: false, reason: 'empty', next: state };
+  }
+  if (state.transitionLock || state.busyOrderId != null) {
+    return { ok: false, reason: 'busy', next: state };
+  }
+  const active = state.activeDelivery;
+  if (active.id !== orderId) {
+    return { ok: false, reason: 'wrong_order', next: state };
+  }
+  if (!active.issue) {
+    return { ok: false, reason: 'no_issue', next: state };
+  }
+
+  const next: DemoOrdersSnapshot = {
+    ...state,
+    activeDelivery: {
+      ...active,
+      issue: {
+        ...active.issue,
+        escalated: true,
+        status: active.issue.status === 'returning' ? 'returning' : 'escalated',
+      },
+    },
+  };
+
+  return { ok: true, next };
+}
+
+/** Record a local contact attempt after the dialer opens (not call success). */
+export function recordCustomerContactAttempt(
+  state: DemoOrdersSnapshot,
+  orderId: string,
+): RecordContactResult {
+  if (!state.activeDelivery) {
+    return { ok: false, reason: 'empty', next: state };
+  }
+  const active = state.activeDelivery;
+  if (active.id !== orderId) {
+    return { ok: false, reason: 'wrong_order', next: state };
+  }
+  const attempts = active.contactAttempts ?? 0;
+  if (attempts >= MAX_CONTACT_ATTEMPTS) {
+    return { ok: false, reason: 'max_attempts', next: state };
+  }
+  const nextAttempts = attempts + 1;
+  return {
+    ok: true,
+    attempts: nextAttempts,
+    next: {
+      ...state,
+      activeDelivery: {
+        ...active,
+        contactAttempts: nextAttempts,
+      },
+    },
+  };
+}
+
+export function countCompletedDeliveries(state: DemoOrdersSnapshot): number {
+  return state.history.filter((entry) => entry.status === 'completed').length;
+}
+
+export function countFailedOrReturned(state: DemoOrdersSnapshot): number {
+  return state.history.filter(
+    (entry) => entry.status === 'failed' || entry.status === 'returned',
+  ).length;
+}
+
+export function requiresReturnResolution(delivery: DemoActiveDelivery | null): boolean {
+  if (!delivery?.issue) return false;
+  return (
+    Boolean(delivery.returnFlow) ||
+    isReturnRequired(delivery.issue, delivery.retryCount ?? 0) ||
+    getIssuePolicy(delivery.issue.reason).returnRequired
+  );
 }
 
 /** Test/helper: clear active without completing (does not invent history). */

@@ -1,4 +1,11 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useState,
+  type Context,
+  type ReactNode,
+} from 'react';
 
 import { DEMO_OTP_CODE, UI_PREVIEW_MODE } from '@/constants/preview';
 
@@ -17,7 +24,15 @@ type DemoSessionContextValue = {
   isPreview: boolean;
 };
 
-const DemoSessionContext = createContext<DemoSessionContextValue | null>(null);
+/** Keep one Context identity across Fast Refresh so providers/consumers do not desync. */
+const SESSION_CONTEXT_KEY = '__MayapurBazaarDriver_DemoSessionContext';
+const globalStore = globalThis as typeof globalThis & {
+  [SESSION_CONTEXT_KEY]?: Context<DemoSessionContextValue | null>;
+};
+const DemoSessionContext =
+  globalStore[SESSION_CONTEXT_KEY] ??
+  createContext<DemoSessionContextValue | null>(null);
+globalStore[SESSION_CONTEXT_KEY] = DemoSessionContext;
 
 const EMPTY_SESSION: DemoSession = { phone: '', signedIn: false };
 

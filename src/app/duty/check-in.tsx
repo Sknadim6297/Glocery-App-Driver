@@ -14,7 +14,6 @@ import { StatusBar } from 'expo-status-bar';
 
 import { SlideToCheckIn } from '@/components/duty/SlideToCheckIn';
 import { DriverSidebar } from '@/components/sidebar/DriverSidebar';
-import { BrandLogo } from '@/components/ui/BrandLogo';
 import { DUTY_STATUS_LABELS } from '@/constants/dutyDemo';
 import { colors, control, fonts, space, typeScale } from '@/constants/theme';
 import { useDemoDuty } from '@/context/DemoDutyContext';
@@ -165,10 +164,6 @@ export default function DutyCheckInScreen() {
         <View
           style={[styles.centerGroup, short && styles.centerGroupShort]}
           testID="duty-check-in-center">
-          <View style={styles.logoWrap} testID="duty-check-in-logo">
-            <BrandLogo height={compact ? 52 : 64} radius={12} />
-          </View>
-
           <Text
             style={[styles.storeName, compact && styles.storeNameCompact]}
             numberOfLines={2}
@@ -286,10 +281,6 @@ const styles = StyleSheet.create({
   },
   centerGroupShort: {
     gap: 12,
-  },
-  logoWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   storeName: {
     fontFamily: fonts.extrabold,
