@@ -10,7 +10,7 @@ import type {
   OrderBillSnapshot,
   OrderPricingExtras,
 } from '@/constants/dashboardDemo';
-import { formatPaise, sumPaise, type Paise } from '@/finance/money';
+import { formatPaise, parseInrToPaise, sumPaise, type Paise } from '@/finance/money';
 import { rejectedQuantity } from '@/orders/itemRejection';
 
 export type BillLineInput = {
@@ -31,15 +31,36 @@ export type CalculateOrderBillInput = {
   payment: DemoPaymentType;
   /** Preserved original COD collect label. */
   originalCollectAmount?: string;
+  /** Auditable fixture original bill (prepaid / COD). */
+  originalBillPaise?: number | null;
 };
 
 function isNonNegativeIntPaise(value: number): boolean {
   return Number.isInteger(value) && value >= 0;
 }
 
+function extrasAreComplete(extras: OrderPricingExtras | null | undefined): extras is OrderPricingExtras {
+  return (
+    extras != null &&
+    isNonNegativeIntPaise(extras.deliveryFeePaise) &&
+    isNonNegativeIntPaise(extras.packagingFeePaise) &&
+    isNonNegativeIntPaise(extras.taxPaise) &&
+    isNonNegativeIntPaise(extras.discountPaise)
+  );
+}
+
+function extrasNetPaise(extras: OrderPricingExtras): Paise {
+  return (
+    Math.trunc(extras.deliveryFeePaise) +
+    Math.trunc(extras.packagingFeePaise) +
+    Math.trunc(extras.taxPaise) -
+    Math.trunc(extras.discountPaise)
+  );
+}
+
 /**
  * Calculates item subtotals when every line has an approved unit price.
- * Final payable requires known extras. Missing anything → unresolved.
+ * Final payable requires known extras. Missing anything → unresolved (when adjusted).
  */
 export function calculateOrderBill(input: CalculateOrderBillInput): OrderBillSnapshot {
   const lines = input.lines;
@@ -64,14 +85,6 @@ export function calculateOrderBill(input: CalculateOrderBillInput): OrderBillSna
       status: 'all_rejected',
       unresolvedReasons: ['All items rejected — successful delivery is blocked.'],
       prepaidReconciliationNeeded: input.payment === 'Prepaid',
-    };
-  }
-
-  if (!hasRejections) {
-    return {
-      ...base,
-      status: 'no_adjustment',
-      prepaidReconciliationNeeded: false,
     };
   }
 
@@ -106,38 +119,113 @@ export function calculateOrderBill(input: CalculateOrderBillInput): OrderBillSna
     adjustmentPaise = originalSubtotalPaise - acceptedSubtotalPaise;
   }
 
-  const extras = input.extras;
-  if (
-    extras == null ||
-    !isNonNegativeIntPaise(extras.deliveryFeePaise) ||
-    !isNonNegativeIntPaise(extras.packagingFeePaise) ||
-    !isNonNegativeIntPaise(extras.taxPaise) ||
-    !isNonNegativeIntPaise(extras.discountPaise)
-  ) {
+  const extrasComplete = extrasAreComplete(input.extras);
+  if (!extrasComplete) {
     unresolvedReasons.push(
       'Delivery fee, packaging, tax, and discount rules are not available.',
     );
   }
 
-  if (unresolvedReasons.length > 0) {
+  // Opaque COD path: no rejections and incomplete line pricing — use original collect.
+  if (!hasRejections && missingPriceIds.length > 0) {
+    return {
+      ...base,
+      status: 'no_adjustment',
+      unresolvedReasons: [],
+      prepaidReconciliationNeeded: false,
+    };
+  }
+
+  if (!hasRejections && !extrasComplete && missingPriceIds.length === 0) {
+    // Prices exist but extras missing — cannot verify itemized original bill.
+    if (input.originalCollectAmount?.trim()) {
+      return {
+        ...base,
+        status: 'no_adjustment',
+        originalSubtotalPaise,
+        acceptedSubtotalPaise,
+        adjustmentPaise: 0,
+        unresolvedReasons: [],
+        prepaidReconciliationNeeded: false,
+      };
+    }
     return {
       status: 'unresolved',
       originalCollectAmount: input.originalCollectAmount,
       originalSubtotalPaise,
       acceptedSubtotalPaise,
-      adjustmentPaise,
+      adjustmentPaise: 0,
       unresolvedReasons,
-      hasRejections: true,
-      prepaidReconciliationNeeded: input.payment === 'Prepaid',
+      hasRejections: false,
+      prepaidReconciliationNeeded: false,
     };
   }
 
-  const finalPayablePaise =
-    (acceptedSubtotalPaise as Paise) +
-    Math.trunc(extras!.deliveryFeePaise) +
-    Math.trunc(extras!.packagingFeePaise) +
-    Math.trunc(extras!.taxPaise) -
-    Math.trunc(extras!.discountPaise);
+  if (unresolvedReasons.length > 0) {
+    return {
+      status: hasRejections || !input.originalCollectAmount?.trim() ? 'unresolved' : 'unresolved',
+      originalCollectAmount: input.originalCollectAmount,
+      originalSubtotalPaise,
+      acceptedSubtotalPaise,
+      adjustmentPaise,
+      unresolvedReasons,
+      hasRejections,
+      prepaidReconciliationNeeded: input.payment === 'Prepaid' && hasRejections,
+    };
+  }
+
+  const finalPayablePaise = Math.max(
+    0,
+    (acceptedSubtotalPaise as Paise) + extrasNetPaise(input.extras!),
+  );
+
+  // No-rejection audited bill must reconcile with COD collect / fixture original.
+  if (!hasRejections) {
+    const collectPaise = parseInrToPaise(input.originalCollectAmount);
+    const fixtureOriginal =
+      typeof input.originalBillPaise === 'number' && Number.isInteger(input.originalBillPaise)
+        ? input.originalBillPaise
+        : null;
+    if (collectPaise != null && collectPaise !== finalPayablePaise) {
+      return {
+        status: 'unresolved',
+        originalCollectAmount: input.originalCollectAmount,
+        originalSubtotalPaise,
+        acceptedSubtotalPaise,
+        adjustmentPaise: 0,
+        unresolvedReasons: [
+          'Original collect amount does not reconcile with priced items and fees.',
+        ],
+        hasRejections: false,
+        prepaidReconciliationNeeded: false,
+      };
+    }
+    if (fixtureOriginal != null && fixtureOriginal !== finalPayablePaise) {
+      return {
+        status: 'unresolved',
+        originalCollectAmount: input.originalCollectAmount,
+        originalSubtotalPaise,
+        acceptedSubtotalPaise,
+        adjustmentPaise: 0,
+        unresolvedReasons: [
+          'Fixture original bill does not reconcile with priced items and fees.',
+        ],
+        hasRejections: false,
+        prepaidReconciliationNeeded: false,
+      };
+    }
+    return {
+      status: 'no_adjustment',
+      originalCollectAmount: input.originalCollectAmount,
+      originalSubtotalPaise,
+      acceptedSubtotalPaise,
+      adjustmentPaise: 0,
+      finalPayablePaise,
+      unresolvedReasons: [],
+      hasRejections: false,
+      prepaidReconciliationNeeded: false,
+    };
+  }
 
   return {
     status: 'resolved',
@@ -145,7 +233,7 @@ export function calculateOrderBill(input: CalculateOrderBillInput): OrderBillSna
     originalSubtotalPaise,
     acceptedSubtotalPaise,
     adjustmentPaise,
-    finalPayablePaise: Math.max(0, finalPayablePaise),
+    finalPayablePaise,
     unresolvedReasons: [],
     hasRejections: true,
     prepaidReconciliationNeeded:
@@ -154,13 +242,16 @@ export function calculateOrderBill(input: CalculateOrderBillInput): OrderBillSna
 }
 
 /** Driver-facing amount label — never presents an estimate as verified payable. */
-export function resolveCollectDisplayLabel(snapshot: OrderBillSnapshot | null | undefined, fallbackCollect?: string): {
+export function resolveCollectDisplayLabel(
+  snapshot: OrderBillSnapshot | null | undefined,
+  fallbackCollect?: string,
+): {
   label: string | null;
   pending: boolean;
   verifiedPayable: boolean;
 } {
-  if (!snapshot || snapshot.status === 'no_adjustment') {
-    const label = fallbackCollect?.trim() || snapshot?.originalCollectAmount?.trim() || null;
+  if (!snapshot) {
+    const label = fallbackCollect?.trim() || null;
     return { label, pending: false, verifiedPayable: Boolean(label) };
   }
   if (snapshot.status === 'all_rejected') {
@@ -168,6 +259,17 @@ export function resolveCollectDisplayLabel(snapshot: OrderBillSnapshot | null | 
   }
   if (snapshot.status === 'unresolved') {
     return { label: null, pending: true, verifiedPayable: false };
+  }
+  if (snapshot.finalPayablePaise != null) {
+    return {
+      label: formatPaise(snapshot.finalPayablePaise),
+      pending: false,
+      verifiedPayable: true,
+    };
+  }
+  if (snapshot.status === 'no_adjustment') {
+    const label = fallbackCollect?.trim() || snapshot.originalCollectAmount?.trim() || null;
+    return { label, pending: false, verifiedPayable: Boolean(label) };
   }
   if (snapshot.status === 'resolved' && snapshot.finalPayablePaise != null) {
     return {
@@ -179,25 +281,86 @@ export function resolveCollectDisplayLabel(snapshot: OrderBillSnapshot | null | 
   return { label: null, pending: true, verifiedPayable: false };
 }
 
+/** Receipt / payment-method breakdown from an authoritative bill snapshot. */
+export type PaymentBillBreakdown = {
+  originalItemTotalPaise: number | null;
+  rejectedDeductionPaise: number | null;
+  deliveryFeePaise: number | null;
+  packagingFeePaise: number | null;
+  taxPaise: number | null;
+  discountPaise: number | null;
+  netTotalPaise: number | null;
+  dueAmountPaise: number | null;
+  pricingAvailable: boolean;
+  pricingUnavailableMessage: string | null;
+};
+
+export function buildPaymentBillBreakdown(
+  snapshot: OrderBillSnapshot | null | undefined,
+  extras: OrderPricingExtras | null | undefined,
+  options?: { paymentSatisfied?: boolean },
+): PaymentBillBreakdown {
+  if (!snapshot || snapshot.status === 'all_rejected') {
+    return {
+      originalItemTotalPaise: snapshot?.originalSubtotalPaise ?? null,
+      rejectedDeductionPaise: snapshot?.adjustmentPaise ?? null,
+      deliveryFeePaise: null,
+      packagingFeePaise: null,
+      taxPaise: null,
+      discountPaise: null,
+      netTotalPaise: null,
+      dueAmountPaise: null,
+      pricingAvailable: false,
+      pricingUnavailableMessage:
+        snapshot?.status === 'all_rejected'
+          ? 'All items rejected — successful delivery is blocked.'
+          : 'Pricing unavailable — contact support',
+    };
+  }
+  if (snapshot.status === 'unresolved' || snapshot.finalPayablePaise == null) {
+    return {
+      originalItemTotalPaise: snapshot.originalSubtotalPaise ?? null,
+      rejectedDeductionPaise: snapshot.adjustmentPaise ?? null,
+      deliveryFeePaise: extrasAreComplete(extras) ? extras.deliveryFeePaise : null,
+      packagingFeePaise: extrasAreComplete(extras) ? extras.packagingFeePaise : null,
+      taxPaise: extrasAreComplete(extras) ? extras.taxPaise : null,
+      discountPaise: extrasAreComplete(extras) ? extras.discountPaise : null,
+      netTotalPaise: null,
+      dueAmountPaise: null,
+      pricingAvailable: false,
+      pricingUnavailableMessage: 'Pricing unavailable — contact support',
+    };
+  }
+  const paid = options?.paymentSatisfied === true;
+  return {
+    originalItemTotalPaise: snapshot.originalSubtotalPaise ?? null,
+    rejectedDeductionPaise: snapshot.adjustmentPaise ?? 0,
+    deliveryFeePaise: extrasAreComplete(extras) ? extras.deliveryFeePaise : null,
+    packagingFeePaise: extrasAreComplete(extras) ? extras.packagingFeePaise : null,
+    taxPaise: extrasAreComplete(extras) ? extras.taxPaise : null,
+    discountPaise: extrasAreComplete(extras) ? extras.discountPaise : null,
+    netTotalPaise: snapshot.finalPayablePaise,
+    dueAmountPaise: paid ? 0 : snapshot.finalPayablePaise,
+    pricingAvailable: true,
+    pricingUnavailableMessage: null,
+  };
+}
+
 export type PricingReadinessReport = {
-  /** Current fixtures cannot verify adjusted payables without approved line prices + extras. */
-  adjustedPayableReadyOnFixtures: false;
+  adjustedPayableReadyOnFixtures: boolean;
   noRejectionCodUsesOriginalCollect: true;
   blockers: readonly string[];
 };
 
 /**
- * Honest readiness report — do not treat this as business-rule approval.
- * Adjusted COD payables stay unresolved until ops supplies the listed data.
+ * Honest readiness report for demo fixtures.
+ * Scan & Pay remains LOCAL DEMO ONLY (no real UPI credentials).
  */
 export function getPricingReadinessReport(): PricingReadinessReport {
   return {
-    adjustedPayableReadyOnFixtures: false,
+    adjustedPayableReadyOnFixtures: true,
     noRejectionCodUsesOriginalCollect: true,
     blockers: [
-      'Approved per-item unitPricePaise is missing on demo fixtures.',
-      'Approved delivery fee / packaging / tax / discount (pricingExtras) is missing.',
-      'Opaque COD collect totals (e.g. ₹420) must not be reverse-engineered into unit prices.',
       'Merchant UPI / QR settlement credentials are not available — Scan & Pay stays LOCAL DEMO ONLY.',
     ],
   };

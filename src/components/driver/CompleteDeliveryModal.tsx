@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SlideToConfirm } from '@/components/ui/SlideToConfirm';
@@ -194,23 +195,28 @@ export function CompleteDeliveryModal({
       onRequestClose={handleRequestClose}
       statusBarTranslucent>
       {visible ? (
-        <CompleteDeliveryForm
-          key={`${orderId}-${resetKey}`}
-          orderId={orderId}
-          payment={payment}
-          confirmedPaymentMode={confirmedPaymentMode}
-          collectAmount={collectAmount}
-          prepaidReconciliationNeeded={prepaidReconciliationNeeded}
-          busy={busy}
-          onCancel={onCancel}
-          onConfirm={onConfirm}
-        />
+        <GestureHandlerRootView style={styles.gestureRoot}>
+          <CompleteDeliveryForm
+            key={`${orderId}-${resetKey}`}
+            orderId={orderId}
+            payment={payment}
+            confirmedPaymentMode={confirmedPaymentMode}
+            collectAmount={collectAmount}
+            prepaidReconciliationNeeded={prepaidReconciliationNeeded}
+            busy={busy}
+            onCancel={onCancel}
+            onConfirm={onConfirm}
+          />
+        </GestureHandlerRootView>
       ) : null}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  gestureRoot: {
+    flex: 1,
+  },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(11, 18, 32, 0.48)',

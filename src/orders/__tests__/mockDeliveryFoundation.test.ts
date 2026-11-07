@@ -137,7 +137,7 @@ describe('F0 mock foundation — pickup QR / box gate', () => {
     assert.equal(state.activeDelivery?.stage, 'arrived_pickup');
 
     const details = getAssignedOrderDetails(orderId)!;
-    assert.equal(canOpenCustomerDirections(state.activeDelivery!), false);
+    assert.equal(canOpenCustomerDirections(state.activeDelivery!), true);
 
     const scanned = verifyActiveDeliveryBag(state, orderId, details.pickupQrPayload);
     assert.equal(scanned.ok, true);
@@ -227,7 +227,7 @@ describe('F0 mock foundation — pickup QR / box gate', () => {
 
     assert.equal(getArrivedPickupCtaLabel(delivery), 'Scan Pickup QR');
     assert.equal(canConfirmPickupPreview(delivery), false);
-    assert.equal(canOpenCustomerDirections(delivery), false);
+    assert.equal(canOpenCustomerDirections(delivery), true);
 
     state = verifyAllActiveBagsPreview(state);
     assert.equal(getArrivedPickupCtaLabel(state.activeDelivery!), 'Confirm Pickup');

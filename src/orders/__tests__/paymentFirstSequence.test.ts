@@ -35,7 +35,7 @@ function walkToPieceReview(orderIndex = 0) {
 }
 
 describe('Payment-first delivery sequence', () => {
-  it('1. CTA order is Review → Confirm Payment → Take Product Photos → Slide', () => {
+  it('1. CTA order is Review → Confirm Payment → Take Product Photos → Final Review', () => {
     const { state, orderId } = walkToPieceReview(0);
     let delivery = state.runningById[orderId]!;
     assert.equal(getArrivedCustomerCtaLabel(delivery), 'Confirm Payment');
@@ -55,7 +55,7 @@ describe('Payment-first delivery sequence', () => {
     let next = addProofPhoto(paid.next, orderId, 'file://proof.jpg').next;
     next = confirmProofPhotos(next, orderId).next;
     delivery = next.runningById[orderId]!;
-    assert.equal(getArrivedCustomerCtaLabel(delivery), 'Slide to Delivered');
+    assert.equal(getArrivedCustomerCtaLabel(delivery), 'Final Delivery Review');
     assert.equal(canOpenCompleteDelivery(delivery), true);
   });
 

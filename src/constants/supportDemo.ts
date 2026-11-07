@@ -75,7 +75,7 @@ export const SUPPORT_FAQS: SupportFaq[] = [
     category: 'delivery',
     question: 'Can I accept another order while one is active?',
     answer:
-      'You can hold multiple running orders. New assignments open the New Order Request screen — swipe to accept or reject. Customer address and phone stay hidden until Confirm Pickup.',
+      'You can hold multiple running orders. New assignments open the New Order Request screen — swipe to accept or reject. Customer address and phone stay hidden until you accept.',
   },
   {
     id: 'faq-cod',

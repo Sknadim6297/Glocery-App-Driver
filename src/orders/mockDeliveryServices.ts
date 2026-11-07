@@ -97,8 +97,8 @@ export function previewRunningOrderItem(delivery: DemoActiveDelivery): DemoOrder
 }
 
 /**
- * Display a product image only when the fixture already has a usable local or remote URI.
- * Empty, missing, and non-URI strings stay placeholders — never invent a URL.
+ * Display a product image when the fixture provides a usable local or remote URI.
+ * Empty, missing, and non-URI strings stay placeholders — never invent a URL at runtime.
  */
 export function resolveProductImageUri(imageUrl: string | undefined | null): string | null {
   if (typeof imageUrl !== 'string') return null;
@@ -158,9 +158,14 @@ export function clampPieceQty(orderedQty: number, nextQty: number): number {
   return Math.max(0, Math.min(orderedQty, Math.trunc(nextQty)));
 }
 
-/** Customer Directions unlock after Confirm Pickup (picked_up+). */
-export function canOpenCustomerDirections(delivery: DemoActiveDelivery): boolean {
+/**
+ * True for any accepted / running delivery.
+ * Pre-accept offer surfaces never receive a DemoActiveDelivery — they stay private.
+ */
+function isAcceptedRunningDelivery(delivery: DemoActiveDelivery): boolean {
   return (
+    delivery.stage === 'accepted' ||
+    delivery.stage === 'arrived_pickup' ||
     delivery.stage === 'picked_up' ||
     delivery.stage === 'en_route' ||
     delivery.stage === 'arrived_customer' ||
@@ -168,17 +173,21 @@ export function canOpenCustomerDirections(delivery: DemoActiveDelivery): boolean
   );
 }
 
-/**
- * Customer address / phone / directions stay hidden until Confirm Pickup.
- * Same gate as directions — do not expose via other driver-facing surfaces.
- */
-export function canRevealCustomerDeliveryDetails(delivery: DemoActiveDelivery): boolean {
-  return canOpenCustomerDirections(delivery);
+/** Customer Directions unlock after the order is accepted (running delivery). */
+export function canOpenCustomerDirections(delivery: DemoActiveDelivery): boolean {
+  return isAcceptedRunningDelivery(delivery);
 }
 
 /**
- * Offer / incoming cards — never show street-level customer dropoff before accept
- * (and never before Confirm Pickup on Active Delivery).
+ * Customer address / phone / directions unlock after Accept.
+ * New Order Request and offer cards must never receive a running delivery payload.
+ */
+export function canRevealCustomerDeliveryDetails(delivery: DemoActiveDelivery): boolean {
+  return isAcceptedRunningDelivery(delivery);
+}
+
+/**
+ * Offer / incoming cards — never show street-level customer dropoff before accept.
  * Distance / ETA convey range without a precise address.
  */
 export function formatOfferDropoffPreview(order: {
@@ -189,7 +198,7 @@ export function formatOfferDropoffPreview(order: {
   if (distance) return `Area · ${distance}`;
   const eta = order.eta?.trim();
   if (eta) return `Area · ETA ${eta}`;
-  return 'Customer location after pickup confirm';
+  return 'Customer location after you accept';
 }
 
 export function canConfirmPickupPreview(delivery: DemoActiveDelivery): boolean {
@@ -260,6 +269,16 @@ export function canCompleteDeliveryPreview(delivery: DemoActiveDelivery): {
 /** True when structural completion gates pass (payment + photos already confirmed). */
 export function canOpenCompleteDelivery(delivery: DemoActiveDelivery): boolean {
   return evaluateDeliveryCompletionReadiness(delivery).ok;
+}
+
+/**
+ * Final Delivery Review opens only after payment + photo proof for this order.
+ * Does not itself mark Delivered — Slide to Delivered still revalidates readiness.
+ */
+export function canOpenFinalDeliveryReview(delivery: DemoActiveDelivery): boolean {
+  if (delivery.stage !== 'arrived_customer') return false;
+  if (!delivery.customerPaymentConfirmed) return false;
+  return Boolean(delivery.proofPhotoConfirmed || delivery.previewProofUploaded);
 }
 
 /**

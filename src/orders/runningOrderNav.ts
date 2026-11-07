@@ -38,4 +38,32 @@ export function deliveryProofHref(orderId: string): Href {
   };
 }
 
+export function deliveryFinalReviewHref(orderId: string): Href {
+  return {
+    pathname: '/delivery/final-review',
+    params: { orderId },
+  };
+}
+
+export function deliveryPaymentHref(orderId: string): Href {
+  return {
+    pathname: '/delivery/payment',
+    params: { orderId },
+  };
+}
+
+export function deliveryScanPayHref(orderId: string): Href {
+  return {
+    pathname: '/delivery/scan-pay',
+    params: { orderId },
+  };
+}
+
+export function deliveryPaymentReceiptHref(orderId: string): Href {
+  return {
+    pathname: '/delivery/payment-receipt',
+    params: { orderId },
+  };
+}
+
 export const RUNNING_ORDERS_HREF = '/orders/running' as const;

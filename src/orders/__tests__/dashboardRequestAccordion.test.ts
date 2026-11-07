@@ -109,11 +109,12 @@ describe('Dashboard running accordion data rules', () => {
     assert.match(source, /setExpandedId/);
   });
 
-  it('9–10. resume/details use orderId hrefs; privacy before pickup', () => {
+  it('9–10. resume/details use orderId hrefs; privacy before accept only', () => {
     let state = activateOrderFeedOnCheckIn(createInitialDemoOrders());
     const a = DEMO_ORDER_REQUESTS[0]!.id;
     state = clearBusyOrder(acceptDemoOrder(state, a, true).next);
-    assert.equal(canRevealCustomerDeliveryDetails(state.runningById[a]!), false);
+    // Accepted running orders reveal customer delivery details.
+    assert.equal(canRevealCustomerDeliveryDetails(state.runningById[a]!), true);
 
     const source = readFileSync(
       join(__dirname, '../../components/orders/DashboardRunningOrdersAccordion.tsx'),
@@ -121,7 +122,7 @@ describe('Dashboard running accordion data rules', () => {
     );
     assert.match(source, /deliveryActiveHref\(delivery\.id\)/);
     assert.match(source, /canRevealCustomerDeliveryDetails/);
-    assert.match(source, /Customer location unlocks after Confirm Pickup/);
+    assert.match(source, /Customer location unlocks after you accept/);
     assert.equal(source.includes('customerPhone'), false);
     // No invented elapsed-time without reliable timestamps.
     assert.equal(/Since:/.test(source), false);

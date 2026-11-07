@@ -67,13 +67,10 @@ function attachResolvedPricing(
 }
 
 describe('Phase 6 pricing readiness', () => {
-  it('reports fixtures are not ready for adjusted payable without inventing rules', () => {
+  it('reports demo fixtures are ready for adjusted payable; Scan & Pay stays demo-only', () => {
     const report = getPricingReadinessReport();
-    assert.equal(report.adjustedPayableReadyOnFixtures, false);
+    assert.equal(report.adjustedPayableReadyOnFixtures, true);
     assert.equal(report.noRejectionCodUsesOriginalCollect, true);
-    assert.ok(report.blockers.some((b) => /unitPricePaise/i.test(b)));
-    assert.ok(report.blockers.some((b) => /pricingExtras|fee/i.test(b)));
-    assert.ok(report.blockers.some((b) => /₹420|COD/i.test(b)));
     assert.ok(report.blockers.some((b) => /UPI|DEMO/i.test(b)));
   });
 
@@ -95,7 +92,9 @@ describe('Phase 6 cash / demo scan-pay / prepaid', () => {
   it('completes original COD with cash exactly once into the COD ledger', () => {
     const { state, orderId } = withHandoffReady(1);
     assert.equal(state.runningById[orderId]!.payment, 'COD');
-    const amount = state.runningById[orderId]!.collectAmount!;
+    const amountPaise = state.runningById[orderId]!.billSnapshot?.finalPayablePaise;
+    assert.ok(amountPaise != null);
+    const amount = formatPaise(amountPaise!);
 
     const first = completeActiveDelivery(state, '7:00 PM', {
       orderId,
@@ -137,7 +136,23 @@ describe('Phase 6 cash / demo scan-pay / prepaid', () => {
 
   it('blocks payment when adjusted COD pricing is unresolved', () => {
     let { state, orderId } = withHandoffReady(1);
-    // Re-open piece review path: mutate confirmed order with rejection + missing prices
+    // Strip fixture prices to simulate incomplete backend pricing on rejection.
+    const active = state.runningById[orderId]!;
+    state = syncSnapshotDerivedFields({
+      ...state,
+      runningById: {
+        ...state.runningById,
+        [orderId]: {
+          ...active,
+          items: (active.items ?? []).map((item) => {
+            const { unitPricePaise: _removed, unitPriceLabel: _label, ...rest } = item;
+            return rest;
+          }),
+          pricingExtras: undefined,
+          originalBillPaise: undefined,
+        },
+      },
+    });
     state = ensurePieceReviewDraft(state, orderId).next;
     const item = state.runningById[orderId]!.items![0]!;
     state = setPieceReviewItemQty(state, orderId, item.id, Math.max(0, item.qty - 1)).next;

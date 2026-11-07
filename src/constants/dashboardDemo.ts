@@ -168,11 +168,13 @@ export type DemoScanPayStatus =
   | 'simulated_success'
   | 'simulated_failed';
 
-/** Per-order customer payment record written at completion (local demo). */
+/** Per-order customer payment record written at Confirm Payment (local demo). */
 export type CustomerPaymentRecord = {
   orderId: string;
   mode: CustomerPaymentMode;
   amountLabel: string;
+  /** Verified payable in paise when pricing was resolved / audited. */
+  amountPaise?: number;
   /** True only for cash that should enter the COD cash ledger. */
   writesCodLedger: boolean;
   /** Present only for demo Scan & Pay. */
@@ -264,10 +266,12 @@ export type DemoActiveDelivery = {
    */
   pieceRejectionDraft?: Record<string, ItemRejectionDraft>;
   /**
-   * Explicit fee/tax/discount paise when ops provides a complete pricing rule set.
-   * Current demo fixtures omit this — bill stays unresolved for adjustments.
+   * Explicit fee/tax/discount paise when ops / demo fixtures provide a complete set.
+   * Missing extras keep adjusted payables unresolved — never invent zeros.
    */
   pricingExtras?: OrderPricingExtras;
+  /** Auditable original bill from demo fixtures (integer paise). */
+  originalBillPaise?: number;
   /** Bill snapshot computed at piece-review confirm (integer paise only). */
   billSnapshot?: OrderBillSnapshot;
   /** True after driver confirms piece review for this active order. */
@@ -520,6 +524,10 @@ export function toActiveDeliveryFromRequest(order: DemoOrderRequest): DemoActive
     pickupBoxNumber: details?.pickupBoxNumber,
     pickupTableLabel: details?.pickupTableLabel,
     pickupQrPayload: details?.pickupQrPayload,
+    pricingExtras: details?.pricingExtras
+      ? { ...details.pricingExtras }
+      : undefined,
+    originalBillPaise: details?.originalBillPaise,
     previewPickupVerified: false,
     pieceReviewDraft: undefined,
     pieceReviewConfirmed: false,
@@ -587,13 +595,17 @@ export function getArrivedCustomerCtaLabel(
     | 'proofPhotoConfirmed'
     | 'previewProofUploaded'
   >,
-): 'Review items' | 'Confirm Payment' | 'Take Product Photos' | 'Slide to Delivered' {
+):
+  | 'Review items'
+  | 'Confirm Payment'
+  | 'Take Product Photos'
+  | 'Final Delivery Review' {
   if (!delivery.pieceReviewConfirmed) return 'Review items';
   if (!delivery.customerPaymentConfirmed) return 'Confirm Payment';
   if (!delivery.proofPhotoConfirmed && !delivery.previewProofUploaded) {
     return 'Take Product Photos';
   }
-  return 'Slide to Delivered';
+  return 'Final Delivery Review';
 }
 
 /** Digits only — used for length checks and driver/customer equality. */

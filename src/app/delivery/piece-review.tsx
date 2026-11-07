@@ -36,7 +36,7 @@ import {
   sumOrderedPieces,
   sumPieceReviewDelivered,
 } from '@/orders/mockDeliveryServices';
-import { deliveryActiveHref } from '@/orders/runningOrderNav';
+import { deliveryActiveHref, deliveryPaymentHref } from '@/orders/runningOrderNav';
 import { useScopedRunningDelivery } from '@/orders/useScopedRunningDelivery';
 
 function goBackToActive(orderId?: string | null) {
@@ -111,6 +111,7 @@ export default function PieceReviewScreen() {
       extras: activeDelivery.pricingExtras,
       payment: activeDelivery.payment,
       originalCollectAmount: activeDelivery.collectAmount,
+      originalBillPaise: activeDelivery.originalBillPaise,
     });
   }, [activeDelivery, items]);
 
@@ -204,8 +205,10 @@ export default function PieceReviewScreen() {
     const snapshot = result.next.runningById[activeDelivery.id]?.billSnapshot;
     if (snapshot?.status === 'all_rejected') {
       setHint('All items rejected. Use Undelivered / Return — successful delivery is blocked.');
+      goBackToActive(activeDelivery.id);
+      return;
     }
-    goBackToActive(activeDelivery.id);
+    router.replace(deliveryPaymentHref(activeDelivery.id));
   }, [activeDelivery, locked, confirmPieceReview, releaseBusy]);
 
   if (staleExplicitId || !activeDelivery) {
@@ -237,13 +240,6 @@ export default function PieceReviewScreen() {
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled">
-          <View style={styles.summary}>
-            <Text style={styles.summaryBody}>
-              Set accepted quantity for each item (0 to ordered). Rejected quantity is calculated
-              automatically. Original ordered quantities stay on the order for history.
-            </Text>
-          </View>
-
           {hint ? (
             <View style={styles.hintBanner} testID="piece-review-hint">
               <Text style={styles.hintText}>{hint}</Text>
@@ -357,37 +353,22 @@ export default function PieceReviewScreen() {
           </View>
 
           <View style={styles.billPanel} testID="piece-review-bill">
-            <Text style={styles.billTitle}>Customer bill</Text>
-            {activeDelivery.payment === 'COD' && activeDelivery.collectAmount ? (
-              <Text style={styles.billRow}>
-                Original COD collect: {activeDelivery.collectAmount}
-              </Text>
-            ) : (
-              <Text style={styles.billRow}>Payment: Prepaid — no cash collection</Text>
-            )}
             {billPreview?.status === 'all_rejected' ? (
               <Text style={styles.billWarn} testID="piece-review-all-rejected">
                 All items rejected. Successful delivery is blocked — use Undelivered / Return.
               </Text>
-            ) : collectDisplay.pending ? (
-              <Text style={styles.billPending} testID="piece-review-amount-pending">
-                Amount pending calculation
-              </Text>
+            ) : !collectDisplay.pending && collectDisplay.label ? (
+              <>
+                <Text style={styles.billTitle}>Amount to Pay</Text>
+                <Text style={styles.billValue} testID="piece-review-payable">
+                  {collectDisplay.label}
+                </Text>
+              </>
             ) : (
-              <Text style={styles.billValue} testID="piece-review-payable">
-                {collectDisplay.label}
+              <Text style={styles.billPending} testID="piece-review-amount-pending">
+                Pricing unavailable — contact support
               </Text>
             )}
-            {billPreview?.hasRejections && billPreview.status === 'unresolved' ? (
-              <Text style={styles.billHint}>
-                Item prices or fee/tax rules are incomplete — adjusted payable is not verified.
-              </Text>
-            ) : null}
-            {activeDelivery.payout ? (
-              <Text style={styles.billEarnings}>
-                Driver earnings stay separate: {activeDelivery.payout}
-              </Text>
-            ) : null}
           </View>
         </ScrollView>
 
@@ -440,19 +421,6 @@ const styles = StyleSheet.create({
     paddingTop: space.md,
     paddingBottom: space.xxl,
     gap: space.md,
-  },
-  summary: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    padding: space.lg,
-  },
-  summaryBody: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: colors.textSecondary,
   },
   hintBanner: {
     backgroundColor: colors.softYellow,
@@ -605,13 +573,8 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   billTitle: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.medium,
     fontSize: typeScale.label.size,
-    color: colors.text,
-  },
-  billRow: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
     color: colors.textSecondary,
   },
   billPending: {
@@ -621,23 +584,14 @@ const styles = StyleSheet.create({
   },
   billValue: {
     fontFamily: fonts.bold,
-    fontSize: typeScale.title.size,
+    fontSize: 28,
+    lineHeight: 34,
     color: colors.text,
   },
   billWarn: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.body.size,
     color: colors.danger,
-  },
-  billHint: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
-    color: colors.textSecondary,
-  },
-  billEarnings: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
-    color: colors.textSecondary,
   },
   footer: {
     borderTopWidth: 1,

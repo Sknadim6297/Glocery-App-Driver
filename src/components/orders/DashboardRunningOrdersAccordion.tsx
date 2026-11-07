@@ -28,6 +28,7 @@ import {
 } from '@/orders/mockDeliveryServices';
 import {
   deliveryActiveHref,
+  deliveryFinalReviewHref,
   deliveryPickupScanHref,
   deliveryPieceReviewHref,
   deliveryProofHref,
@@ -122,6 +123,13 @@ function resolveStageAction(delivery: DemoActiveDelivery): {
         label: cta,
         icon: 'camera-outline',
         onPress: () => router.push(deliveryProofHref(id)),
+      };
+    }
+    if (cta === 'Final Delivery Review') {
+      return {
+        label: cta,
+        icon: 'clipboard-check-outline',
+        onPress: () => router.push(deliveryFinalReviewHref(id)),
       };
     }
     return { label: 'Resume Delivery', icon: 'play', onPress: goActive };
@@ -271,7 +279,7 @@ export function DashboardRunningOrdersAccordion({
                     </View>
                   ) : (
                     <Text style={styles.metaMuted}>
-                      Customer location unlocks after Confirm Pickup
+                      Customer location unlocks after you accept
                     </Text>
                   )}
 

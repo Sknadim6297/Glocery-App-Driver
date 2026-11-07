@@ -1,8 +1,9 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { CameraView, useCameraPermissions, type FlashMode } from 'expo-camera';
 import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   BackHandler,
   Image,
   Linking,
@@ -15,10 +16,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProofPhotoConfirmModal } from '@/components/driver/ProofPhotoConfirmModal';
-import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { MAX_PROOF_PHOTOS, MIN_PROOF_PHOTOS } from '@/constants/dashboardDemo';
-import { colors, control, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
 import {
@@ -26,10 +26,15 @@ import {
   canOpenProofOfDelivery,
   listProofPhotos,
 } from '@/orders/mockDeliveryServices';
-import { deliveryActiveHref } from '@/orders/runningOrderNav';
+import {
+  deliveryActiveHref,
+  deliveryFinalReviewHref,
+} from '@/orders/runningOrderNav';
 import { useScopedRunningDelivery } from '@/orders/useScopedRunningDelivery';
 
-const CAPTURE_COOLDOWN_MS = 1400;
+const CAPTURE_COOLDOWN_MS = 900;
+
+type ViewMode = 'camera' | 'review';
 
 function goBackToActive(orderId?: string | null) {
   if (router.canGoBack()) router.back();
@@ -38,8 +43,8 @@ function goBackToActive(orderId?: string | null) {
 }
 
 /**
- * Proof of Delivery — capture 1–3 local camera photos for the active order.
- * Photos are temporary device URIs only; not gallery-saved and not uploaded.
+ * Proof of Delivery — continuous in-app camera session (1–3 photos).
+ * Camera stays open after each capture. Photos are local URIs only.
  */
 export default function ProofOfDeliveryScreen() {
   const insets = useSafeAreaInsets();
@@ -61,11 +66,15 @@ export default function ProofOfDeliveryScreen() {
   } = useScopedRunningDelivery();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>('camera');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [retakeId, setRetakeId] = useState<string | null>(null);
+  const [flash, setFlash] = useState<FlashMode>('off');
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const [hint, setHint] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const cooldownRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
 
   const canReviewHere = activeDelivery != null && canOpenProofOfDelivery(activeDelivery);
   const locked = transitionLock || busyOrderId != null || capturing;
@@ -74,6 +83,23 @@ export default function ProofOfDeliveryScreen() {
   const canContinue = activeDelivery ? canConfirmProofPhotos(activeDelivery) : false;
   const cameraReady = permission?.granted === true;
   const permissionDenied = permission != null && !permission.granted && !permission.canAskAgain;
+  const cameraMounted =
+    viewMode === 'camera' && cameraReady && appActive && (Boolean(retakeId) || !atMax);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (cooldownRef.current) clearTimeout(cooldownRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      setAppActive(next === 'active');
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -85,21 +111,22 @@ export default function ProofOfDeliveryScreen() {
         setConfirmOpen(false);
         return true;
       }
+      if (viewMode === 'camera' && photos.length > 0) {
+        setRetakeId(null);
+        setViewMode('review');
+        return true;
+      }
       goBackToActive(orderId);
       return true;
     });
     return () => sub.remove();
-  }, [isOpen, closeDrawer, confirmOpen, orderId]);
-
-  useEffect(() => {
-    return () => {
-      if (cooldownRef.current) clearTimeout(cooldownRef.current);
-    };
-  }, []);
+  }, [isOpen, closeDrawer, confirmOpen, viewMode, photos.length, orderId]);
 
   const armCooldown = useCallback(() => {
     if (cooldownRef.current) clearTimeout(cooldownRef.current);
-    cooldownRef.current = setTimeout(() => setCapturing(false), CAPTURE_COOLDOWN_MS);
+    cooldownRef.current = setTimeout(() => {
+      if (mountedRef.current) setCapturing(false);
+    }, CAPTURE_COOLDOWN_MS);
   }, []);
 
   const onCapture = useCallback(async () => {
@@ -117,12 +144,13 @@ export default function ProofOfDeliveryScreen() {
     setHint(null);
     try {
       const picture = await cameraRef.current.takePictureAsync({
-        quality: 0.7,
+        quality: 0.65,
         shutterSound: false,
-        // Keep capture local — do not request gallery persistence.
         exif: false,
         base64: false,
+        skipProcessing: true,
       });
+      if (!mountedRef.current) return;
       const uri = picture?.uri?.trim();
       if (!uri) {
         setHint({ tone: 'err', text: 'Capture failed. No photo was saved.' });
@@ -147,14 +175,15 @@ export default function ProofOfDeliveryScreen() {
       }
       releaseBusy();
       setRetakeId(null);
-      setHint({
-        tone: 'ok',
-        text: retakeId
-          ? 'Photo replaced. Local preview only — not server-verified.'
-          : 'Photo added. Local preview only — not server-verified.',
-      });
+      // Keep camera session open for more angles unless max reached.
+      const nextCount = listProofPhotos(result.next.runningById[activeDelivery.id]!).length;
+      if (nextCount >= MAX_PROOF_PHOTOS) {
+        setHint({ tone: 'ok', text: `${MAX_PROOF_PHOTOS} / ${MAX_PROOF_PHOTOS} photos captured.` });
+      }
     } catch {
-      setHint({ tone: 'err', text: 'Camera capture failed. Try again.' });
+      if (mountedRef.current) {
+        setHint({ tone: 'err', text: 'Camera capture failed. Try again.' });
+      }
     } finally {
       armCooldown();
     }
@@ -181,12 +210,24 @@ export default function ProofOfDeliveryScreen() {
       }
       releaseBusy();
       if (retakeId === photoId) setRetakeId(null);
-      setHint({ tone: 'ok', text: 'Photo removed.' });
+      setHint(null);
     },
     [activeDelivery, locked, removeProofPhoto, releaseBusy, retakeId],
   );
 
-  const onContinue = useCallback(() => {
+  const onDoneCamera = useCallback(() => {
+    if (photos.length < MIN_PROOF_PHOTOS) {
+      setHint({
+        tone: 'err',
+        text: `Capture at least ${MIN_PROOF_PHOTOS} photo before continuing.`,
+      });
+      return;
+    }
+    setRetakeId(null);
+    setViewMode('review');
+  }, [photos.length]);
+
+  const onContinueConfirm = useCallback(() => {
     if (!activeDelivery || locked || !canContinue) return;
     setConfirmOpen(true);
   }, [activeDelivery, locked, canContinue]);
@@ -206,7 +247,7 @@ export default function ProofOfDeliveryScreen() {
       return;
     }
     releaseBusy();
-    goBackToActive(activeDelivery.id);
+    router.replace(deliveryFinalReviewHref(activeDelivery.id));
   }, [activeDelivery, locked, confirmProofPhotos, releaseBusy]);
 
   if (staleExplicitId || !activeDelivery) {
@@ -217,178 +258,274 @@ export default function ProofOfDeliveryScreen() {
     return <Redirect href={deliveryActiveHref(activeDelivery.id)} />;
   }
 
-  const footerPad = Math.max(insets.bottom, space.md) + space.sm;
-  const counterLabel = `${photos.length}/${MAX_PROOF_PHOTOS}`;
-  const showCamera = cameraReady && (Boolean(retakeId) || !atMax);
+  const counterLabel = `${photos.length} / ${MAX_PROOF_PHOTOS}`;
+  const topPad = Math.max(insets.top, space.md);
+  const bottomPad = Math.max(insets.bottom, space.md);
 
+  if (viewMode === 'camera') {
+    return (
+      <View style={styles.cameraRoot} testID="proof-of-delivery-screen">
+        <View style={[styles.cameraTopBar, { paddingTop: topPad }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            onPress={() => {
+              if (photos.length > 0) {
+                setRetakeId(null);
+                setViewMode('review');
+              } else {
+                goBackToActive(activeDelivery.id);
+              }
+            }}
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+            testID="proof-header-back">
+            <MaterialCommunityIcons name="arrow-left" size={22} color={colors.white} />
+          </Pressable>
+          <View style={styles.cameraTitleBlock}>
+            <Text style={styles.cameraTitle}>Product Photos</Text>
+            <Text style={styles.cameraSubtitle} numberOfLines={1}>
+              Order #{activeDelivery.id}
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={flash === 'off' ? 'Turn flash on' : 'Turn flash off'}
+            onPress={() => setFlash((prev) => (prev === 'off' ? 'on' : 'off'))}
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+            testID="proof-flash-toggle">
+            <MaterialCommunityIcons
+              name={flash === 'off' ? 'flash-off' : 'flash'}
+              size={22}
+              color={colors.primary}
+            />
+          </Pressable>
+        </View>
+
+        <View style={styles.previewStage}>
+          {!permission ? (
+            <View style={styles.permissionPanel}>
+              <Text style={styles.permissionBody}>Checking camera permission…</Text>
+            </View>
+          ) : !cameraReady ? (
+            <View style={styles.permissionPanel} testID="proof-permission">
+              <MaterialCommunityIcons name="camera-off-outline" size={36} color={colors.primary} />
+              <Text style={styles.permissionTitle}>Camera access needed</Text>
+              <Text style={styles.permissionBody}>
+                Allow camera permission to capture product photos without leaving this screen.
+              </Text>
+              {permissionDenied ? (
+                <ActionButton
+                  label="Open settings"
+                  variant="primary"
+                  onPress={() => void Linking.openSettings()}
+                  testID="proof-open-settings"
+                />
+              ) : (
+                <ActionButton
+                  label="Allow camera"
+                  variant="primary"
+                  onPress={() => void requestPermission()}
+                  testID="proof-request-permission"
+                />
+              )}
+            </View>
+          ) : cameraMounted ? (
+            <View style={styles.liveCamera} testID="proof-camera">
+              <CameraView
+                ref={cameraRef}
+                style={StyleSheet.absoluteFill}
+                facing="back"
+                flash={flash}
+                mode="picture"
+                active={appActive}
+              />
+              <View style={styles.frameGuide} pointerEvents="none" />
+              {retakeId ? (
+                <View style={styles.retakeBanner} pointerEvents="none">
+                  <Text style={styles.retakeBannerText}>Retake — next shot replaces that photo</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : (
+            <View style={styles.permissionPanel} testID="proof-camera-full">
+              <MaterialCommunityIcons name="check-circle-outline" size={36} color={colors.success} />
+              <Text style={styles.permissionTitle}>Photo limit reached</Text>
+              <Text style={styles.permissionBody}>
+                {MAX_PROOF_PHOTOS} / {MAX_PROOF_PHOTOS} photos captured. Remove one or tap Done.
+              </Text>
+            </View>
+          )}
+        </View>
+
+        {hint ? (
+          <View
+            style={[styles.hint, hint.tone === 'ok' ? styles.hintOk : styles.hintErr]}
+            testID="proof-hint">
+            <Text
+              style={[styles.hintText, hint.tone === 'ok' ? styles.hintTextOk : styles.hintTextErr]}>
+              {hint.text}
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={[styles.cameraBottom, { paddingBottom: bottomPad }]}>
+          <View style={styles.thumbRow} testID="proof-preview-list">
+            {photos.length === 0 ? (
+              <Text style={styles.thumbEmpty}>Capture front, side, and back angles</Text>
+            ) : (
+              photos.map((photo, index) => (
+                <View key={photo.id} style={styles.thumbWrap} testID={`proof-preview-${photo.id}`}>
+                  <Image source={{ uri: photo.uri }} style={styles.thumbImage} />
+                  <Text style={styles.thumbIndex}>{index + 1}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove photo ${index + 1}`}
+                    disabled={locked}
+                    onPress={() => onRemove(photo.id)}
+                    style={styles.thumbDelete}
+                    testID={`proof-remove-${photo.id}`}>
+                    <MaterialCommunityIcons name="close" size={14} color={colors.white} />
+                  </Pressable>
+                </View>
+              ))
+            )}
+          </View>
+
+          <View style={styles.shutterRow}>
+            <Text style={styles.counter} testID="proof-counter">
+              {counterLabel}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={retakeId ? 'Retake photo' : 'Capture photo'}
+              disabled={locked || !cameraReady || (!retakeId && atMax)}
+              onPress={() => void onCapture()}
+              style={({ pressed }) => [
+                styles.shutterOuter,
+                (locked || !cameraReady || (!retakeId && atMax)) && styles.shutterDisabled,
+                pressed && styles.pressed,
+              ]}
+              testID="proof-capture">
+              <View style={[styles.shutterInner, capturing && styles.shutterBusy]} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Done capturing"
+              disabled={locked || photos.length < MIN_PROOF_PHOTOS}
+              onPress={onDoneCamera}
+              style={({ pressed }) => [
+                styles.doneChip,
+                (locked || photos.length < MIN_PROOF_PHOTOS) && styles.doneChipDisabled,
+                pressed && styles.pressed,
+              ]}
+              testID="proof-camera-done">
+              <Text style={styles.doneChipText}>Done</Text>
+            </Pressable>
+          </View>
+          {retakeId ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setRetakeId(null)}
+              style={styles.cancelRetake}
+              testID="proof-cancel-retake">
+              <Text style={styles.cancelRetakeText}>Cancel retake</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
+
+  // Review phase — inspect photos, confirm proof (does not mark Delivered).
   return (
-    <DriverScreenLayout
-      title="Proof of Delivery"
-      subtitle={`Order #${activeDelivery.id}`}
-      headerRight={
+    <View style={[styles.reviewRoot, { paddingTop: topPad }]} testID="proof-of-delivery-screen">
+      <View style={styles.reviewHeader}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back to active delivery"
-          onPress={() => goBackToActive(activeDelivery.id)}
-          style={({ pressed }) => [styles.headerBack, pressed && styles.pressed]}
+          accessibilityLabel="Back to camera"
+          onPress={() => setViewMode('camera')}
+          style={({ pressed }) => [styles.reviewIconBtn, pressed && styles.pressed]}
           testID="proof-header-back">
           <MaterialCommunityIcons name="arrow-left" size={22} color={colors.ink} />
         </Pressable>
-      }>
-      <View style={styles.root} testID="proof-of-delivery-screen">
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled">
-          <View style={styles.summary} testID="proof-counter">
-            <Text style={styles.counterValue}>{counterLabel}</Text>
-            <Text style={styles.summaryBody}>
-              Capture {MIN_PROOF_PHOTOS}–{MAX_PROOF_PHOTOS} clear photos of the delivered order.
-              Photos stay on this device as local preview data — not server-verified evidence.
+        <View style={styles.reviewTitleBlock}>
+          <Text style={styles.reviewTitle}>Product Photos</Text>
+          <Text style={styles.reviewSubtitle}>Order #{activeDelivery.id}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add more photos"
+          onPress={() => {
+            setRetakeId(null);
+            setViewMode('camera');
+          }}
+          style={({ pressed }) => [styles.reviewIconBtn, pressed && styles.pressed]}
+          testID="proof-open-camera">
+          <MaterialCommunityIcons name="camera-plus-outline" size={22} color={colors.ink} />
+        </Pressable>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[styles.reviewScroll, { paddingBottom: bottomPad + 88 }]}
+        showsVerticalScrollIndicator={false}>
+        <Text style={styles.reviewCounter} testID="proof-counter">
+          {counterLabel}
+        </Text>
+        {hint ? (
+          <View
+            style={[styles.hint, hint.tone === 'ok' ? styles.hintOk : styles.hintErr]}
+            testID="proof-hint">
+            <Text
+              style={[styles.hintText, hint.tone === 'ok' ? styles.hintTextOk : styles.hintTextErr]}>
+              {hint.text}
             </Text>
           </View>
+        ) : null}
 
-          <View style={styles.cameraCard}>
-            {!permission ? (
-              <View style={styles.cameraPlaceholder}>
-                <Text style={styles.cameraPlaceholderText}>Checking camera permission…</Text>
+        <View style={styles.reviewList} testID="proof-preview-list">
+          {photos.map((photo, index) => (
+            <View key={photo.id} style={styles.reviewCard} testID={`proof-preview-${photo.id}`}>
+              <Image source={{ uri: photo.uri }} style={styles.reviewImage} />
+              <View style={styles.reviewCardActions}>
+                <Text style={styles.reviewCardLabel}>Photo {index + 1}</Text>
+                <View style={styles.reviewCardBtns}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Retake photo ${index + 1}`}
+                    disabled={locked}
+                    onPress={() => {
+                      setRetakeId(photo.id);
+                      setViewMode('camera');
+                    }}
+                    style={({ pressed }) => [styles.miniBtn, pressed && styles.pressed]}
+                    testID={`proof-retake-${photo.id}`}>
+                    <Text style={styles.miniBtnText}>Retake</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove photo ${index + 1}`}
+                    disabled={locked}
+                    onPress={() => onRemove(photo.id)}
+                    style={({ pressed }) => [styles.miniBtnDanger, pressed && styles.pressed]}
+                    testID={`proof-remove-${photo.id}`}>
+                    <Text style={styles.miniBtnDangerText}>Delete</Text>
+                  </Pressable>
+                </View>
               </View>
-            ) : !cameraReady ? (
-              <View style={styles.cameraPlaceholder} testID="proof-permission">
-                <MaterialCommunityIcons
-                  name="camera-off-outline"
-                  size={28}
-                  color={colors.primaryInk}
-                />
-                <Text style={styles.cameraPlaceholderTitle}>Camera access needed</Text>
-                <Text style={styles.cameraPlaceholderText}>
-                  Allow camera permission to capture delivery proof photos at the customer door.
-                </Text>
-                {permissionDenied ? (
-                  <ActionButton
-                    label="Open settings"
-                    variant="primary"
-                    onPress={() => void Linking.openSettings()}
-                    testID="proof-open-settings"
-                    style={styles.permissionBtn}
-                  />
-                ) : (
-                  <ActionButton
-                    label="Allow camera"
-                    variant="primary"
-                    onPress={() => void requestPermission()}
-                    testID="proof-request-permission"
-                    style={styles.permissionBtn}
-                  />
-                )}
-              </View>
-            ) : showCamera ? (
-              <View style={styles.cameraWrap} testID="proof-camera">
-                <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" />
-                {retakeId ? (
-                  <View style={styles.retakeBanner} pointerEvents="none">
-                    <Text style={styles.retakeBannerText}>Retake mode — capture replaces that photo</Text>
-                  </View>
-                ) : null}
-              </View>
-            ) : (
-              <View style={styles.cameraPlaceholder} testID="proof-camera-full">
-                <MaterialCommunityIcons name="check-circle-outline" size={28} color={colors.success} />
-                <Text style={styles.cameraPlaceholderTitle}>Photo limit reached</Text>
-                <Text style={styles.cameraPlaceholderText}>
-                  Remove a photo or retake one to capture again.
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {hint ? (
-            <View
-              style={[styles.hint, hint.tone === 'ok' ? styles.hintOk : styles.hintErr]}
-              testID="proof-hint">
-              <Text style={[styles.hintText, hint.tone === 'ok' ? styles.hintTextOk : styles.hintTextErr]}>
-                {hint.text}
-              </Text>
             </View>
-          ) : null}
-
-          <View style={styles.captureRow}>
-            <ActionButton
-              label={retakeId ? 'Retake photo' : 'Capture photo'}
-              variant="primary"
-              disabled={locked || !cameraReady || (!retakeId && atMax)}
-              loading={capturing}
-              onPress={() => void onCapture()}
-              accessibilityLabel={retakeId ? 'Retake selected photo' : 'Capture proof photo'}
-              testID="proof-capture"
-              style={styles.captureBtn}
-            />
-            {retakeId ? (
-              <ActionButton
-                label="Cancel retake"
-                variant="ghost"
-                disabled={locked}
-                onPress={() => setRetakeId(null)}
-                testID="proof-cancel-retake"
-              />
-            ) : null}
-          </View>
-
-          <View style={styles.previewSection} testID="proof-preview-list">
-            <Text style={styles.sectionTitle}>Captured photos</Text>
-            {photos.length === 0 ? (
-              <Text style={styles.emptyPreview}>No photos yet. Capture at least one to continue.</Text>
-            ) : (
-              <View style={styles.previewGrid}>
-                {photos.map((photo, index) => (
-                  <View key={photo.id} style={styles.previewCard} testID={`proof-preview-${photo.id}`}>
-                    <Image source={{ uri: photo.uri }} style={styles.previewImage} />
-                    <Text style={styles.previewIndex}>Photo {index + 1}</Text>
-                    <View style={styles.previewActions}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Retake photo ${index + 1}`}
-                        disabled={locked}
-                        onPress={() => setRetakeId(photo.id)}
-                        style={({ pressed }) => [
-                          styles.miniBtn,
-                          styles.miniBtnGhost,
-                          pressed && styles.pressed,
-                        ]}
-                        testID={`proof-retake-${photo.id}`}>
-                        <Text style={styles.miniBtnGhostText}>Retake</Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Remove photo ${index + 1}`}
-                        disabled={locked}
-                        onPress={() => onRemove(photo.id)}
-                        style={({ pressed }) => [
-                          styles.miniBtn,
-                          styles.miniBtnDanger,
-                          pressed && styles.pressed,
-                        ]}
-                        testID={`proof-remove-${photo.id}`}>
-                        <Text style={styles.miniBtnDangerText}>Remove</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
-        </ScrollView>
-
-        <View style={[styles.footer, { paddingBottom: footerPad }]} testID="proof-footer">
-          <ActionButton
-            label="Continue"
-            variant="primary"
-            disabled={locked || !canContinue}
-            onPress={onContinue}
-            accessibilityLabel="Continue to confirm proof photos"
-            testID="proof-continue"
-          />
+          ))}
         </View>
+      </ScrollView>
+
+      <View style={[styles.reviewFooter, { paddingBottom: bottomPad }]} testID="proof-footer">
+        <ActionButton
+          label="Continue"
+          variant="primary"
+          disabled={locked || !canContinue}
+          onPress={onContinueConfirm}
+          accessibilityLabel="Continue to confirm proof photos"
+          testID="proof-continue"
+        />
       </View>
 
       <ProofPhotoConfirmModal
@@ -399,87 +536,60 @@ export default function ProofOfDeliveryScreen() {
         onGoBack={() => setConfirmOpen(false)}
         onConfirm={onConfirm}
       />
-    </DriverScreenLayout>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  headerBack: {
-    width: control.icon,
-    height: control.icon,
-    borderRadius: radii.xs,
+  cameraRoot: {
+    flex: 1,
+    backgroundColor: colors.ink,
+  },
+  cameraTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingBottom: space.sm,
+  },
+  iconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.softBackground,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  root: {
+  cameraTitleBlock: {
     flex: 1,
-    backgroundColor: colors.canvas,
+    alignItems: 'center',
   },
-  scroll: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-    paddingBottom: space.xxl,
-    gap: space.md,
-  },
-  summary: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    padding: space.lg,
-    gap: space.sm,
-    ...shadow.soft,
-  },
-  counterValue: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.title.size,
-    lineHeight: typeScale.title.line,
-    color: colors.text,
-  },
-  summaryBody: {
-    fontFamily: fonts.regular,
+  cameraTitle: {
+    fontFamily: fonts.bold,
     fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: colors.textSecondary,
+    color: colors.white,
   },
-  cameraCard: {
+  cameraSubtitle: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: 'rgba(255,255,255,0.72)',
+  },
+  previewStage: {
+    flex: 1,
+    marginHorizontal: space.md,
     borderRadius: radii.md,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.ink,
-    minHeight: 280,
+    backgroundColor: '#111827',
   },
-  cameraWrap: {
-    height: 280,
-    position: 'relative',
+  liveCamera: {
+    flex: 1,
   },
-  cameraPlaceholder: {
-    minHeight: 280,
-    padding: space.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.sm,
-    backgroundColor: colors.softBackground,
-  },
-  cameraPlaceholderTitle: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
-    color: colors.text,
-    textAlign: 'center',
-  },
-  cameraPlaceholderText: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: colors.textSecondary,
-    textAlign: 'center',
-  },
-  permissionBtn: {
-    marginTop: space.sm,
-    alignSelf: 'stretch',
+  frameGuide: {
+    ...StyleSheet.absoluteFill,
+    margin: space.xxl,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,214,51,0.55)',
+    borderRadius: radii.sm,
   },
   retakeBanner: {
     position: 'absolute',
@@ -494,11 +604,34 @@ const styles = StyleSheet.create({
   retakeBannerText: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
     color: colors.white,
     textAlign: 'center',
   },
+  permissionPanel: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+    padding: space.xl,
+    backgroundColor: colors.cream,
+  },
+  permissionTitle: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.heading.size,
+    color: colors.ink,
+    textAlign: 'center',
+  },
+  permissionBody: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.body.size,
+    lineHeight: typeScale.body.line,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: space.sm,
+  },
   hint: {
+    marginHorizontal: space.md,
+    marginTop: space.sm,
     borderRadius: radii.sm,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
@@ -512,7 +645,6 @@ const styles = StyleSheet.create({
   hintText: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
   },
   hintTextOk: {
     color: colors.onlineTitle,
@@ -520,51 +652,182 @@ const styles = StyleSheet.create({
   hintTextErr: {
     color: colors.danger,
   },
-  captureRow: {
+  cameraBottom: {
+    paddingHorizontal: space.md,
+    paddingTop: space.md,
+    gap: space.md,
+  },
+  thumbRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: space.sm,
+    minHeight: 64,
   },
-  captureBtn: {
-    alignSelf: 'stretch',
+  thumbEmpty: {
+    flex: 1,
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: 'rgba(255,255,255,0.65)',
+    textAlign: 'center',
   },
-  previewSection: {
-    gap: space.sm,
+  thumbWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: radii.xs,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: colors.primary,
   },
-  sectionTitle: {
+  thumbImage: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: colors.softBackground,
+  },
+  thumbIndex: {
+    position: 'absolute',
+    left: 4,
+    bottom: 2,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    color: colors.white,
+  },
+  thumbDelete: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(11,18,32,0.7)',
+  },
+  shutterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  counter: {
+    width: 72,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.body.size,
+    color: colors.primary,
+  },
+  shutterOuter: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 4,
+    borderColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  shutterInner: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: colors.primary,
+  },
+  shutterBusy: {
+    opacity: 0.55,
+  },
+  shutterDisabled: {
+    opacity: 0.4,
+  },
+  doneChip: {
+    minWidth: 72,
+    minHeight: 44,
+    borderRadius: radii.sm,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.md,
+  },
+  doneChipDisabled: {
+    opacity: 0.4,
+  },
+  doneChipText: {
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
-    lineHeight: typeScale.label.line,
-    color: colors.text,
+    color: colors.ink,
   },
-  emptyPreview: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
+  cancelRetake: {
+    alignSelf: 'center',
+    paddingVertical: space.xs,
+  },
+  cancelRetakeText: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: 'rgba(255,255,255,0.8)',
+  },
+  reviewRoot: {
+    flex: 1,
+    backgroundColor: colors.canvas,
+  },
+  reviewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingBottom: space.sm,
+  },
+  reviewIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.softBackground,
+  },
+  reviewTitleBlock: {
+    flex: 1,
+  },
+  reviewTitle: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.heading.size,
+    color: colors.ink,
+  },
+  reviewSubtitle: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
     color: colors.textSecondary,
   },
-  previewGrid: {
-    gap: space.sm,
+  reviewScroll: {
+    paddingHorizontal: space.lg,
+    gap: space.md,
   },
-  previewCard: {
+  reviewCounter: {
+    fontFamily: fonts.extrabold,
+    fontSize: typeScale.title.size,
+    color: colors.ink,
+  },
+  reviewList: {
+    gap: space.md,
+  },
+  reviewCard: {
     backgroundColor: colors.surface,
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
+    overflow: 'hidden',
+    ...shadow.card,
+  },
+  reviewImage: {
+    width: '100%',
+    height: 200,
+    backgroundColor: colors.softBackground,
+  },
+  reviewCardActions: {
     padding: space.md,
     gap: space.sm,
   },
-  previewImage: {
-    width: '100%',
-    height: 160,
-    borderRadius: radii.xs,
-    backgroundColor: colors.softBackground,
-  },
-  previewIndex: {
+  reviewCardLabel: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
   },
-  previewActions: {
+  reviewCardBtns: {
     flexDirection: 'row',
     gap: space.sm,
   },
@@ -574,16 +837,19 @@ const styles = StyleSheet.create({
     borderRadius: radii.xs,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  miniBtnGhost: {
     backgroundColor: colors.softBackground,
   },
-  miniBtnGhostText: {
+  miniBtnText: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
-    color: colors.text,
+    color: colors.ink,
   },
   miniBtnDanger: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: radii.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: '#FCE8EA',
   },
   miniBtnDangerText: {
@@ -591,7 +857,7 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     color: colors.danger,
   },
-  footer: {
+  reviewFooter: {
     borderTopWidth: 1,
     borderTopColor: colors.borderSubtle,
     backgroundColor: colors.surface,

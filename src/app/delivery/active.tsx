@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   BackHandler,
   Linking,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,8 +13,6 @@ import {
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CompleteDeliveryModal } from '@/components/driver/CompleteDeliveryModal';
-import { ConfirmPaymentModal } from '@/components/driver/ConfirmPaymentModal';
 import { CustomerCallReasonModal } from '@/components/driver/CustomerCallReasonModal';
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { PickupConfirmModal } from '@/components/driver/PickupConfirmModal';
@@ -34,7 +31,6 @@ import {
   resolveCustomerDialTarget,
   resolveStoreDialTarget,
   type CustomerCallReason,
-  type CustomerPaymentMode,
   type DemoActiveDelivery,
   type DeliveryIssueReason,
   type DeliveryStage,
@@ -44,12 +40,7 @@ import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
-import { resolveCollectDisplayLabel } from '@/orders/billPricing';
 import { customerCallReasonLabel } from '@/orders/customerCall';
-import {
-  evaluateDeliveryCompletionReadiness,
-  primaryCompletionBlockerMessage,
-} from '@/orders/deliveryCompletion';
 import {
   canStartReturn,
   getIssuePolicy,
@@ -62,8 +53,8 @@ import {
   RETURN_STAGES,
 } from '@/orders/failedDelivery';
 import {
-  canOpenCompleteDelivery,
   canOpenCustomerDirections,
+  canOpenFinalDeliveryReview,
   canRevealCustomerDeliveryDetails,
   getArrivedPickupCtaLabel,
   isPickupVerifiedPreview,
@@ -74,6 +65,8 @@ import {
   resolvePickupNote,
 } from '@/orders/mockDeliveryServices';
 import {
+  deliveryFinalReviewHref,
+  deliveryPaymentHref,
   deliveryPickupScanHref,
   deliveryPieceReviewHref,
   deliveryProofHref,
@@ -99,8 +92,6 @@ export default function ActiveDeliveryScreen() {
     runningCount,
     advanceStage,
     ensurePieceReviewDraft,
-    confirmCustomerPayment,
-    completeDelivery,
     reportIssue,
     retryDelivery,
     startReturn,
@@ -114,19 +105,11 @@ export default function ActiveDeliveryScreen() {
   const driverPhone = session.signedIn ? session.phone : undefined;
 
   const [confirmPickup, setConfirmPickup] = useState(false);
-  const [confirmPayment, setConfirmPayment] = useState(false);
-  const [paymentResetKey, setPaymentResetKey] = useState(0);
-  const [confirmComplete, setConfirmComplete] = useState(false);
   const [confirmIssue, setConfirmIssue] = useState(false);
   const [confirmCall, setConfirmCall] = useState(false);
   const [callDialBusy, setCallDialBusy] = useState(false);
   const [confirmHandover, setConfirmHandover] = useState(false);
-  const [completeResetKey] = useState(0);
   const [actionHint, setActionHint] = useState<string | null>(null);
-  const [deliverySuccess, setDeliverySuccess] = useState<{
-    orderId: string;
-    remainingRunning: number;
-  } | null>(null);
 
   const locked = transitionLock || busyOrderId != null;
   const returnFlow = activeDelivery?.returnFlow ?? null;
@@ -156,24 +139,12 @@ export default function ActiveDeliveryScreen() {
         setConfirmPickup(false);
         return true;
       }
-      if (confirmPayment) {
-        setConfirmPayment(false);
-        return true;
-      }
-      if (confirmComplete) {
-        setConfirmComplete(false);
-        return true;
-      }
       if (confirmIssue) {
         setConfirmIssue(false);
         return true;
       }
       if (confirmHandover) {
         setConfirmHandover(false);
-        return true;
-      }
-      if (deliverySuccess) {
-        setDeliverySuccess(null);
         return true;
       }
       if (router.canGoBack()) {
@@ -183,16 +154,7 @@ export default function ActiveDeliveryScreen() {
       return false;
     });
     return () => sub.remove();
-  }, [
-    isOpen,
-    closeDrawer,
-    confirmPickup,
-    confirmPayment,
-    confirmComplete,
-    confirmIssue,
-    confirmHandover,
-    deliverySuccess,
-  ]);
+  }, [isOpen, closeDrawer, confirmPickup, confirmIssue, confirmHandover]);
 
   const onPrimaryAction = useCallback(() => {
     if (!activeDelivery || locked) return;
@@ -237,22 +199,8 @@ export default function ActiveDeliveryScreen() {
     }
 
     if (activeDelivery.stage === 'arrived_customer') {
-      if (activeDelivery.proofPhotoConfirmed || activeDelivery.previewProofUploaded) {
-        const readiness = evaluateDeliveryCompletionReadiness(activeDelivery, {
-          busy: locked,
-        });
-        if (!readiness.ok) {
-          setActionHint(
-            primaryCompletionBlockerMessage(readiness) ??
-              'Finish required steps before marking delivered.',
-          );
-          return;
-        }
-        if (!canOpenCompleteDelivery(activeDelivery)) {
-          setActionHint('Finish required steps before marking delivered.');
-          return;
-        }
-        setConfirmComplete(true);
+      if (canOpenFinalDeliveryReview(activeDelivery)) {
+        router.push(deliveryFinalReviewHref(activeDelivery.id));
         return;
       }
       if (activeDelivery.customerPaymentConfirmed) {
@@ -260,8 +208,7 @@ export default function ActiveDeliveryScreen() {
         return;
       }
       if (activeDelivery.pieceReviewConfirmed) {
-        setPaymentResetKey((value) => value + 1);
-        setConfirmPayment(true);
+        router.push(deliveryPaymentHref(activeDelivery.id));
         return;
       }
       const seeded = ensurePieceReviewDraft(activeDelivery.id);
@@ -304,167 +251,40 @@ export default function ActiveDeliveryScreen() {
     releaseBusy,
   ]);
 
-  const onConfirmPickup = useCallback(() => {
-    setConfirmPickup(false);
+  const onConfirmPickup = useCallback((): boolean => {
     if (
       !activeDelivery ||
       locked ||
       (activeDelivery.stage !== 'arrived_pickup' && activeDelivery.stage !== 'accepted')
     ) {
-      return;
+      return false;
     }
     if (!isPickupVerifiedPreview(activeDelivery)) {
       setActionHint('Scan the order pickup QR before confirming pickup.');
+      setConfirmPickup(false);
       router.push(deliveryPickupScanHref(activeDelivery.id));
-      return;
+      return false;
     }
     const result = advanceStage(activeDelivery.id);
     if (!result.ok) {
       if (result.reason === 'pickup_unverified') {
         setActionHint('Scan the order pickup QR before confirming pickup.');
+        setConfirmPickup(false);
         router.push(deliveryPickupScanHref(activeDelivery.id));
-        return;
+        return false;
       }
       setActionHint(
         result.reason === 'wrong_order'
           ? 'This order is no longer running.'
           : 'Unable to confirm pickup right now.',
       );
-      return;
+      return false;
     }
+    setConfirmPickup(false);
     releaseBusy();
     setActionHint(null);
+    return true;
   }, [activeDelivery, locked, advanceStage, releaseBusy]);
-
-  const onConfirmPayment = useCallback(
-    (payload: {
-      paymentMode: CustomerPaymentMode;
-      cashCollectedConfirmed: boolean;
-      demoScanPayConfirmed: boolean;
-    }): boolean => {
-      if (!activeDelivery || locked) return false;
-      if (!activeDelivery.pieceReviewConfirmed) {
-        setActionHint('Confirm item review before payment.');
-        setConfirmPayment(false);
-        return false;
-      }
-
-      const result = confirmCustomerPayment(activeDelivery.id, payload);
-      if (!result.ok) {
-        if (result.reason === 'pricing_unresolved') {
-          setActionHint(
-            'Amount pending calculation — cannot confirm an unverified COD total.',
-          );
-        } else if (result.reason === 'cod_missing') {
-          setActionHint('COD collection amount is missing. Cannot confirm payment.');
-        } else if (result.reason === 'cod_not_confirmed') {
-          setActionHint('Confirm cash collected before continuing.');
-        } else if (result.reason === 'demo_payment_not_confirmed') {
-          setActionHint('Simulate Demo Payment success — QR alone is not paid.');
-        } else if (result.reason === 'all_items_rejected' || result.reason === 'no_accepted_items') {
-          setActionHint(
-            'All items were rejected. Use Undelivered / Return — successful delivery is blocked.',
-          );
-        } else if (result.reason === 'already_confirmed') {
-          setConfirmPayment(false);
-          setActionHint('Payment already confirmed. Take product photos next.');
-          return true;
-        } else {
-          setActionHint('Unable to confirm payment right now.');
-        }
-        return false;
-      }
-
-      setConfirmPayment(false);
-      releaseBusy();
-      setActionHint('Payment confirmed. Take product photos next.');
-      router.push(deliveryProofHref(activeDelivery.id));
-      return true;
-    },
-    [activeDelivery, locked, confirmCustomerPayment, releaseBusy],
-  );
-
-  const onConfirmComplete = useCallback((): boolean => {
-      if (!activeDelivery || locked) return false;
-      if (activeDelivery.stage !== 'arrived_customer') {
-        setActionHint('Reach the customer and finish payment + photos before completing.');
-        setConfirmComplete(false);
-        return false;
-      }
-      if (!activeDelivery.customerPaymentConfirmed || !activeDelivery.customerPaymentRecord) {
-        setActionHint('Confirm customer payment before completing delivery.');
-        setConfirmComplete(false);
-        setConfirmPayment(true);
-        return false;
-      }
-
-      const record = activeDelivery.customerPaymentRecord;
-      const result = completeDelivery(undefined, {
-        orderId: activeDelivery.id,
-        paymentMode: record.mode,
-        cashCollectedConfirmed: record.writesCodLedger && record.mode === 'cash',
-        demoScanPayConfirmed:
-          record.mode === 'demo_scan_pay' && record.demoScanPayStatus === 'simulated_success',
-      });
-      if (!result.ok) {
-        if (result.reason === 'cod_missing') {
-          setActionHint('COD collection amount is missing. Cannot complete this delivery.');
-        } else if (result.reason === 'cod_not_confirmed') {
-          setActionHint('Confirm cash collected before completing a COD delivery.');
-        } else if (result.reason === 'demo_payment_not_confirmed') {
-          setActionHint('Simulate Demo Payment success before completing — QR alone is not paid.');
-        } else if (result.reason === 'payment_mode_required') {
-          setActionHint('Select a valid payment mode for this order.');
-        } else if (result.reason === 'payment_required') {
-          setActionHint('Confirm customer payment before completing delivery.');
-        } else if (result.reason === 'piece_review_required') {
-          setActionHint('Confirm piece review before completing delivery.');
-        } else if (result.reason === 'proof_required') {
-          setActionHint('Confirm proof of delivery photos before completing.');
-        } else if (result.reason === 'pickup_unverified') {
-          setActionHint('Scan the pickup QR before completing delivery.');
-        } else if (result.reason === 'already_completed') {
-          setActionHint('This delivery was already completed.');
-          setConfirmComplete(false);
-        } else if (result.reason === 'return_required' || result.reason === 'return_in_progress') {
-          setActionHint('Complete the return to store workflow for this order.');
-          setConfirmComplete(false);
-        } else if (result.reason === 'empty') {
-          setActionHint('No active delivery to complete.');
-          setConfirmComplete(false);
-        } else if (result.reason === 'not_en_route') {
-          setActionHint('Delivery is not ready to complete yet.');
-          setConfirmComplete(false);
-        } else if (result.reason === 'all_items_rejected') {
-          setActionHint(
-            'All items were rejected. Use Undelivered / Return — successful delivery is blocked.',
-          );
-          setConfirmComplete(false);
-        } else if (result.reason === 'pricing_unresolved') {
-          setActionHint(
-            'Amount pending calculation — cannot confirm an unverified COD total. Use Undelivered if needed.',
-          );
-          setConfirmComplete(false);
-        } else if (result.reason === 'wrong_order') {
-          setActionHint('This order is no longer running.');
-          setConfirmComplete(false);
-        } else {
-          setActionHint('Unable to complete delivery right now.');
-        }
-        return false;
-      }
-      setConfirmComplete(false);
-      releaseBusy();
-      const remaining = Math.max(0, runningCount - 1);
-      setDeliverySuccess({
-        orderId: result.historyEntry.id,
-        remainingRunning: remaining,
-      });
-      setActionHint(`Delivered · #${result.historyEntry.id}`);
-      return true;
-    },
-    [activeDelivery, locked, completeDelivery, releaseBusy, runningCount],
-  );
 
   const onReportIssue = useCallback(
     (payload: {
@@ -596,7 +416,7 @@ export default function ActiveDeliveryScreen() {
   const openCustomerCallReason = useCallback(() => {
     if (!activeDelivery) return;
     if (!canRevealCustomerDeliveryDetails(activeDelivery)) {
-      setActionHint('Customer contact unlocks after you confirm pickup.');
+      setActionHint('Customer contact unlocks after you accept the order.');
       return;
     }
     const target = resolveCustomerDialTarget(activeDelivery.customerPhone, driverPhone);
@@ -617,7 +437,7 @@ export default function ActiveDeliveryScreen() {
       const orderId = activeDelivery.id;
       if (!canRevealCustomerDeliveryDetails(activeDelivery)) {
         setConfirmCall(false);
-        setActionHint('Customer contact unlocks after you confirm pickup.');
+        setActionHint('Customer contact unlocks after you accept the order.');
         return;
       }
       const target = resolveCustomerDialTarget(activeDelivery.customerPhone, driverPhone);
@@ -791,61 +611,6 @@ export default function ActiveDeliveryScreen() {
         onConfirm={onConfirmPickup}
       />
 
-      <ConfirmPaymentModal
-        visible={confirmPayment && activeDelivery != null}
-        orderId={activeDelivery?.id ?? ''}
-        payment={activeDelivery?.payment ?? 'Prepaid'}
-        collectAmount={
-          activeDelivery
-            ? resolveCollectDisplayLabel(
-                activeDelivery.billSnapshot,
-                activeDelivery.collectAmount,
-              ).label ?? undefined
-            : undefined
-        }
-        amountPending={
-          activeDelivery
-            ? resolveCollectDisplayLabel(
-                activeDelivery.billSnapshot,
-                activeDelivery.collectAmount,
-              ).pending && Boolean(activeDelivery.billSnapshot?.hasRejections)
-            : false
-        }
-        originalCollectAmount={
-          activeDelivery?.billSnapshot?.originalCollectAmount ??
-          activeDelivery?.collectAmount
-        }
-        prepaidReconciliationNeeded={Boolean(
-          activeDelivery?.billSnapshot?.prepaidReconciliationNeeded,
-        )}
-        resetKey={paymentResetKey}
-        busy={locked}
-        onCancel={() => setConfirmPayment(false)}
-        onConfirm={onConfirmPayment}
-      />
-
-      <CompleteDeliveryModal
-        visible={confirmComplete && activeDelivery != null}
-        orderId={activeDelivery?.id ?? ''}
-        payment={activeDelivery?.payment ?? 'Prepaid'}
-        confirmedPaymentMode={activeDelivery?.customerPaymentRecord?.mode}
-        collectAmount={
-          activeDelivery
-            ? resolveCollectDisplayLabel(
-                activeDelivery.billSnapshot,
-                activeDelivery.collectAmount,
-              ).label ?? undefined
-            : undefined
-        }
-        prepaidReconciliationNeeded={Boolean(
-          activeDelivery?.billSnapshot?.prepaidReconciliationNeeded,
-        )}
-        resetKey={completeResetKey}
-        busy={locked}
-        onCancel={() => setConfirmComplete(false)}
-        onConfirm={onConfirmComplete}
-      />
-
       <ReportDeliveryIssueModal
         visible={confirmIssue}
         orderId={activeDelivery?.id ?? ''}
@@ -885,62 +650,6 @@ export default function ActiveDeliveryScreen() {
         onCancel={() => setConfirmHandover(false)}
         onConfirm={onConfirmHandover}
       />
-
-      <Modal
-        visible={deliverySuccess != null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setDeliverySuccess(null)}
-        statusBarTranslucent>
-        {deliverySuccess ? (
-          <View style={styles.successBackdrop} testID="delivery-success-sheet">
-            <View style={styles.successSheet} accessibilityRole="alert">
-              <Text style={styles.successTitle}>Delivered</Text>
-              <Text style={styles.successBody}>
-                #{deliverySuccess.orderId} marked delivered. History and earnings updated for this
-                order only. You remain on duty.
-              </Text>
-              {deliverySuccess.remainingRunning > 0 ? (
-                <Text style={styles.successNote} testID="delivery-success-remaining">
-                  {deliverySuccess.remainingRunning} other running order
-                  {deliverySuccess.remainingRunning === 1 ? '' : 's'} still active — select from
-                  Running Orders to continue.
-                </Text>
-              ) : null}
-              <ActionButton
-                label="Back to Store / Waiting for Orders"
-                variant="primary"
-                onPress={() => {
-                  setDeliverySuccess(null);
-                  router.replace('/orders/new');
-                }}
-                testID="delivery-success-waiting"
-                style={styles.successBtn}
-              />
-              <ActionButton
-                label="View Running Orders"
-                variant="secondary"
-                onPress={() => {
-                  setDeliverySuccess(null);
-                  router.replace(RUNNING_ORDERS_HREF);
-                }}
-                testID="delivery-success-running"
-                style={styles.successBtn}
-              />
-              <ActionButton
-                label="View Delivery History"
-                variant="secondary"
-                onPress={() => {
-                  setDeliverySuccess(null);
-                  router.replace('/orders/history');
-                }}
-                testID="delivery-success-history"
-                style={styles.successBtn}
-              />
-            </View>
-          </View>
-        ) : null}
-      </Modal>
     </DriverScreenLayout>
   );
 }
@@ -1002,9 +711,12 @@ function ActiveDeliveryBody({
   const packedItems = listActiveOrderItems(delivery);
   const orderAmountLabel = resolveCustomerOrderAmountLabel(delivery);
   const pickupNote = resolvePickupNote(delivery.id);
+  // Show store pickup panel only while verification is still needed.
+  // After verify (and after Confirm Pickup), the full section is removed.
   const showPickupGate =
     !returnFlow &&
     !issue &&
+    !pickupVerified &&
     (delivery.stage === 'arrived_pickup' || delivery.stage === 'accepted') &&
     Boolean(boxNumber || delivery.pickupQrPayload);
 
@@ -1035,8 +747,8 @@ function ActiveDeliveryBody({
                   delivery.billSnapshot.status === 'unresolved' &&
                   delivery.payment === 'COD'
                 ? ' Item adjustments need pricing — amount pending calculation. COD completion is blocked until resolved.'
-                : delivery.proofPhotoConfirmed
-                  ? ' Next step is Slide to Delivered.'
+                : delivery.proofPhotoConfirmed || delivery.previewProofUploaded
+                  ? ' Next step is Final Delivery Review, then Slide to Delivered.'
                   : delivery.customerPaymentConfirmed
                     ? ' Next step is product photo proof.'
                     : delivery.pieceReviewConfirmed
@@ -1072,10 +784,8 @@ function ActiveDeliveryBody({
         <View style={styles.panel} testID="active-pickup-gate">
           <View style={styles.progressHeader}>
             <Text style={styles.panelTitle}>Store pickup</Text>
-            <Text
-              style={[styles.progressStep, pickupVerified && styles.bagGateStatusDone]}
-              testID="active-pickup-status">
-              {pickupVerified ? 'Verified' : 'Required'}
+            <Text style={styles.progressStep} testID="active-pickup-status">
+              Required
             </Text>
           </View>
           <Text style={styles.bagGateHint} testID="active-pickup-table">
@@ -1085,25 +795,21 @@ function ActiveDeliveryBody({
             {boxNumber || '————'}
           </Text>
           <Text style={styles.bagGateHint} testID="active-pickup-instructions">
-            {pickupVerified
-              ? 'Pickup verified. Confirm pickup when you have the packed order.'
-              : 'Locate this box, then scan the pickup QR or enter the 4-digit pickup code.'}
+            Locate this box, then scan the pickup QR or enter the 4-digit pickup code.
           </Text>
           {pickupNote ? (
             <Text style={styles.bagGateHint} testID="active-pickup-note">
               {pickupNote}
             </Text>
           ) : null}
-          {!pickupVerified ? (
-            <ActionButton
-              label="Scan QR / Enter Code"
-              variant="secondary"
-              disabled={locked}
-              onPress={onScanPickup}
-              testID="active-scan-pickup"
-              style={styles.bagGateCta}
-            />
-          ) : null}
+          <ActionButton
+            label="Scan QR / Enter Code"
+            variant="secondary"
+            disabled={locked}
+            onPress={onScanPickup}
+            testID="active-scan-pickup"
+            style={styles.bagGateCta}
+          />
         </View>
       ) : null}
 
@@ -1161,7 +867,7 @@ function ActiveDeliveryBody({
                 accessibilityLabel={
                   customerDirectionsEnabled
                     ? 'Directions to delivery address'
-                    : 'Customer directions unlock after confirm pickup'
+                    : 'Customer directions unlock after you accept'
                 }
                 accessibilityState={{ disabled: !customerDirectionsEnabled }}
                 disabled={!customerDirectionsEnabled}
@@ -1203,7 +909,7 @@ function ActiveDeliveryBody({
           <View style={styles.customerLocked} testID="active-customer-locked">
             <Text style={styles.customerLockedTitle}>Customer details locked</Text>
             <Text style={styles.customerLockedBody}>
-              Address, phone, and directions unlock after you confirm pickup at the store.
+              Address, phone, and directions appear here after you accept the order.
             </Text>
           </View>
         )}
@@ -1748,9 +1454,6 @@ const styles = StyleSheet.create({
     color: colors.text,
     textAlign: 'center',
     marginVertical: space.xs,
-  },
-  bagGateStatusDone: {
-    color: colors.success,
   },
   bagGateCta: {
     marginTop: space.sm,

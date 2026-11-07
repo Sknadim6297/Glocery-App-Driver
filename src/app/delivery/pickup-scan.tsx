@@ -171,13 +171,17 @@ export default function PickupScanScreen() {
         testID="pickup-scan-screen">
         <View style={styles.boxCard} testID="pickup-scan-box-card">
           <Text style={styles.boxEyebrow}>{tableLabel}</Text>
-          <Text style={styles.boxNumber} testID="pickup-scan-box-number">
-            {boxNumber || '————'}
-          </Text>
-          <Text style={styles.boxHint}>
-            Find this box at the store pickup table. Verify with the order QR or enter the 4-digit
-            pickup code. Local preview match only — not server-verified.
-          </Text>
+          {!verified ? (
+            <>
+              <Text style={styles.boxNumber} testID="pickup-scan-box-number">
+                {boxNumber || '————'}
+              </Text>
+              <Text style={styles.boxHint}>
+                Find this box at the store pickup table. Scan the order QR or enter the 4-digit
+                pickup code.
+              </Text>
+            </>
+          ) : null}
           <View
             style={[styles.statusChip, verified ? styles.statusChipOk : styles.statusChipWait]}
             testID="pickup-scan-status">
@@ -187,180 +191,178 @@ export default function PickupScanScreen() {
           </View>
         </View>
 
-        {!verified ? (
-          <View style={styles.modeRow} testID="pickup-verify-mode">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === 'qr' }}
-              onPress={() => {
-                setMode('qr');
-                setFeedback(null);
-              }}
-              style={[styles.modeChip, mode === 'qr' && styles.modeChipOn]}
-              testID="pickup-mode-qr">
-              <Text style={[styles.modeChipText, mode === 'qr' && styles.modeChipTextOn]}>
-                Scan QR
+        {verified ? (
+          <>
+            <View style={styles.cameraPlaceholder} testID="pickup-scan-done">
+              <MaterialCommunityIcons
+                name="check-circle-outline"
+                size={28}
+                color={colors.success}
+              />
+              <Text style={styles.cameraPlaceholderTitle}>Ready to confirm</Text>
+              <Text style={styles.cameraPlaceholderText}>
+                Return to Active Delivery and confirm pickup.
               </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === 'code' }}
-              onPress={() => {
-                setMode('code');
-                setFeedback(null);
-              }}
-              style={[styles.modeChip, mode === 'code' && styles.modeChipOn]}
-              testID="pickup-mode-code">
-              <Text style={[styles.modeChipText, mode === 'code' && styles.modeChipTextOn]}>
-                Enter Code
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {mode === 'qr' || verified ? (
-          <View style={styles.cameraCard}>
-            {!permission ? (
-              <View style={styles.cameraPlaceholder}>
-                <Text style={styles.cameraPlaceholderText}>Checking camera permission…</Text>
-              </View>
-            ) : !cameraReady && !verified ? (
-              <View style={styles.cameraPlaceholder} testID="pickup-scan-permission">
-                <MaterialCommunityIcons
-                  name="camera-off-outline"
-                  size={28}
-                  color={colors.primaryInk}
-                />
-                <Text style={styles.cameraPlaceholderTitle}>Camera access needed</Text>
-                <Text style={styles.cameraPlaceholderText}>
-                  Allow camera permission to scan the order pickup QR at the store.
+            </View>
+            <ActionButton
+              label="Continue to confirm pickup"
+              variant="primary"
+              onPress={() => router.replace(deliveryActiveHref(activeDelivery.id))}
+              testID="pickup-scan-continue"
+            />
+          </>
+        ) : (
+          <>
+            <View style={styles.modeRow} testID="pickup-verify-mode">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: mode === 'qr' }}
+                onPress={() => {
+                  setMode('qr');
+                  setFeedback(null);
+                }}
+                style={[styles.modeChip, mode === 'qr' && styles.modeChipOn]}
+                testID="pickup-mode-qr">
+                <Text style={[styles.modeChipText, mode === 'qr' && styles.modeChipTextOn]}>
+                  Scan QR
                 </Text>
-                {permissionDenied ? (
-                  <ActionButton
-                    label="Open settings"
-                    variant="primary"
-                    onPress={() => void Linking.openSettings()}
-                    testID="pickup-scan-open-settings"
-                    style={styles.permissionBtn}
-                  />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: mode === 'code' }}
+                onPress={() => {
+                  setMode('code');
+                  setFeedback(null);
+                }}
+                style={[styles.modeChip, mode === 'code' && styles.modeChipOn]}
+                testID="pickup-mode-code">
+                <Text style={[styles.modeChipText, mode === 'code' && styles.modeChipTextOn]}>
+                  Enter Code
+                </Text>
+              </Pressable>
+            </View>
+
+            {mode === 'qr' ? (
+              <View style={styles.cameraCard}>
+                {!permission ? (
+                  <View style={styles.cameraPlaceholder}>
+                    <Text style={styles.cameraPlaceholderText}>Checking camera permission…</Text>
+                  </View>
+                ) : !cameraReady ? (
+                  <View style={styles.cameraPlaceholder} testID="pickup-scan-permission">
+                    <MaterialCommunityIcons
+                      name="camera-off-outline"
+                      size={28}
+                      color={colors.primaryInk}
+                    />
+                    <Text style={styles.cameraPlaceholderTitle}>Camera access needed</Text>
+                    <Text style={styles.cameraPlaceholderText}>
+                      Allow camera permission to scan the order pickup QR at the store.
+                    </Text>
+                    {permissionDenied ? (
+                      <ActionButton
+                        label="Open settings"
+                        variant="primary"
+                        onPress={() => void Linking.openSettings()}
+                        testID="pickup-scan-open-settings"
+                        style={styles.permissionBtn}
+                      />
+                    ) : (
+                      <ActionButton
+                        label="Allow camera"
+                        variant="primary"
+                        onPress={() => void requestPermission()}
+                        testID="pickup-scan-request-permission"
+                        style={styles.permissionBtn}
+                      />
+                    )}
+                  </View>
                 ) : (
-                  <ActionButton
-                    label="Allow camera"
-                    variant="primary"
-                    onPress={() => void requestPermission()}
-                    testID="pickup-scan-request-permission"
-                    style={styles.permissionBtn}
-                  />
+                  <View style={styles.cameraWrap} testID="pickup-scan-camera">
+                    <CameraView
+                      style={StyleSheet.absoluteFill}
+                      facing="back"
+                      barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                      onBarcodeScanned={scanLocked ? undefined : onBarcodeScanned}
+                    />
+                    <View style={styles.viewfinder} pointerEvents="none">
+                      <View style={[styles.corner, styles.cornerTL]} />
+                      <View style={[styles.corner, styles.cornerTR]} />
+                      <View style={[styles.corner, styles.cornerBL]} />
+                      <View style={[styles.corner, styles.cornerBR]} />
+                    </View>
+                  </View>
                 )}
               </View>
-            ) : verified ? (
-              <View style={styles.cameraPlaceholder} testID="pickup-scan-done">
-                <MaterialCommunityIcons
-                  name="check-circle-outline"
-                  size={28}
-                  color={colors.success}
-                />
-                <Text style={styles.cameraPlaceholderTitle}>Ready to confirm</Text>
-                <Text style={styles.cameraPlaceholderText}>
-                  Return to Active Delivery and confirm pickup.
-                </Text>
-              </View>
             ) : (
-              <View style={styles.cameraWrap} testID="pickup-scan-camera">
-                <CameraView
-                  style={StyleSheet.absoluteFill}
-                  facing="back"
-                  barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                  onBarcodeScanned={scanLocked ? undefined : onBarcodeScanned}
+              <View style={styles.manualCard} testID="pickup-manual-code">
+                <Text style={styles.manualLabel}>4-digit pickup code</Text>
+                <TextInput
+                  value={manualCode}
+                  onChangeText={(text) => {
+                    setManualCode(normalizePickupBoxCodeInput(text));
+                    setFeedback(null);
+                  }}
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  placeholder="••••"
+                  placeholderTextColor={colors.textSecondary}
+                  style={styles.manualInput}
+                  accessibilityLabel="Pickup code"
+                  testID="pickup-manual-input"
                 />
-                <View style={styles.viewfinder} pointerEvents="none">
-                  <View style={[styles.corner, styles.cornerTL]} />
-                  <View style={[styles.corner, styles.cornerTR]} />
-                  <View style={[styles.corner, styles.cornerBL]} />
-                  <View style={[styles.corner, styles.cornerBR]} />
-                </View>
+                <ActionButton
+                  label="Verify pickup code"
+                  variant="primary"
+                  disabled={locked || !manualReady}
+                  onPress={onSubmitManualCode}
+                  testID="pickup-manual-submit"
+                />
               </View>
             )}
-          </View>
-        ) : (
-          <View style={styles.manualCard} testID="pickup-manual-code">
-            <Text style={styles.manualLabel}>4-digit pickup code</Text>
-            <TextInput
-              value={manualCode}
-              onChangeText={(text) => {
-                setManualCode(normalizePickupBoxCodeInput(text));
-                setFeedback(null);
-              }}
-              keyboardType="number-pad"
-              maxLength={4}
-              placeholder="••••"
-              placeholderTextColor={colors.textSecondary}
-              style={styles.manualInput}
-              accessibilityLabel="Pickup code"
-              testID="pickup-manual-input"
-            />
-            <Text style={styles.manualHint}>
-              Enter exactly 4 digits for this order. Incorrect codes fail. Local preview only.
-            </Text>
-            <ActionButton
-              label="Verify pickup code"
-              variant="primary"
-              disabled={locked || !manualReady}
-              onPress={onSubmitManualCode}
-              testID="pickup-manual-submit"
-            />
-          </View>
-        )}
 
-        {feedback ? (
-          <View
-            style={[
-              styles.feedback,
-              feedback.tone === 'ok' ? styles.feedbackOk : styles.feedbackErr,
-            ]}
-            testID="pickup-scan-feedback">
-            <Text
-              style={[
-                styles.feedbackText,
-                feedback.tone === 'ok' ? styles.feedbackTextOk : styles.feedbackTextErr,
-              ]}>
-              {feedback.text}
-            </Text>
-          </View>
-        ) : null}
+            {feedback ? (
+              <View
+                style={[
+                  styles.feedback,
+                  feedback.tone === 'ok' ? styles.feedbackOk : styles.feedbackErr,
+                ]}
+                testID="pickup-scan-feedback">
+                <Text
+                  style={[
+                    styles.feedbackText,
+                    feedback.tone === 'ok' ? styles.feedbackTextOk : styles.feedbackTextErr,
+                  ]}>
+                  {feedback.text}
+                </Text>
+              </View>
+            ) : null}
 
-        {!verified && mode === 'qr' && demoQr ? (
-          <View style={styles.demoBox} testID="pickup-scan-demo-tools">
-            <Text style={styles.demoTitle}>Preview tools</Text>
-            <Text style={styles.demoBody}>
-              Development only — simulate this order’s pickup QR if you cannot print a sticker.
-            </Text>
-            <ActionButton
-              label="Simulate order QR"
-              variant="secondary"
-              disabled={locked}
-              onPress={onSimulateQr}
-              testID="pickup-scan-simulate-qr"
-            />
-          </View>
-        ) : null}
+            {mode === 'qr' && demoQr ? (
+              <View style={styles.demoBox} testID="pickup-scan-demo-tools">
+                <Text style={styles.demoTitle}>Preview tools</Text>
+                <Text style={styles.demoBody}>
+                  Development only — simulate this order’s pickup QR if you cannot print a sticker.
+                </Text>
+                <ActionButton
+                  label="Simulate order QR"
+                  variant="secondary"
+                  disabled={locked}
+                  onPress={onSimulateQr}
+                  testID="pickup-scan-simulate-qr"
+                />
+              </View>
+            ) : null}
 
-        {verified ? (
-          <ActionButton
-            label="Continue to confirm pickup"
-            variant="primary"
-            onPress={() => router.replace(deliveryActiveHref(activeDelivery.id))}
-            testID="pickup-scan-continue"
-          />
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back to order details"
-            onPress={() => goBackToActive(activeDelivery.id)}
-            style={({ pressed }) => [styles.backLink, pressed && styles.pressed]}
-            testID="pickup-scan-back-link">
-            <Text style={styles.backLinkText}>Back to order details</Text>
-          </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to order details"
+              onPress={() => goBackToActive(activeDelivery.id)}
+              style={({ pressed }) => [styles.backLink, pressed && styles.pressed]}
+              testID="pickup-scan-back-link">
+              <Text style={styles.backLinkText}>Back to order details</Text>
+            </Pressable>
+          </>
         )}
       </ScrollView>
     </DriverScreenLayout>

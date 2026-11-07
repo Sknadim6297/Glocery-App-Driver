@@ -15,11 +15,11 @@ export const CUSTOMER_CALL_REASONS: readonly CustomerCallReason[] = [
 ] as const;
 
 export const CUSTOMER_CALL_LABELS: Record<CustomerCallReason, string> = {
-  unable_to_find_location: 'Unable to find customer location',
-  customer_not_responding: 'Customer not responding',
-  security_not_allowing_entry: 'Security not allowing entry',
-  delivery_confirmation: 'Delivery confirmation',
-  other: 'Other',
+  unable_to_find_location: 'Unable to find customer / delivery location',
+  customer_not_responding: 'Customer not responding / not reachable',
+  security_not_allowing_entry: 'Security / gate not allowing entry',
+  delivery_confirmation: 'Confirm delivery details with customer',
+  other: 'Other reason for this order call',
 };
 
 export function customerCallReasonLabel(reason: CustomerCallReason): string {
@@ -47,7 +47,7 @@ export function validateCustomerCallNotes(
   return { ok: true };
 }
 
-/** Call Customer is only available after Confirm Pickup unlocks customer details. */
+/** Call Customer is available after Accept unlocks customer delivery details. */
 export function canOfferCustomerCall(delivery: DemoActiveDelivery): boolean {
   return canRevealCustomerDeliveryDetails(delivery);
 }

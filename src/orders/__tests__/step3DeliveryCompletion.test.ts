@@ -36,7 +36,7 @@ describe('Step 3 delivery completion (no delivery OTP)', () => {
     if (!ready.ok) return;
     state = ready.next;
     assert.equal(canOpenCompleteDelivery(state.runningById[orderId]!), true);
-    assert.equal(getArrivedCustomerCtaLabel(state.runningById[orderId]!), 'Slide to Delivered');
+    assert.equal(getArrivedCustomerCtaLabel(state.runningById[orderId]!), 'Final Delivery Review');
     assert.equal(isPickupVerifiedPreview(state.runningById[orderId]!), true);
   });
 

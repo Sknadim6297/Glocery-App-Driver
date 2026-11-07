@@ -34,12 +34,11 @@ type CustomerCallReasonModalProps = {
 
 /**
  * Reason required before opening the customer dialer.
- * Does not claim the call was answered or completed.
+ * Options only — no instructional copy.
  */
 export function CustomerCallReasonModal({
   visible,
   orderId,
-  customerName,
   busy = false,
   onCancel,
   onConfirm,
@@ -55,6 +54,7 @@ export function CustomerCallReasonModal({
     if (!visible) {
       keyboardOpenRef.current = false;
       Keyboard.dismiss();
+      resetForm();
       return;
     }
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -138,35 +138,25 @@ export function CustomerCallReasonModal({
               }
               resetAndClose();
             }}
-            accessibilityLabel="Dismiss keyboard or close"
+            accessibilityLabel="Close"
           />
           <View style={styles.sheet} accessibilityRole="alert" testID="customer-call-reason-sheet">
+            <Text style={styles.hiddenOrder} testID="customer-call-reason-order">
+              #{orderId}
+            </Text>
+            <Text style={styles.title} accessibilityRole="header">
+              Calling Reason
+            </Text>
+
             <ScrollView
+              style={styles.scroll}
+              contentContainerStyle={styles.scrollContent}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
-              showsVerticalScrollIndicator={false}
+              showsVerticalScrollIndicator
               bounces={false}
-              contentContainerStyle={styles.scrollContent}>
-              <Text style={styles.title}>Call reason</Text>
-              <Text style={styles.body}>
-                Select why you are calling. This records intent only — it does not mark the call as
-                answered.
-              </Text>
-
-              <View style={styles.meta}>
-                <Text style={styles.metaLabel}>Order</Text>
-                <Text style={styles.metaValue} testID="customer-call-reason-order">
-                  #{orderId}
-                </Text>
-                {customerName?.trim() ? (
-                  <>
-                    <Text style={styles.metaLabel}>Customer</Text>
-                    <Text style={styles.metaValue}>{customerName.trim()}</Text>
-                  </>
-                ) : null}
-              </View>
-
-              <View style={styles.reasonList}>
+              nestedScrollEnabled>
+              <View style={styles.reasonList} testID="customer-call-reason-list">
                 {CUSTOMER_CALL_REASONS.map((item) => {
                   const selected = reason === item;
                   return (
@@ -174,39 +164,44 @@ export function CustomerCallReasonModal({
                       key={item}
                       accessibilityRole="radio"
                       accessibilityState={{ selected, disabled: locked }}
+                      accessibilityLabel={CUSTOMER_CALL_LABELS[item]}
                       disabled={locked}
                       onPress={() => {
                         dismissKeyboardOnly();
                         setReason(item);
+                        if (item !== 'other') setNotes('');
                         setError(null);
                       }}
-                      style={[styles.reasonRow, selected && styles.reasonRowOn]}
+                      style={({ pressed }) => [
+                        styles.reasonRow,
+                        selected && styles.reasonRowOn,
+                        pressed && !locked && styles.pressed,
+                      ]}
                       testID={`customer-call-reason-${item}`}>
                       <View style={[styles.radio, selected && styles.radioOn]} />
-                      <Text style={styles.reasonText}>{CUSTOMER_CALL_LABELS[item]}</Text>
+                      <Text style={[styles.reasonText, selected && styles.reasonTextOn]}>
+                        {CUSTOMER_CALL_LABELS[item]}
+                      </Text>
                     </Pressable>
                   );
                 })}
               </View>
 
               {reason === 'other' ? (
-                <>
-                  <Text style={styles.notesLabel}>Explanation (required)</Text>
-                  <TextInput
-                    ref={notesRef}
-                    value={notes}
-                    editable={!locked}
-                    onChangeText={(text) => {
-                      setNotes(text);
-                      setError(null);
-                    }}
-                    placeholder="Briefly explain the call reason"
-                    placeholderTextColor={colors.textSecondary}
-                    multiline
-                    style={styles.notesInput}
-                    testID="customer-call-reason-notes"
-                  />
-                </>
+                <TextInput
+                  ref={notesRef}
+                  value={notes}
+                  editable={!locked}
+                  onChangeText={(text) => {
+                    setNotes(text);
+                    setError(null);
+                  }}
+                  placeholder="Brief explanation"
+                  placeholderTextColor={colors.textSecondary}
+                  multiline
+                  style={styles.notesInput}
+                  testID="customer-call-reason-notes"
+                />
               ) : null}
 
               {error ? (
@@ -236,17 +231,17 @@ export function CustomerCallReasonModal({
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Continue to dialer"
-                disabled={locked}
+                accessibilityLabel="Call customer"
+                disabled={locked || !reason}
                 onPress={onSubmit}
                 style={({ pressed }) => [
                   styles.btn,
                   styles.btnPrimary,
-                  locked && styles.btnDisabled,
-                  pressed && !locked && styles.pressed,
+                  (locked || !reason) && styles.btnDisabled,
+                  pressed && !locked && !!reason && styles.pressed,
                 ]}
                 testID="customer-call-reason-submit">
-                <Text style={styles.btnPrimaryText}>{locked ? 'Opening…' : 'Call Customer'}</Text>
+                <Text style={styles.btnPrimaryText}>{locked ? 'Opening…' : 'Call'}</Text>
               </Pressable>
             </View>
           </View>
@@ -271,50 +266,36 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
-    maxHeight: '88%',
+    maxHeight: '90%',
     backgroundColor: colors.cream,
     borderRadius: radii.sheet,
     overflow: 'hidden',
     ...shadow.fab,
   },
-  scrollContent: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.lg,
-    paddingBottom: space.md,
-    gap: space.md,
+  hiddenOrder: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    opacity: 0,
   },
   title: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.title.size,
     lineHeight: typeScale.title.line,
     color: colors.text,
+    paddingHorizontal: space.lg,
+    paddingTop: space.lg,
+    paddingBottom: space.sm,
   },
-  body: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: colors.textSecondary,
+  scroll: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
-  meta: {
-    gap: 2,
-    backgroundColor: colors.white,
-    borderRadius: radii.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    padding: space.md,
-  },
-  metaLabel: {
-    marginTop: 4,
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-  },
-  metaValue: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
-    color: colors.text,
+  scrollContent: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    paddingBottom: space.md,
+    gap: space.sm,
   },
   reasonList: {
     gap: space.sm,
@@ -323,21 +304,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    minHeight: 48,
-    borderRadius: radii.xs,
+    minHeight: 52,
+    borderRadius: radii.sm,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.white,
     paddingHorizontal: space.md,
+    paddingVertical: space.sm,
   },
   reasonRowOn: {
     borderColor: colors.primaryInk,
     backgroundColor: colors.softYellow,
   },
   radio: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 1.5,
     borderColor: colors.border,
   },
@@ -348,13 +330,12 @@ const styles = StyleSheet.create({
   reasonText: {
     flex: 1,
     fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
+    fontSize: typeScale.body.size,
+    lineHeight: typeScale.body.line,
     color: colors.text,
   },
-  notesLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.caption.size,
-    color: colors.textSecondary,
+  reasonTextOn: {
+    color: colors.ink,
   },
   notesInput: {
     minHeight: 72,

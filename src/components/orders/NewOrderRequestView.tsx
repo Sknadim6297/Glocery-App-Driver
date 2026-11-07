@@ -74,7 +74,7 @@ export function NewOrderRequestView({
           <Text style={styles.routeHint}>Store handoff</Text>
           <View style={styles.routeSpacer} />
           <Text style={styles.routeLabel}>{copy.dropoffLabel}</Text>
-          <Text style={styles.routeHint}>Customer location after pickup confirm</Text>
+          <Text style={styles.routeHint}>Customer location after you accept</Text>
         </View>
       </View>
 

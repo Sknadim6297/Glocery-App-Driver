@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { SlideToConfirm } from '@/components/ui/SlideToConfirm';
 import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
@@ -51,6 +52,7 @@ export function StoreHandoverModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+      <GestureHandlerRootView style={styles.gestureRoot}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Dismiss" />
         <View style={styles.sheet} accessibilityRole="alert" testID="store-handover-sheet">
@@ -105,11 +107,15 @@ export function StoreHandoverModal({
           />
         </View>
       </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  gestureRoot: {
+    flex: 1,
+  },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(11, 18, 32, 0.48)',

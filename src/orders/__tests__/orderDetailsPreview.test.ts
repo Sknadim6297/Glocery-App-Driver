@@ -23,7 +23,7 @@ describe('Order details preview', () => {
     assert.equal(href.params.orderId, order.id);
   });
 
-  it('lists packed items with ordered quantity and no invented unit price or image', () => {
+  it('lists packed items with ordered quantity, fixture images, and explicit unit prices', () => {
     for (const order of DEMO_ORDER_REQUESTS) {
       const delivery = toActiveDeliveryFromRequest(order);
       const items = listActiveOrderItems(delivery);
@@ -31,8 +31,11 @@ describe('Order details preview', () => {
       for (const item of items) {
         assert.ok(item.name.trim().length > 0);
         assert.ok(item.qty >= 1);
-        assert.equal(resolveLineUnitPriceLabel(item), null);
-        assert.equal(resolveProductImageUri(item.imageUrl), null);
+        assert.ok(resolveLineUnitPriceLabel(item));
+        assert.ok(typeof item.unitPricePaise === 'number');
+        const uri = resolveProductImageUri(item.imageUrl);
+        assert.ok(uri);
+        assert.match(uri!, /^https:\/\//i);
       }
     }
   });
@@ -47,9 +50,9 @@ describe('Order details preview', () => {
     assert.notEqual(resolveCustomerOrderAmountLabel(cod), cod.payout);
   });
 
-  it('keeps customer details locked until confirm pickup and previews the first item', () => {
+  it('reveals customer details after accept and previews the first item', () => {
     const delivery = toActiveDeliveryFromRequest(DEMO_ORDER_REQUESTS[0]!);
-    assert.equal(canRevealCustomerDeliveryDetails(delivery), false);
+    assert.equal(canRevealCustomerDeliveryDetails(delivery), true);
     const preview = previewRunningOrderItem(delivery);
     assert.equal(preview?.id, listActiveOrderItems(delivery)[0]?.id);
     assert.equal(resolvePickupNote(DEMO_ORDER_REQUESTS[1]!.id), 'COD — confirm cash before handoff');

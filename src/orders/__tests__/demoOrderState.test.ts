@@ -369,7 +369,7 @@ describe('Phase 6 completed delivery history', () => {
     assert.equal(done.ok, true);
     if (!done.ok) return;
     assert.equal(hasActiveDelivery(done.next), false);
-    assert.equal(done.next.history[0]?.total, '₹420');
+    assert.equal(done.next.history[0]?.total, '₹420.00');
   });
 
   it('blocks COD completion when collect amount is missing', () => {
@@ -382,10 +382,25 @@ describe('Phase 6 completed delivery history', () => {
     assert.equal(walked.ok, true);
     if (!walked.ok) return;
     state = walked.next;
+    const current = state.runningById[orderId]!;
     const patched = {
-      ...state.runningById[orderId]!,
+      ...current,
       payment: 'COD' as const,
       collectAmount: undefined,
+      originalBillPaise: undefined,
+      customerPaymentRecord: {
+        orderId,
+        mode: 'cash' as const,
+        amountLabel: '',
+        writesCodLedger: true,
+        recordedAt: Date.now(),
+      },
+      billSnapshot: {
+        status: 'no_adjustment' as const,
+        unresolvedReasons: [] as string[],
+        hasRejections: false,
+        prepaidReconciliationNeeded: false,
+      },
     };
     state = {
       ...state,
@@ -395,6 +410,7 @@ describe('Phase 6 completed delivery history', () => {
 
     const blocked = completeActiveDelivery(state, '3:10 PM', {
       orderId,
+      paymentMode: 'cash',
       cashCollectedConfirmed: true,
       proofPhotoVerified: true,
     });
@@ -929,7 +945,7 @@ describe('Step 5 proof of delivery photos', () => {
     assert.equal(state.activeDelivery!.proofPhotoDraft![0]!.uri.includes('proof'), true);
   });
 
-  it('confirms photos without completing delivery and flips CTA to Slide to Delivered', () => {
+  it('confirms photos without completing delivery and flips CTA to Final Delivery Review', () => {
     let state = withPieceReviewAndPaymentConfirmed();
     const orderId = state.activeDelivery!.id;
     const collectBefore = state.activeDelivery!.collectAmount;
@@ -946,7 +962,7 @@ describe('Step 5 proof of delivery photos', () => {
     assert.equal(state.activeDelivery!.pieceReviewConfirmed, true);
     assert.equal(state.activeDelivery!.collectAmount, collectBefore);
     assert.equal(state.activeDelivery!.payment, paymentBefore);
-    assert.equal(getArrivedCustomerCtaLabel(state.activeDelivery!), 'Slide to Delivered');
+    assert.equal(getArrivedCustomerCtaLabel(state.activeDelivery!), 'Final Delivery Review');
 
     // Confirming photos alone does not auto-complete — explicit complete is still required.
     assert.equal(hasActiveDelivery(state), true);

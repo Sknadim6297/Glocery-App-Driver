@@ -21,7 +21,7 @@ import {
 } from '@/constants/dashboardDemo';
 import { INCOMING_ORDER_ALERT_MS } from '@/constants/incomingOrderAlert';
 import { formatPaise } from '@/finance/money';
-import { calculateOrderBill } from '@/orders/billPricing';
+import { calculateOrderBill, resolveCollectDisplayLabel } from '@/orders/billPricing';
 import {
   isCustomerCallReason,
   validateCustomerCallNotes,
@@ -1114,12 +1114,10 @@ export function completeActiveDelivery(
   }
 
   const originalCollect = bill?.originalCollectAmount ?? active.collectAmount;
-  const resolvedCollectLabel =
-    bill?.status === 'resolved' && bill.finalPayablePaise != null
-      ? formatPaise(bill.finalPayablePaise)
-      : bill?.status === 'no_adjustment' || !bill?.hasRejections
-        ? originalCollect
-        : undefined;
+  const collectDisplay = resolveCollectDisplayLabel(bill, originalCollect);
+  const resolvedCollectLabel = collectDisplay.verifiedPayable
+    ? collectDisplay.label ?? undefined
+    : undefined;
 
   const stored = active.customerPaymentRecord;
   const paymentMode: CustomerPaymentMode =
@@ -1896,6 +1894,7 @@ export function confirmPieceReview(
     extras: active.pricingExtras,
     payment: active.payment,
     originalCollectAmount: active.collectAmount,
+    originalBillPaise: active.originalBillPaise,
   });
 
   return {
@@ -1957,21 +1956,22 @@ export function confirmCustomerPayment(
   if ((active.items?.length ?? 0) > 0 && acceptedCount <= 0) {
     return { ok: false, reason: 'no_accepted_items', next: state };
   }
+  const originalCollect = bill?.originalCollectAmount ?? active.collectAmount;
+  const display = resolveCollectDisplayLabel(bill, originalCollect);
+  const resolvedCollectLabel = display.verifiedPayable ? display.label : undefined;
+  const resolvedAmountPaise =
+    bill?.finalPayablePaise != null && display.verifiedPayable
+      ? bill.finalPayablePaise
+      : undefined;
+
+  // COD with rejections requires a verified adjusted payable.
   if (
     active.payment === 'COD' &&
     bill?.hasRejections &&
-    bill.status === 'unresolved'
+    (!display.verifiedPayable || bill.status === 'unresolved')
   ) {
     return { ok: false, reason: 'pricing_unresolved', next: state };
   }
-
-  const originalCollect = bill?.originalCollectAmount ?? active.collectAmount;
-  const resolvedCollectLabel =
-    bill?.status === 'resolved' && bill.finalPayablePaise != null
-      ? formatPaise(bill.finalPayablePaise)
-      : bill?.status === 'no_adjustment' || !bill?.hasRejections
-        ? originalCollect
-        : undefined;
 
   const paymentMode = options.paymentMode;
   const now = options.now ?? Date.now();
@@ -1980,10 +1980,23 @@ export function confirmCustomerPayment(
     if (paymentMode !== 'prepaid') {
       return { ok: false, reason: 'payment_mode_required', next: state };
     }
+    // Adjusted prepaid (rejections) requires a verified payable — never invent refunds.
+    if (
+      bill?.hasRejections &&
+      (bill.status === 'unresolved' || !display.verifiedPayable || !resolvedCollectLabel)
+    ) {
+      return { ok: false, reason: 'pricing_unresolved', next: state };
+    }
+    const prepaidLabel =
+      resolvedCollectLabel ??
+      (typeof active.originalBillPaise === 'number'
+        ? formatPaise(active.originalBillPaise)
+        : 'Already paid');
     const record: CustomerPaymentRecord = {
       orderId: active.id,
       mode: 'prepaid',
-      amountLabel: active.payout ?? '—',
+      amountLabel: prepaidLabel,
+      amountPaise: resolvedAmountPaise ?? active.originalBillPaise,
       writesCodLedger: false,
       recordedAt: now,
     };
@@ -2019,6 +2032,7 @@ export function confirmCustomerPayment(
     orderId: active.id,
     mode: paymentMode,
     amountLabel: resolvedCollectLabel,
+    amountPaise: resolvedAmountPaise,
     writesCodLedger: paymentMode === 'cash',
     demoScanPayStatus:
       paymentMode === 'demo_scan_pay' ? 'simulated_success' : undefined,

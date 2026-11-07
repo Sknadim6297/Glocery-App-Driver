@@ -166,13 +166,13 @@ describe('Phase 8 — offer privacy (pre-pickup)', () => {
     assert.match(cardSource, /formatOfferDropoffPreview/);
   });
 
-  it('keeps customer details locked until confirm pickup on running delivery', () => {
+  it('reveals customer details after accept on running delivery', () => {
     let state = activateOrderFeedOnCheckIn(createInitialDemoOrders());
     const orderId = DEMO_ORDER_REQUESTS[1]!.id;
     state = clearBusyOrder(acceptDemoOrder(state, orderId, true).next);
     const delivery = state.runningById[orderId]!;
     assert.equal(isPickupVerifiedPreview(delivery), false);
-    assert.equal(canRevealCustomerDeliveryDetails(delivery), false);
+    assert.equal(canRevealCustomerDeliveryDetails(delivery), true);
   });
 });
 

@@ -71,11 +71,12 @@ describe('New Order Request — privacy before acceptance', () => {
     assert.match(source, /Swipe to Reject|rejectLabel/);
   });
 
-  it('preserves customer privacy gates until Confirm Pickup', () => {
+  it('reveals customer delivery details after Accept; request screen stays private', () => {
     let state = activateOrderFeedOnCheckIn(createInitialDemoOrders());
     const orderId = DEMO_ORDER_REQUESTS[0]!.id;
+    assert.equal(state.runningById[orderId], undefined);
     state = clearBusyOrder(acceptDemoOrder(state, orderId, true).next);
-    assert.equal(canRevealCustomerDeliveryDetails(state.runningById[orderId]!), false);
+    assert.equal(canRevealCustomerDeliveryDetails(state.runningById[orderId]!), true);
   });
 });
 

@@ -83,7 +83,7 @@ describe('Phase 11 COD ledger', () => {
     assert.equal(done.ok, true);
     if (!done.ok) return;
     assert.ok(done.codCollectionEvent);
-    assert.equal(done.codCollectionEvent?.collectAmount, '₹420');
+    assert.equal(done.codCollectionEvent?.collectAmount, '₹420.00');
     assert.notEqual(done.codCollectionEvent?.collectAmount, done.codCollectionEvent?.driverPayout);
 
     let ledger = createInitialCodLedger();

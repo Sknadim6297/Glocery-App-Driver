@@ -64,9 +64,11 @@ describe('Phase 4 customer call reasons', () => {
     ]);
     assert.equal(
       CUSTOMER_CALL_LABELS.unable_to_find_location,
-      'Unable to find customer location',
+      'Unable to find customer / delivery location',
     );
-    assert.equal(CUSTOMER_CALL_LABELS.other, 'Other');
+    assert.equal(CUSTOMER_CALL_LABELS.other, 'Other reason for this order call');
+    assert.ok(CUSTOMER_CALL_LABELS.customer_not_responding.includes('Customer'));
+    assert.ok(CUSTOMER_CALL_LABELS.delivery_confirmation.includes('delivery'));
   });
 
   it('requires a short explanation when Other is selected', () => {
@@ -75,7 +77,7 @@ describe('Phase 4 customer call reasons', () => {
     assert.equal(validateCustomerCallNotes('other', 'Need gate code help').ok, true);
   });
 
-  it('blocks call recording before Confirm Pickup', () => {
+  it('allows call recording after Accept (details unlocked)', () => {
     let state = activateOrderFeedOnCheckIn(createInitialDemoOrders());
     const orderId = DEMO_ORDER_REQUESTS[0]!.id;
     const accepted = acceptDemoOrder(state, orderId, true);
@@ -83,15 +85,29 @@ describe('Phase 4 customer call reasons', () => {
     if (!accepted.ok) return;
     state = clearBusyOrder(accepted.next);
     const delivery = state.runningById[orderId]!;
-    assert.equal(canRevealCustomerDeliveryDetails(delivery), false);
-    assert.equal(canOfferCustomerCall(delivery), false);
+    assert.equal(canRevealCustomerDeliveryDetails(delivery), true);
+    assert.equal(canOfferCustomerCall(delivery), true);
+
+    const recorded = recordCustomerContactAttempt(state, {
+      orderId,
+      reason: 'delivery_confirmation',
+    });
+    assert.equal(recorded.ok, true);
+  });
+
+  it('blocks call recording before Accept (no running delivery)', () => {
+    const state = activateOrderFeedOnCheckIn(createInitialDemoOrders());
+    const orderId = DEMO_ORDER_REQUESTS[0]!.id;
+    assert.equal(state.runningById[orderId], undefined);
 
     const blocked = recordCustomerContactAttempt(state, {
       orderId,
       reason: 'delivery_confirmation',
     });
     assert.equal(blocked.ok, false);
-    if (!blocked.ok) assert.equal(blocked.reason, 'not_eligible_stage');
+    if (!blocked.ok) {
+      assert.equal(blocked.reason, 'empty');
+    }
   });
 
   it('records call reason only for the explicit order after pickup', () => {

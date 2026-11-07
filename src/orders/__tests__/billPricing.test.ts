@@ -236,12 +236,27 @@ describe('Phase 5 piece review + completion safety', () => {
     const nextItem = confirmed.next.runningById[orderId]!.items!.find((row) => row.id === item.id)!;
     assert.equal(nextItem.qty, ordered);
     assert.equal(nextItem.consentedQty, 0);
-    assert.equal(confirmed.next.runningById[orderId]!.billSnapshot?.status, 'unresolved');
+    // Demo fixtures include unit prices + extras — partial reject resolves when other lines remain.
+    assert.equal(confirmed.next.runningById[orderId]!.billSnapshot?.status, 'resolved');
   });
 
   it('blocks COD completion when rejections leave pricing unresolved', () => {
     let { state, orderId } = withArrivedCustomer(1);
     assert.equal(state.runningById[orderId]!.payment, 'COD');
+    const active = state.runningById[orderId]!;
+    // Simulate incomplete backend pricing on an otherwise valid rejection.
+    state = syncSnapshotDerivedFields({
+      ...state,
+      runningById: {
+        ...state.runningById,
+        [orderId]: {
+          ...active,
+          items: (active.items ?? []).map(({ unitPricePaise: _u, unitPriceLabel: _l, ...rest }) => rest),
+          pricingExtras: undefined,
+          originalBillPaise: undefined,
+        },
+      },
+    });
     const item = state.runningById[orderId]!.items![0]!;
     state = setPieceReviewItemQty(state, orderId, item.id, Math.max(0, item.qty - 1)).next;
     state = setPieceRejectionReason(state, orderId, item.id, {

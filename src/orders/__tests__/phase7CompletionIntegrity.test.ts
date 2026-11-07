@@ -272,6 +272,19 @@ describe('Phase 7 — Slide to Delivered + completion integrity', () => {
 
   it('10. unresolved adjusted payable blocked', () => {
     let { state, orderId } = withHandoffReady(1);
+    const active = state.runningById[orderId]!;
+    state = syncSnapshotDerivedFields({
+      ...state,
+      runningById: {
+        ...state.runningById,
+        [orderId]: {
+          ...active,
+          items: (active.items ?? []).map(({ unitPricePaise: _u, unitPriceLabel: _l, ...rest }) => rest),
+          pricingExtras: undefined,
+          originalBillPaise: undefined,
+        },
+      },
+    });
     const item = state.runningById[orderId]!.items![0]!;
     state = setPieceReviewItemQty(state, orderId, item.id, Math.max(0, item.qty - 1)).next;
     state = setPieceRejectionReason(state, orderId, item.id, {
@@ -503,7 +516,7 @@ describe('Phase 7 — Slide to Delivered + completion integrity', () => {
       customerPaymentConfirmed: true,
       proofPhotoConfirmed: true,
       previewProofUploaded: false,
-    }), 'Slide to Delivered');
+    }), 'Final Delivery Review');
     assert.equal(getArrivedCustomerCtaLabel({
       pieceReviewConfirmed: true,
       customerPaymentConfirmed: false,
