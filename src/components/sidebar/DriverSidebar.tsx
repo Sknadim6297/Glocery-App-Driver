@@ -37,10 +37,9 @@ import {
 
 const OPEN_MS = motion.sheet;
 const CLOSE_MS = motion.enter;
-const CHARCOAL = '#1C1C1C';
 
 /**
- * Flipkart-style partner drawer — yellow store header, flat menu rows.
+ * Partner drawer — yellow store header, flat menu rows.
  * Preserves duty check-out, logout, and existing route navigation.
  */
 export function DriverSidebar() {
@@ -57,7 +56,7 @@ export function DriverSidebar() {
     resetDutySession,
     assignedStore,
   } = useDemoDuty();
-  const { activeDelivery, onDutyCheckOut, refresh } = useDemoOrders();
+  const { runningCount, onDutyCheckOut, refresh } = useDemoOrders();
   const {
     hasOutstandingCod,
     requireSettledCodBeforeCheckout,
@@ -131,6 +130,10 @@ export function DriverSidebar() {
   }
 
   function onConfirmLogout() {
+    if (runningCount > 0) {
+      // Keep modal open in blocked state — confirmation button is hidden.
+      return;
+    }
     setLogoutVisible(false);
     resetDutySession();
     onDutyCheckOut();
@@ -139,7 +142,9 @@ export function DriverSidebar() {
   }
 
   function onConfirmCheckout(acknowledgePendingCod: boolean) {
-    const result = checkOut(activeDelivery != null, undefined, {
+    // Block checkout while any running order remains (including return-pending),
+    // not only when a selected activeDelivery view is present.
+    const result = checkOut(runningCount > 0, undefined, {
       hasOutstandingCod,
       requireSettledCodBeforeCheckout,
       acknowledgePendingCod,
@@ -221,6 +226,8 @@ export function DriverSidebar() {
 
       <LogoutConfirmation
         visible={logoutVisible}
+        blockedByRunningOrders={runningCount > 0}
+        runningCount={runningCount}
         onCancel={() => setLogoutVisible(false)}
         onConfirm={onConfirmLogout}
       />
@@ -228,7 +235,7 @@ export function DriverSidebar() {
       <CheckoutConfirmation
         visible={checkoutVisible}
         checkInTime={checkInTime}
-        blockedByActiveDelivery={activeDelivery != null}
+        blockedByActiveDelivery={runningCount > 0}
         blockedByCodSettlement={hasOutstandingCod && requireSettledCodBeforeCheckout}
         hasOutstandingCod={hasOutstandingCod}
         pendingCodLabel={pendingSettlementLabel}
@@ -247,7 +254,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: CHARCOAL,
+    backgroundColor: colors.ink,
   },
   panel: {
     position: 'absolute',
@@ -270,6 +277,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
     lineHeight: typeScale.micro.line,
-    color: '#8A8A8A',
+    color: colors.textSecondary,
   },
 });

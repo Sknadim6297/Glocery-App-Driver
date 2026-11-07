@@ -46,7 +46,7 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     width: '100%',
     minHeight: control.button,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     backgroundColor: colors.white,
     borderWidth: 1.5,
     borderColor: colors.primary,

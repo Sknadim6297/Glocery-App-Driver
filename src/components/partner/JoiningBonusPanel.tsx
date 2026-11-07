@@ -7,8 +7,6 @@ import {
 } from '@/constants/partnerGrowthDemo';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 
-const CHARCOAL = '#1C1C1C';
-
 /** Joining bonus progress — local offer review UI. */
 export function JoiningBonusPanel() {
   const progress = Math.min(
@@ -240,12 +238,12 @@ const styles = StyleSheet.create({
   snapValue: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   sectionTitle: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.heading.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   list: {
     backgroundColor: colors.white,
@@ -298,7 +296,7 @@ const styles = StyleSheet.create({
   milestoneTitle: {
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   milestoneDetail: {
     fontFamily: fonts.regular,
@@ -325,7 +323,7 @@ const styles = StyleSheet.create({
   milestoneReward: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.ink,
     marginTop: 2,
   },
   footnote: {

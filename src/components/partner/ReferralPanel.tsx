@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Share, StyleSheet, Text, View } from 'react-native';
 
 import {
   DEMO_REFERRAL_INVITES,
@@ -8,9 +8,8 @@ import {
   type ReferralInvite,
   type ReferralStatus,
 } from '@/constants/partnerGrowthDemo';
+import { ActionButton } from '@/components/ui/ActionButton';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
-
-const CHARCOAL = '#1C1C1C';
 
 /** Partner referral desk — share code + invite status. */
 export function ReferralPanel() {
@@ -47,14 +46,12 @@ export function ReferralPanel() {
           </Text>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Share referral code"
+        <ActionButton
+          label="Share invite"
           onPress={onShareCode}
-          style={({ pressed }) => [styles.shareBtn, pressed && styles.pressed]}
-          testID="referral-share">
-          <Text style={styles.shareBtnText}>Share invite</Text>
-        </Pressable>
+          accessibilityLabel="Share referral code"
+          testID="referral-share"
+        />
         {shareHint ? (
           <Text style={styles.shareHint} testID="referral-share-hint">
             {shareHint}
@@ -170,7 +167,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: typeScale.title.size,
     lineHeight: typeScale.title.line,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   subtitle: {
     fontFamily: fonts.regular,
@@ -194,20 +191,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: 22,
     lineHeight: 28,
-    color: CHARCOAL,
+    color: colors.ink,
     letterSpacing: 1,
-  },
-  shareBtn: {
-    minHeight: 48,
-    borderRadius: radii.xs,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  shareBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.white,
   },
   shareHint: {
     fontFamily: fonts.medium,
@@ -235,7 +220,7 @@ const styles = StyleSheet.create({
   summaryValue: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.heading.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   pendingCard: {
     backgroundColor: colors.white,
@@ -255,7 +240,7 @@ const styles = StyleSheet.create({
   pendingValue: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.title.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   pendingHint: {
     fontFamily: fonts.regular,
@@ -265,7 +250,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.heading.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   list: {
     backgroundColor: colors.white,
@@ -303,7 +288,7 @@ const styles = StyleSheet.create({
   inviteName: {
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   invitePhone: {
     fontFamily: fonts.medium,
@@ -319,7 +304,7 @@ const styles = StyleSheet.create({
   inviteReward: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   chip: {
     borderRadius: radii.pill,
@@ -339,5 +324,4 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
   },
-  pressed: { opacity: 0.88 },
 });

@@ -1,116 +1,270 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-
 import {
-  DEMO_TRANSACTIONS,
-  DEMO_TRANSACTION_SUMMARY,
-  type TransactionEntry,
-  type TransactionKind,
-} from '@/constants/financeDemo';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const CHARCOAL = '#1C1C1C';
-const FILTERS = ['All', 'Credit', 'Debit'] as const;
-type Filter = (typeof FILTERS)[number];
+import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { useCodLedger } from '@/context/CodLedgerContext';
+import { useDemoOrders } from '@/context/DemoOrdersContext';
+import {
+  buildFinanceTransactions,
+  categoryLabel,
+  EMPTY_TRANSACTION_FILTERS,
+  filterFinanceTransactions,
+  hasActiveTransactionFilters,
+  statusLabel,
+  type FinanceTransaction,
+  type TransactionCategoryFilter,
+  type TransactionDateFilter,
+  type TransactionFilters,
+  type TransactionStatusFilter,
+} from '@/finance/transactions';
+
+function resolveInitialCategory(
+  raw: string | string[] | undefined,
+): TransactionCategoryFilter {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (
+    value === 'earnings' ||
+    value === 'cod' ||
+    value === 'settlements' ||
+    value === 'discrepancies'
+  ) {
+    return value;
+  }
+  return 'all';
+}
+
+const CATEGORY_FILTERS: { id: TransactionCategoryFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'earnings', label: 'Earnings' },
+  { id: 'cod', label: 'COD' },
+  { id: 'settlements', label: 'Settlements' },
+  { id: 'discrepancies', label: 'Discrepancies' },
+];
+
+const DATE_FILTERS: { id: TransactionDateFilter; label: string }[] = [
+  { id: 'all', label: 'Any date' },
+  { id: 'today', label: 'Today' },
+  { id: 'week', label: 'Week' },
+  { id: 'month', label: 'Month' },
+];
+
+const STATUS_FILTERS: { id: TransactionStatusFilter; label: string }[] = [
+  { id: 'all', label: 'Any status' },
+  { id: 'credited', label: 'Credited' },
+  { id: 'pending_settlement', label: 'Pending' },
+  { id: 'handover_submitted', label: 'Submitted' },
+  { id: 'cashier_confirmed', label: 'Confirmed' },
+  { id: 'settled', label: 'Settled' },
+  { id: 'pending_reconciliation', label: 'Reconcile' },
+];
 
 /**
- * Partner transaction ledger — dense, readable, logistics-native.
- * Local presentation data only.
+ * Transaction history from delivery earnings + COD ledger records only.
  */
 export function TransactionPanel() {
-  const [filter, setFilter] = useState<Filter>('All');
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ category?: string }>();
+  const { history } = useDemoOrders();
+  const { ledger } = useCodLedger();
+  const [filters, setFilters] = useState<TransactionFilters>(() => ({
+    ...EMPTY_TRANSACTION_FILTERS,
+    category: resolveInitialCategory(params.category),
+  }));
+  const [selected, setSelected] = useState<FinanceTransaction | null>(null);
 
-  const rows = useMemo(() => {
-    if (filter === 'Credit') return DEMO_TRANSACTIONS.filter((item) => item.kind === 'credit');
-    if (filter === 'Debit') return DEMO_TRANSACTIONS.filter((item) => item.kind === 'debit');
-    return DEMO_TRANSACTIONS;
-  }, [filter]);
+  const allRows = useMemo(
+    () => buildFinanceTransactions({ history, ledger }),
+    [history, ledger],
+  );
+  const rows = useMemo(
+    () => filterFinanceTransactions(allRows, filters),
+    [allRows, filters],
+  );
+  const filtersActive = hasActiveTransactionFilters(filters);
 
   return (
     <View style={styles.root} testID="transaction-panel">
-      <View style={styles.balanceCard}>
-        <Text style={styles.balanceEyebrow}>Available balance</Text>
-        <Text style={styles.balanceValue}>{DEMO_TRANSACTION_SUMMARY.availableBalance}</Text>
-        <Text style={styles.balanceHint}>Ready for next weekly payout</Text>
-
-        <View style={styles.flowRow}>
-          <FlowStat
-            label="Credits"
-            value={DEMO_TRANSACTION_SUMMARY.creditsThisMonth}
-            tone="credit"
-          />
-          <View style={styles.flowDivider} />
-          <FlowStat
-            label="Debits"
-            value={DEMO_TRANSACTION_SUMMARY.debitsThisMonth}
-            tone="debit"
-          />
-        </View>
+      <View style={styles.summaryCard}>
+        <Text style={styles.summaryEyebrow}>Finance ledger</Text>
+        <Text style={styles.summaryValue} testID="txn-total-count">
+          {allRows.length}
+        </Text>
+        <Text style={styles.summaryHint}>
+          Recorded events · completed deliveries and COD cash only. No bank sync.
+        </Text>
       </View>
 
-      <View style={styles.filterRow}>
-        {FILTERS.map((item) => {
-          const active = item === filter;
+      <FilterRow
+        label="Type"
+        options={CATEGORY_FILTERS}
+        value={filters.category}
+        onChange={(category) => setFilters((prev) => ({ ...prev, category }))}
+        testPrefix="txn-cat"
+      />
+      <FilterRow
+        label="Date"
+        options={DATE_FILTERS}
+        value={filters.date}
+        onChange={(date) => setFilters((prev) => ({ ...prev, date }))}
+        testPrefix="txn-date"
+      />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.statusScroll}>
+        {STATUS_FILTERS.map((item) => {
+          const active = filters.status === item.id;
           return (
             <Pressable
-              key={item}
+              key={item.id}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={`Show ${item.toLowerCase()} transactions`}
-              onPress={() => setFilter(item)}
-              style={[styles.filterChip, active && styles.filterChipActive]}
-              testID={`txn-filter-${item.toLowerCase()}`}>
-              <Text style={[styles.filterText, active && styles.filterTextActive]}>{item}</Text>
+              onPress={() => setFilters((prev) => ({ ...prev, status: item.id }))}
+              style={[styles.statusChip, active && styles.statusChipActive]}
+              testID={`txn-status-${item.id}`}>
+              <Text style={[styles.statusText, active && styles.statusTextActive]}>
+                {item.label}
+              </Text>
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
 
       <View style={styles.listHeader}>
-        <Text style={styles.sectionTitle}>Recent activity</Text>
-        <Text style={styles.countLabel}>{rows.length} records</Text>
-      </View>
-
-      <View style={styles.list}>
-        {rows.map((entry, index) => (
-          <TransactionRow
-            key={entry.id}
-            entry={entry}
-            showDivider={index < rows.length - 1}
-          />
-        ))}
+        <Text style={styles.sectionTitle}>Activity</Text>
+        <View style={styles.listHeaderRight}>
+          <Text style={styles.countLabel} testID="txn-filtered-count">
+            {rows.length} result{rows.length === 1 ? '' : 's'}
+          </Text>
+          {filtersActive ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear filters"
+              onPress={() => setFilters(EMPTY_TRANSACTION_FILTERS)}
+              style={styles.clearBtn}
+              testID="txn-clear-filters">
+              <Text style={styles.clearText}>Clear</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       {rows.length === 0 ? (
         <View style={styles.empty} testID="txn-empty">
-          <Text style={styles.emptyTitle}>No transactions in this filter</Text>
-          <Text style={styles.emptyBody}>Try All to see your full ledger.</Text>
+          <Text style={styles.emptyTitle}>
+            {allRows.length === 0 ? 'No transactions yet' : 'No matches for these filters'}
+          </Text>
+          <Text style={styles.emptyBody}>
+            {allRows.length === 0
+              ? 'Completed deliveries and COD events will appear here.'
+              : 'Clear filters to see the full ledger.'}
+          </Text>
         </View>
-      ) : null}
+      ) : (
+        <View style={styles.list}>
+          {rows.map((entry, index) => (
+            <TransactionRow
+              key={entry.id}
+              entry={entry}
+              showDivider={index < rows.length - 1}
+              onPress={() => setSelected(entry)}
+            />
+          ))}
+        </View>
+      )}
 
-      <Text style={styles.footnote}>
-        Transaction history on this screen is for partner review. Store desk confirms final COD and
-        payout settlements.
-      </Text>
+      <Modal
+        visible={selected != null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelected(null)}>
+        <View style={styles.detailBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelected(null)} />
+          {selected ? (
+            <View
+              style={[styles.detailSheet, { paddingBottom: Math.max(insets.bottom, space.lg) }]}
+              testID="txn-detail-sheet">
+              <Text style={styles.detailTitle}>{selected.title}</Text>
+              <DetailLine label="Reference" value={selected.id} />
+              <DetailLine label="Category" value={categoryLabel(selected.category)} />
+              <DetailLine label="Amount" value={selected.amountLabel} />
+              <DetailLine label="Status" value={statusLabel(selected.status)} />
+              <DetailLine label="Date / time" value={selected.occurredAtLabel} />
+              {selected.orderId ? (
+                <DetailLine label="Order" value={`#${selected.orderId}`} />
+              ) : null}
+              {selected.settlementId ? (
+                <DetailLine label="Settlement" value={selected.settlementId} />
+              ) : null}
+              {selected.storeName ? (
+                <DetailLine label="Store" value={selected.storeName} />
+              ) : null}
+              <DetailLine label="Description" value={selected.description} />
+              <Text style={styles.detailOwnership}>
+                {selected.isDriverEarning
+                  ? 'Driver earning — not store COD cash.'
+                  : 'Store COD / reconciliation — not driver payout.'}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close transaction detail"
+                onPress={() => setSelected(null)}
+                style={({ pressed }) => [styles.detailClose, pressed && styles.pressed]}
+                testID="txn-detail-close">
+                <Text style={styles.detailCloseText}>Close</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }
 
-function FlowStat({
+function FilterRow<T extends string>({
   label,
+  options,
   value,
-  tone,
+  onChange,
+  testPrefix,
 }: {
   label: string;
-  value: string;
-  tone: TransactionKind;
+  options: { id: T; label: string }[];
+  value: T;
+  onChange: (next: T) => void;
+  testPrefix: string;
 }) {
   return (
-    <View style={styles.flowStat}>
-      <Text style={styles.flowLabel}>{label}</Text>
-      <Text style={[styles.flowValue, tone === 'credit' ? styles.credit : styles.debit]}>
-        {value}
-      </Text>
+    <View style={styles.filterBlock}>
+      <Text style={styles.filterLabel}>{label}</Text>
+      <View style={styles.filterRow}>
+        {options.map((item) => {
+          const active = item.id === value;
+          return (
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={`${label} ${item.label}`}
+              onPress={() => onChange(item.id)}
+              style={[styles.filterChip, active && styles.filterChipActive]}
+              testID={`${testPrefix}-${item.id}`}>
+              <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                {item.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -118,19 +272,34 @@ function FlowStat({
 function TransactionRow({
   entry,
   showDivider,
+  onPress,
 }: {
-  entry: TransactionEntry;
+  entry: FinanceTransaction;
   showDivider: boolean;
+  onPress: () => void;
 }) {
-  const isCredit = entry.kind === 'credit';
-
   return (
-    <View
-      style={[styles.row, showDivider && styles.rowBorder]}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${entry.title} ${entry.amountLabel}`}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        showDivider && styles.rowBorder,
+        pressed && styles.pressed,
+      ]}
       testID={`txn-row-${entry.id}`}>
-      <View style={[styles.iconWrap, isCredit ? styles.iconCredit : styles.iconDebit]}>
-        <Text style={[styles.iconMark, isCredit ? styles.credit : styles.debit]}>
-          {isCredit ? '+' : '−'}
+      <View
+        style={[
+          styles.iconWrap,
+          entry.isDriverEarning ? styles.iconEarn : styles.iconCod,
+        ]}>
+        <Text
+          style={[
+            styles.iconMark,
+            entry.isDriverEarning ? styles.earnColor : styles.codColor,
+          ]}>
+          {entry.isDriverEarning ? '+' : '₹'}
         </Text>
       </View>
 
@@ -139,20 +308,31 @@ function TransactionRow({
           {entry.title}
         </Text>
         <Text style={styles.rowMeta} numberOfLines={1}>
-          {entry.type} · {entry.reference}
+          {categoryLabel(entry.category)}
+          {entry.orderId ? ` · #${entry.orderId}` : ''}
         </Text>
-        <Text style={styles.rowTime}>
-          {entry.date} · {entry.time}
-        </Text>
+        <Text style={styles.rowTime}>{entry.occurredAtLabel}</Text>
       </View>
 
       <View style={styles.rowRight}>
-        <Text style={[styles.rowAmount, isCredit ? styles.credit : styles.debit]}>
-          {isCredit ? '+' : '−'}
-          {entry.amount}
+        <Text
+          style={[
+            styles.rowAmount,
+            entry.isDriverEarning ? styles.earnColor : styles.codColor,
+          ]}>
+          {entry.amountLabel}
         </Text>
-        <Text style={styles.rowId}>{entry.id}</Text>
+        <Text style={styles.rowStatus}>{statusLabel(entry.status)}</Text>
       </View>
+    </Pressable>
+  );
+}
+
+function DetailLine({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.detailLine}>
+      <Text style={styles.detailLabel}>{label}</Text>
+      <Text style={styles.detailValue}>{value}</Text>
     </View>
   );
 }
@@ -161,63 +341,46 @@ const styles = StyleSheet.create({
   root: {
     gap: space.md,
   },
-  balanceCard: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    padding: space.lg,
+  summaryCard: {
+    backgroundColor: colors.ink,
+    borderRadius: radii.lg,
+    padding: space.xl,
     gap: space.xs,
   },
-  balanceEyebrow: {
+  summaryEyebrow: {
     fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: 'rgba(255,255,255,0.62)',
+  },
+  summaryValue: {
+    fontFamily: fonts.bold,
+    fontSize: 36,
+    lineHeight: 42,
+    color: colors.brightYellow,
+  },
+  summaryHint: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: 'rgba(255,255,255,0.7)',
+  },
+  filterBlock: {
+    gap: space.xs,
+  },
+  filterLabel: {
+    fontFamily: fonts.semibold,
     fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: colors.primaryInk,
+    color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
-  balanceValue: {
-    fontFamily: fonts.extrabold,
-    fontSize: 34,
-    lineHeight: 40,
-    color: CHARCOAL,
-  },
-  balanceHint: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
-    color: colors.primaryInk,
-    marginBottom: space.sm,
-  },
-  flowRow: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(11,18,32,0.06)',
-    borderRadius: radii.xs,
-    paddingVertical: space.md,
-  },
-  flowDivider: {
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(11,18,32,0.12)',
-  },
-  flowStat: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-  },
-  flowLabel: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    color: colors.primaryInk,
-  },
-  flowValue: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-  },
   filterRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: space.sm,
   },
   filterChip: {
-    flex: 1,
-    minHeight: 40,
+    minHeight: 36,
+    paddingHorizontal: space.md,
     borderRadius: radii.xs,
     backgroundColor: colors.white,
     borderWidth: StyleSheet.hairlineWidth,
@@ -232,27 +395,65 @@ const styles = StyleSheet.create({
   filterText: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
-    color: CHARCOAL,
+    color: colors.text,
   },
   filterTextActive: {
     color: colors.white,
   },
+  statusScroll: {
+    gap: space.sm,
+    paddingRight: space.md,
+  },
+  statusChip: {
+    minHeight: 34,
+    paddingHorizontal: space.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.softBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusChipActive: {
+    backgroundColor: colors.softYellow,
+  },
+  statusText: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.micro.size,
+    color: colors.textSecondary,
+  },
+  statusTextActive: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+  },
   listHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: space.xs,
+    gap: space.sm,
+  },
+  listHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
   },
   sectionTitle: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
-    color: CHARCOAL,
+    color: colors.text,
   },
   countLabel: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     color: colors.textSecondary,
+  },
+  clearBtn: {
+    minHeight: 32,
+    paddingHorizontal: space.sm,
+    justifyContent: 'center',
+  },
+  clearText: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.caption.size,
+    color: colors.primaryInk,
   },
   list: {
     backgroundColor: colors.white,
@@ -271,7 +472,7 @@ const styles = StyleSheet.create({
   },
   rowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E6E6E6',
+    borderBottomColor: colors.borderSubtle,
   },
   iconWrap: {
     width: 40,
@@ -281,16 +482,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 2,
   },
-  iconCredit: {
+  iconEarn: {
     backgroundColor: colors.onlineWash,
   },
-  iconDebit: {
-    backgroundColor: '#FDECEC',
+  iconCod: {
+    backgroundColor: colors.softYellow,
   },
   iconMark: {
     fontFamily: fonts.extrabold,
-    fontSize: 18,
-    lineHeight: 22,
+    fontSize: 16,
   },
   rowCopy: {
     flex: 1,
@@ -300,8 +500,7 @@ const styles = StyleSheet.create({
   rowTitle: {
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
-    lineHeight: typeScale.label.line,
-    color: CHARCOAL,
+    color: colors.text,
   },
   rowMeta: {
     fontFamily: fonts.medium,
@@ -317,21 +516,23 @@ const styles = StyleSheet.create({
   rowRight: {
     alignItems: 'flex-end',
     gap: 4,
+    maxWidth: 110,
   },
   rowAmount: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.label.size,
   },
-  rowId: {
+  rowStatus: {
     fontFamily: fonts.medium,
     fontSize: 10,
     color: colors.textSecondary,
+    textAlign: 'right',
   },
-  credit: {
+  earnColor: {
     color: colors.onlineTitle,
   },
-  debit: {
-    color: colors.danger,
+  codColor: {
+    color: colors.primaryInk,
   },
   empty: {
     alignItems: 'center',
@@ -341,17 +542,71 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.text,
   },
   emptyBody: {
     fontFamily: fonts.regular,
     fontSize: typeScale.caption.size,
     color: colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: space.lg,
   },
-  footnote: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
+  detailBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 18, 32, 0.48)',
+    justifyContent: 'flex-end',
+    paddingHorizontal: space.lg,
+  },
+  detailSheet: {
+    backgroundColor: colors.cream,
+    borderRadius: radii.sheet,
+    padding: space.lg,
+    gap: space.sm,
+  },
+  detailTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: typeScale.title.size,
+    color: colors.text,
+    marginBottom: space.xs,
+  },
+  detailLine: {
+    gap: 2,
+    paddingVertical: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle,
+  },
+  detailLabel: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.micro.size,
     color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  detailValue: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.label.size,
+    color: colors.text,
+  },
+  detailOwnership: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: colors.primaryInk,
+    marginTop: space.xs,
+  },
+  detailClose: {
+    marginTop: space.sm,
+    minHeight: 48,
+    borderRadius: radii.xs,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailCloseText: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    color: colors.ink,
+  },
+  pressed: {
+    opacity: 0.88,
   },
 });

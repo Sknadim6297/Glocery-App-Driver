@@ -1,8 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, headerGradient, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 
 const MENU_ITEMS: {
   key: string;
@@ -10,10 +9,10 @@ const MENU_ITEMS: {
   icon: 'user' | 'gift' | 'bell' | 'logout';
   danger?: boolean;
 }[] = [
-  { key: 'settings', label: 'Profile Setting', icon: 'user' },
-  { key: 'share', label: 'Share & Earn', icon: 'gift' },
-  { key: 'notifications', label: 'Notification Setting', icon: 'bell' },
-  { key: 'logout', label: 'Log Out', icon: 'logout', danger: true },
+  { key: 'settings', label: 'Profile settings', icon: 'user' },
+  { key: 'share', label: 'Share & earn', icon: 'gift' },
+  { key: 'notifications', label: 'Notification settings', icon: 'bell' },
+  { key: 'logout', label: 'Log out', icon: 'logout', danger: true },
 ];
 
 type ProfilePanelProps = {
@@ -26,8 +25,8 @@ type ProfilePanelProps = {
 };
 
 /**
- * Premium driver profile — Slate Dispatch.
- * Brass hero banner, monogram avatar, clean menu rows. UI preview only.
+ * Driver profile — flat brand-yellow banner, monogram avatar, quiet menu rows.
+ * UI preview only.
  */
 export function ProfilePanel({
   name = 'Ravi Das',
@@ -47,13 +46,12 @@ export function ProfilePanel({
   return (
     <View style={styles.root}>
       <View style={styles.heroWrap}>
-        <LinearGradient colors={[...headerGradient]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={styles.banner}>
-          <View style={styles.bannerGlow} />
+        <View style={styles.banner}>
           <View style={styles.bannerMark}>
             <Text style={styles.bannerMarkText}>MB</Text>
           </View>
           <Text style={styles.bannerRole}>Delivery partner</Text>
-        </LinearGradient>
+        </View>
 
         <View style={styles.avatarRing}>
           <View style={styles.avatar}>
@@ -70,14 +68,13 @@ export function ProfilePanel({
 
       <View style={styles.statsRow}>
         <View style={styles.statCard}>
-          <View style={styles.statAccent} />
           <Text style={styles.statValue}>{joiningDays}</Text>
-          <Text style={styles.statLabel}>Joining Day</Text>
+          <Text style={styles.statLabel}>Joining day</Text>
         </View>
-        <View style={styles.statCard}>
+        <View style={[styles.statCard, styles.statCardLead]}>
           <View style={styles.statAccent} />
-          <Text style={styles.statValue}>{totalOrders}</Text>
-          <Text style={styles.statLabel}>Total Orders</Text>
+          <Text style={[styles.statValue, styles.statValueLead]}>{totalOrders}</Text>
+          <Text style={[styles.statLabel, styles.statLabelLead]}>Total orders</Text>
         </View>
       </View>
 
@@ -109,7 +106,7 @@ function MenuGlyph({
   name: 'user' | 'gift' | 'bell' | 'logout';
   danger: boolean;
 }) {
-  const tone = danger ? colors.danger : colors.primaryInk;
+  const tone = danger ? colors.danger : colors.textSecondary;
   const glyph =
     name === 'user'
       ? 'account-outline'
@@ -129,47 +126,35 @@ const styles = StyleSheet.create({
     gap: space.lg,
   },
   heroWrap: {
-    marginBottom: 28,
+    marginBottom: space.xxl - 4,
   },
   banner: {
-    height: 128,
+    height: 120,
     borderRadius: radii.lg,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadow.fab,
-  },
-  bannerGlow: {
-    position: 'absolute',
-    top: -30,
-    right: -20,
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: 'rgba(255,255,255,0.22)',
+    backgroundColor: colors.primary,
   },
   bannerMark: {
     width: 44,
     height: 44,
-    borderRadius: 14,
-    backgroundColor: 'rgba(11, 18, 32, 0.12)',
+    borderRadius: radii.sm,
+    backgroundColor: 'rgba(11, 18, 32, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: space.sm,
   },
   bannerMarkText: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 14,
     color: colors.ink,
-    letterSpacing: 0.5,
   },
   bannerRole: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.primaryInk,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
   },
   avatarRing: {
     position: 'absolute',
@@ -192,7 +177,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarInitials: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 26,
     lineHeight: 30,
     color: colors.brightYellow,
@@ -203,7 +188,7 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
   },
   name: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 24,
     lineHeight: 30,
     color: colors.text,
@@ -223,6 +208,7 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
+    alignItems: 'stretch',
     gap: space.sm,
   },
   statCard: {
@@ -231,11 +217,14 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     paddingVertical: space.lg,
     paddingHorizontal: space.md,
-    alignItems: 'center',
+    alignItems: 'flex-start',
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...shadow.soft,
+  },
+  statCardLead: {
+    flex: 1.25,
+    borderColor: colors.border,
   },
   statAccent: {
     position: 'absolute',
@@ -246,10 +235,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   statValue: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
+    color: colors.text,
+  },
+  statValueLead: {
     fontSize: 28,
     lineHeight: 34,
     color: colors.primaryInk,
+    paddingLeft: space.sm,
   },
   statLabel: {
     marginTop: 2,
@@ -257,6 +252,9 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
+  },
+  statLabelLead: {
+    paddingLeft: space.sm,
   },
   menu: {
     gap: space.sm,
@@ -271,7 +269,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...shadow.soft,
   },
   menuRowPressed: {
     opacity: 0.88,
@@ -279,8 +276,8 @@ const styles = StyleSheet.create({
   menuIcon: {
     width: 44,
     height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.softYellow,
+    borderRadius: radii.sm,
+    backgroundColor: colors.softBackground,
     alignItems: 'center',
     justifyContent: 'center',
   },

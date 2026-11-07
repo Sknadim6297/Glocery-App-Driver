@@ -159,12 +159,12 @@ export default function AttendanceScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         testID="attendance-screen">
-        <View style={styles.card} testID="attendance-today-shift">
+        <View style={[styles.card, styles.todayCard]} testID="attendance-today-shift">
           <Text style={styles.cardEyebrow}>Today&apos;s shift</Text>
           <Text style={styles.cardTitle}>{assignedStore.name}</Text>
           <Text style={styles.cardMeta}>{todayLabel}</Text>
           <Text style={styles.cardMeta}>{assignedStore.shiftLabel}</Text>
-          <View style={styles.statusPill}>
+          <View style={[styles.statusPill, isCheckedIn && styles.statusPillOn]}>
             <View
               style={[
                 styles.statusDot,
@@ -404,18 +404,19 @@ const styles = StyleSheet.create({
     gap: space.sm,
     ...shadow.soft,
   },
+  todayCard: {
+    borderColor: colors.border,
+  },
   cardEyebrow: {
-    fontFamily: fonts.semibold,
+    fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.primaryInk,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
   },
   cardTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.title.size,
+    lineHeight: typeScale.title.line,
     color: colors.text,
   },
   cardMeta: {
@@ -430,10 +431,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    backgroundColor: colors.cream,
-    borderRadius: radii.pill,
+    backgroundColor: colors.softBackground,
+    borderRadius: radii.xs,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
+  },
+  statusPillOn: {
+    backgroundColor: colors.onlineWash,
   },
   statusDot: {
     width: 8,

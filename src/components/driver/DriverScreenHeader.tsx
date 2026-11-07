@@ -1,3 +1,4 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -40,11 +41,7 @@ export function DriverScreenHeader({
           onPress={openDrawer}
           style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           testID="driver-header-menu">
-          <View style={styles.menuBars}>
-            <View style={styles.menuBar} />
-            <View style={styles.menuBar} />
-            <View style={styles.menuBar} />
-          </View>
+          <MaterialCommunityIcons name="menu" size={24} color={colors.ink} />
         </Pressable>
 
         <View pointerEvents="none" style={styles.titleWrap}>
@@ -68,7 +65,7 @@ export function DriverScreenHeader({
               onPress={onNotificationsPress}
               style={({ pressed }) => [styles.iconButton, styles.bell, pressed && styles.pressed]}
               testID="driver-header-notifications">
-              <View style={styles.bellBody} />
+              <MaterialCommunityIcons name="bell-outline" size={22} color={colors.ink} />
             </Pressable>
           ) : (
             <View style={styles.iconButton} />
@@ -99,15 +96,7 @@ const styles = StyleSheet.create({
     height: control.touch,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  menuBars: {
-    width: 18,
-    gap: 3.5,
-  },
-  menuBar: {
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: colors.primary,
+    borderRadius: radii.sm,
   },
   titleWrap: {
     ...StyleSheet.absoluteFill,
@@ -116,7 +105,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 56,
   },
   title: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 18,
     lineHeight: 24,
     color: colors.text,
@@ -134,15 +123,7 @@ const styles = StyleSheet.create({
     marginLeft: 'auto',
   },
   bell: {
-    borderRadius: radii.sm,
-    backgroundColor: colors.softYellow,
-  },
-  bellBody: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: colors.primaryInk,
+    backgroundColor: colors.softBackground,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

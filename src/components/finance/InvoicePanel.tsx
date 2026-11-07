@@ -10,8 +10,6 @@ import {
 } from '@/constants/financeDemo';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 
-const CHARCOAL = '#1C1C1C';
-
 /**
  * Partner invoice desk — clean corporate logistics layout.
  * Local presentation data only.
@@ -291,12 +289,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: typeScale.label.size,
     lineHeight: typeScale.label.line,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   detailPeriod: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.body.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   detailMetaRow: {
     flexDirection: 'row',
@@ -317,7 +315,7 @@ const styles = StyleSheet.create({
   metaValue: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   amountBlock: {
     gap: space.sm,
@@ -332,7 +330,7 @@ const styles = StyleSheet.create({
   amountLabel: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   amountLabelMuted: {
     color: colors.textSecondary,
@@ -340,12 +338,12 @@ const styles = StyleSheet.create({
   amountValue: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   amountValueStrong: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.body.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   amountRule: {
     height: StyleSheet.hairlineWidth,
@@ -357,7 +355,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   list: {
     backgroundColor: colors.white,
@@ -398,7 +396,7 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 2,
     borderWidth: 1.5,
-    borderColor: CHARCOAL,
+    borderColor: colors.ink,
     paddingTop: 5,
     gap: 3,
     alignItems: 'center',
@@ -406,7 +404,7 @@ const styles = StyleSheet.create({
   docLine: {
     width: 10,
     height: 1.5,
-    backgroundColor: CHARCOAL,
+    backgroundColor: colors.ink,
   },
   docLineShort: {
     width: 7,
@@ -419,7 +417,7 @@ const styles = StyleSheet.create({
   rowId: {
     fontFamily: fonts.bold,
     fontSize: typeScale.caption.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   rowPeriod: {
     fontFamily: fonts.regular,
@@ -433,7 +431,7 @@ const styles = StyleSheet.create({
   rowNet: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   chip: {
     borderRadius: radii.pill,

@@ -1,6 +1,7 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Redirect, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   BackHandler,
   Pressable,
@@ -12,31 +13,24 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { OfferRadarTimer } from '@/components/orders/OfferRadarTimer';
+import { DashboardRunningOrdersAccordion } from '@/components/orders/DashboardRunningOrdersAccordion';
+import { WaitingForOrdersCard } from '@/components/orders/WaitingForOrdersCard';
 import { DriverSidebar } from '@/components/sidebar/DriverSidebar';
-import {
-  DELIVERY_STAGE_LABELS,
-  DEMO_TODAY_STATS,
-  getDeliveryProgress,
-} from '@/constants/dashboardDemo';
-import { colors, control, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { ActionButton } from '@/components/ui/ActionButton';
+import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
 import { useIncomingOrderAlert } from '@/context/IncomingOrderAlertContext';
+import { buildEarningsSummary } from '@/finance/earnings';
 import { resolveAccessRedirect } from '@/navigation/accessGuard';
-
-const QUICK_ACTIONS = [
-  { id: 'orders', label: 'Orders', href: '/orders/new' as const },
-  { id: 'earnings', label: 'Earnings', href: '/earnings' as const },
-  { id: 'history', label: 'History', href: '/orders/history' as const },
-  { id: 'support', label: 'Support', href: '/support' as const },
-] as const;
+import { RUNNING_ORDERS_HREF } from '@/orders/runningOrderNav';
+import type { DemoActiveDelivery } from '@/constants/dashboardDemo';
 
 /**
- * Phase 4 premium Driver Dashboard — frontend UI preview.
- * Sidebar handles primary navigation; no competing bottom tab bar.
+ * Driver Dashboard — active trip hero, earnings strip, next offers.
+ * Sidebar covers primary navigation (Orders / Earnings / History / Support).
  */
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
@@ -47,14 +41,33 @@ export default function DashboardScreen() {
   const { approvalStatus, dutyStatus, checkInTime, isCheckedIn, assignedStore } = useDemoDuty();
   const {
     available,
-    latestAcceptedId,
-    busyOrderId,
-    activeDelivery,
-    accept,
-    decline,
-    releaseBusy,
+    runningById,
+    runningOrderIds,
+    runningCount,
+    history,
   } = useDemoOrders();
-  const { triggerTestIncomingOrder } = useIncomingOrderAlert();
+  const { triggerTestIncomingOrder, openNextPendingRequest } = useIncomingOrderAlert();
+  const earningsSummary = useMemo(() => buildEarningsSummary(history), [history]);
+  const todayCompletedCount = useMemo(() => {
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const from = dayStart.getTime();
+    return history.filter(
+      (entry) =>
+        entry.status === 'completed' &&
+        entry.earningsCredited === true &&
+        typeof entry.completedAt === 'number' &&
+        entry.completedAt >= from,
+    ).length;
+  }, [history]);
+  const runningOrders = useMemo(() => {
+    const list: DemoActiveDelivery[] = [];
+    for (const id of runningOrderIds) {
+      const order = runningById[id];
+      if (order) list.push(order);
+    }
+    return list;
+  }, [runningById, runningOrderIds]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -81,23 +94,6 @@ export default function DashboardScreen() {
     return <Redirect href={gate as '/duty/check-in'} />;
   }
 
-  function onDecline(id: string) {
-    decline(id);
-  }
-
-  function onAccept(id: string) {
-    if (!isCheckedIn) return;
-    const result = accept(id, isCheckedIn);
-    if (!result.ok) {
-      if (result.reason === 'active_exists') {
-        router.push('/delivery/active');
-      }
-      return;
-    }
-    router.push('/delivery/active');
-    releaseBusy();
-  }
-
   return (
     <View style={styles.screen} testID="driver-dashboard">
       <StatusBar style="dark" />
@@ -109,17 +105,15 @@ export default function DashboardScreen() {
           onPress={openDrawer}
           style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}
           testID="dashboard-menu">
-          <View style={styles.menuBars}>
-            <View style={styles.menuBar} />
-            <View style={styles.menuBar} />
-            <View style={styles.menuBar} />
-          </View>
+          <MaterialCommunityIcons name="menu" size={24} color={colors.ink} />
         </Pressable>
 
         <View style={styles.greetingBlock}>
-          <Text style={styles.greetingEyebrow}>Good day</Text>
+          <Text style={styles.greetingEyebrow} numberOfLines={1}>
+            {checkInTime ? `On duty · since ${checkInTime}` : 'Store duty'}
+          </Text>
           <Text style={[styles.greetingTitle, compact && styles.greetingTitleCompact]} numberOfLines={1}>
-            Ready to deliver?
+            {assignedStore.name}
           </Text>
         </View>
 
@@ -128,8 +122,7 @@ export default function DashboardScreen() {
           accessibilityLabel="Notifications"
           style={({ pressed }) => [styles.bellButton, pressed && styles.pressed]}
           testID="dashboard-notifications">
-          <View style={styles.bellBody} />
-          <View style={styles.bellDot} />
+          <MaterialCommunityIcons name="bell-outline" size={22} color={colors.ink} />
         </Pressable>
       </View>
 
@@ -139,207 +132,111 @@ export default function DashboardScreen() {
           styles.content,
           { paddingBottom: Math.max(insets.bottom, space.lg) + space.xl },
         ]}>
-        {isCheckedIn ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Test Incoming Order"
-            onPress={triggerTestIncomingOrder}
-            style={({ pressed }) => [styles.testIncomingBtn, pressed && styles.pressed]}
-            testID="dashboard-test-incoming-order">
-            <Text style={styles.testIncomingBtnText}>Test Incoming Order</Text>
-          </Pressable>
-        ) : null}
-
-        <View style={[styles.statusCard, styles.statusOnline]} testID="dashboard-duty-status">
-          <View style={styles.statusCopy}>
-            <Text style={[styles.statusTitle, styles.statusTitleOn]}>On store duty</Text>
-            <Text style={styles.statusSubtitle}>
-              {assignedStore.name}
-              {checkInTime ? ` · since ${checkInTime}` : ''}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open earnings"
+          onPress={() => router.push('/earnings')}
+          style={({ pressed }) => [styles.earningsStrip, pressed && styles.pressed]}
+          testID="dashboard-earnings-strip">
+          <View style={styles.earningsLead}>
+            <Text style={styles.earningsLabel}>Today&apos;s earnings</Text>
+            <Text style={styles.earningsValue}>{earningsSummary.todayLabel}</Text>
+          </View>
+          <View style={styles.earningsMetaCol}>
+            <Text style={styles.earningsMeta}>
+              <Text style={styles.earningsMetaStrong}>
+                {String(todayCompletedCount).padStart(2, '0')}
+              </Text>{' '}
+              deliveries
+            </Text>
+            <Text style={styles.earningsMeta}>
+              <Text style={styles.earningsMetaStrong}>{String(runningCount).padStart(2, '0')}</Text>{' '}
+              pending
             </Text>
           </View>
-          <View style={styles.dutyChip}>
-            <Text style={styles.dutyChipText}>Checked in</Text>
-          </View>
-        </View>
+        </Pressable>
 
-        <Text style={styles.sectionTitle}>Today&apos;s overview</Text>
-        <View style={styles.statsRow}>
-          <StatCard value={DEMO_TODAY_STATS.deliveries} label="Today's Deliveries" />
-          <StatCard value={DEMO_TODAY_STATS.earnings} label="Today's Earnings" accent />
-          <StatCard value={DEMO_TODAY_STATS.pending} label="Pending" />
-        </View>
-
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitleInline}>Active Delivery</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open active delivery"
-            onPress={() => router.push('/delivery/active')}
-            testID="dashboard-active-delivery-link">
-            <Text style={styles.link}>View</Text>
-          </Pressable>
-        </View>
-
-        {activeDelivery ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open active delivery"
-            onPress={() => router.push('/delivery/active')}
-            style={({ pressed }) => [styles.activeCard, pressed && styles.pressed]}
-            testID="dashboard-active-delivery">
-            <View style={styles.activeTop}>
-              <View>
-                <Text style={styles.activeId}>Order #{activeDelivery.id}</Text>
-                <Text style={styles.activeStatus}>
-                  {DELIVERY_STAGE_LABELS[activeDelivery.stage]}
-                </Text>
-              </View>
-              {activeDelivery.eta ? (
-                <View style={styles.etaChip}>
-                  <Text style={styles.etaText}>{activeDelivery.eta}</Text>
-                </View>
-              ) : null}
-            </View>
-            <Text style={styles.activeDrop} numberOfLines={1}>
-              Drop · {activeDelivery.dropoff}
-            </Text>
-            <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { width: `${getDeliveryProgress(activeDelivery.stage) * 100}%` },
-                ]}
-              />
-            </View>
-            {latestAcceptedId ? (
-              <Text style={styles.acceptedNote}>Accepted request #{latestAcceptedId}</Text>
-            ) : null}
-          </Pressable>
+        {runningOrders.length > 0 ? (
+          <DashboardRunningOrdersAccordion orders={runningOrders} />
         ) : (
-          <View style={styles.emptyCard} testID="dashboard-active-empty">
-            <Text style={styles.emptyTitle}>No active delivery</Text>
+          <View style={styles.emptyActive} testID="dashboard-active-empty">
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Running Orders</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open running orders"
+                onPress={() => router.push(RUNNING_ORDERS_HREF)}
+                testID="dashboard-running-orders-link">
+                <Text style={styles.link}>0 open</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.emptyTitle}>No running orders</Text>
             <Text style={styles.emptyBody}>
-              No active trip right now. Accept a new request when you are free.
+              Accept a store-assigned order from the New Order Request screen. You can run
+              unlimited deliveries at once.
             </Text>
+            <ActionButton
+              label="Waiting for Orders"
+              variant="primary"
+              onPress={() => router.push('/orders/new')}
+              testID="dashboard-empty-open-orders"
+              style={styles.emptyCta}
+            />
           </View>
         )}
 
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitleInline}>New Orders</Text>
+          <Text style={styles.sectionTitle}>Waiting for orders</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="See all new orders"
+            accessibilityLabel="Open waiting for orders"
             onPress={() => router.push('/orders/new')}
             testID="dashboard-new-orders-link">
-            <Text style={styles.link}>See all</Text>
+            <Text style={styles.link}>Open</Text>
           </Pressable>
         </View>
 
-        {available.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>No open requests</Text>
-            <Text style={styles.emptyBody}>No new orders right now. Check New Orders for updates.</Text>
+        {isCheckedIn ? (
+          <View testID="dashboard-pending-slot">
+            <WaitingForOrdersCard testID="dashboard-waiting-for-orders" />
+            {available.length > 0 ? (
+              <ActionButton
+                label="Open New Order Request"
+                variant="secondary"
+                onPress={() => openNextPendingRequest()}
+                testID="dashboard-open-pending-request"
+                style={styles.pendingRequestBtn}
+              />
+            ) : null}
           </View>
         ) : (
-          available.slice(0, 2).map((order) => (
-            <View key={order.id} style={styles.orderCard} testID={`dashboard-order-${order.id}`}>
-              <View style={styles.orderTop}>
-                <View style={styles.orderTopCopy}>
-                  <Text style={styles.orderId}>#{order.id}</Text>
-                  {order.payout ? <Text style={styles.orderPayout}>{order.payout}</Text> : null}
-                </View>
-                <OfferRadarTimer
-                  deadlineAt={order.offerDeadlineAt}
-                  compact
-                  testID={`dashboard-radar-${order.id}`}
-                />
-              </View>
-              <RouteRow label="Pickup" value={order.pickup} />
-              <RouteRow label="Drop-off" value={order.dropoff} />
-              <View style={styles.metaRow}>
-                {order.distance ? <Text style={styles.metaChip}>{order.distance}</Text> : null}
-                {order.eta ? <Text style={styles.metaChip}>{order.eta}</Text> : null}
-                <Text style={styles.metaChip}>{order.payment}</Text>
-              </View>
-              <View style={styles.actionRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Decline order ${order.id}`}
-                  disabled={busyOrderId != null}
-                  onPress={() => onDecline(order.id)}
-                  style={({ pressed }) => [
-                    styles.declineBtn,
-                    busyOrderId != null && styles.btnDisabled,
-                    pressed && busyOrderId == null && styles.pressed,
-                  ]}
-                  testID={`dashboard-decline-${order.id}`}>
-                  <Text style={styles.declineText}>Decline</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Accept order ${order.id}`}
-                  disabled={!isCheckedIn || busyOrderId != null}
-                  onPress={() => onAccept(order.id)}
-                  style={({ pressed }) => [
-                    styles.acceptBtn,
-                    (!isCheckedIn || busyOrderId != null) && styles.acceptDisabled,
-                    pressed && isCheckedIn && busyOrderId == null && styles.pressed,
-                  ]}
-                  testID={`dashboard-accept-${order.id}`}>
-                  <Text style={styles.acceptText}>Accept</Text>
-                </Pressable>
-              </View>
-            </View>
-          ))
+          <View style={styles.emptyOffers}>
+            <Text style={styles.emptyTitle}>No assigned orders</Text>
+            <Text style={styles.emptyBody}>
+              Store assignments open as a full-screen New Order Request while you are on duty.
+            </Text>
+          </View>
         )}
 
-        <Text style={styles.sectionTitle}>Quick actions</Text>
-        <View style={styles.quickGrid}>
-          {QUICK_ACTIONS.map((action) => (
+        {isCheckedIn ? (
+          <View style={styles.previewBox} testID="dashboard-preview-tools">
+            <Text style={styles.previewTitle}>Preview tools</Text>
+            <Text style={styles.previewBody}>
+              Development only — opens the New Order Request screen (swipe Accept / Reject).
+            </Text>
             <Pressable
-              key={action.id}
               accessibilityRole="button"
-              accessibilityLabel={action.label}
-              onPress={() => router.push(action.href)}
-              style={({ pressed }) => [styles.quickCard, pressed && styles.pressed]}
-              testID={`dashboard-quick-${action.id}`}>
-              <View style={styles.quickAccent} />
-              <Text style={styles.quickLabel}>{action.label}</Text>
+              accessibilityLabel="Test Incoming Order"
+              onPress={triggerTestIncomingOrder}
+              style={({ pressed }) => [styles.previewBtn, pressed && styles.pressed]}
+              testID="dashboard-test-incoming-order">
+              <Text style={styles.previewBtnText}>Test incoming order</Text>
             </Pressable>
-          ))}
-        </View>
+          </View>
+        ) : null}
       </ScrollView>
 
       <DriverSidebar />
-    </View>
-  );
-}
-
-function StatCard({
-  value,
-  label,
-  accent = false,
-}: {
-  value: string;
-  label: string;
-  accent?: boolean;
-}) {
-  return (
-    <View style={[styles.statCard, accent && styles.statCardAccent]}>
-      <Text style={[styles.statValue, accent && styles.statValueAccent]}>{value}</Text>
-      <Text style={[styles.statLabel, accent && styles.statLabelAccent]}>{label}</Text>
-    </View>
-  );
-}
-
-function RouteRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.routeRow}>
-      <Text style={styles.routeLabel}>{label}</Text>
-      <Text style={styles.routeValue} numberOfLines={1}>
-        {value}
-      </Text>
     </View>
   );
 }
@@ -363,18 +260,9 @@ const styles = StyleSheet.create({
     width: control.touch,
     height: control.touch,
     borderRadius: radii.sm,
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  menuBars: {
-    width: 18,
-    gap: 3.5,
-  },
-  menuBar: {
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: colors.ink,
   },
   greetingBlock: {
     flex: 1,
@@ -387,7 +275,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   greetingTitle: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 20,
     lineHeight: 26,
     color: colors.text,
@@ -400,91 +288,14 @@ const styles = StyleSheet.create({
     width: control.touch,
     height: control.touch,
     borderRadius: radii.sm,
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  bellBody: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: colors.primaryInk,
-  },
-  bellDot: {
-    position: 'absolute',
-    top: 10,
-    right: 11,
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.danger,
   },
   content: {
     paddingHorizontal: space.lg,
     paddingTop: space.md,
     gap: space.md,
-  },
-  statusCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: radii.md,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.lg,
-    gap: space.md,
-  },
-  testIncomingBtn: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.primary,
-    borderRadius: radii.xs,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-  },
-  testIncomingBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.ink,
-  },
-  statusOnline: {
-    backgroundColor: colors.onlineWash,
-  },
-  statusCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  statusTitle: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
-  },
-  statusTitleOn: {
-    color: colors.onlineTitle,
-  },
-  statusSubtitle: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.textSecondary,
-  },
-  dutyChip: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: space.md,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-  },
-  dutyChipText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.micro.size,
-    color: colors.ink,
-  },
-  sectionTitle: {
-    marginTop: space.xs,
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
-    color: colors.text,
   },
   sectionHeader: {
     marginTop: space.xs,
@@ -492,8 +303,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  sectionTitleInline: {
-    fontFamily: fonts.extrabold,
+  sectionTitle: {
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.text,
@@ -504,213 +315,19 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.label.line,
     color: colors.primaryInk,
   },
-  statsRow: {
-    flexDirection: 'row',
-    gap: space.sm,
-  },
-  statCard: {
-    flex: 1,
-    minWidth: 0,
-    backgroundColor: colors.white,
-    borderRadius: radii.md,
-    paddingVertical: space.lg,
-    paddingHorizontal: space.sm,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    ...shadow.soft,
-  },
-  statCardAccent: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  statValue: {
-    fontFamily: fonts.extrabold,
-    fontSize: 20,
-    lineHeight: 24,
-    color: colors.text,
-  },
-  statValueAccent: {
-    color: colors.ink,
-  },
-  statLabel: {
-    marginTop: 2,
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: colors.textSecondary,
-    textAlign: 'center',
-  },
-  statLabelAccent: {
-    color: colors.primaryInk,
-  },
-  activeCard: {
-    backgroundColor: colors.ink,
-    borderRadius: radii.lg,
-    padding: space.lg,
-    gap: space.sm,
-    ...shadow.fab,
-  },
-  activeTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: space.md,
-  },
-  activeId: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
-    lineHeight: typeScale.label.line,
-    color: 'rgba(255,255,255,0.7)',
-  },
-  activeStatus: {
-    marginTop: 2,
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: colors.white,
-  },
-  etaChip: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: space.md,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-  },
-  etaText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.ink,
-  },
-  activeDrop: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: 'rgba(255,255,255,0.65)',
-  },
-  progressTrack: {
-    marginTop: space.xs,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: colors.primary,
-    borderRadius: 3,
-  },
-  acceptedNote: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: colors.brightYellow,
-  },
-  orderCard: {
-    backgroundColor: colors.white,
-    borderRadius: radii.md,
-    padding: space.lg,
-    gap: space.sm,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    ...shadow.card,
-  },
-  orderTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: space.md,
-  },
-  orderTopCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  orderId: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: colors.text,
-  },
-  orderPayout: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
-    color: colors.primaryInk,
-  },
-  routeRow: {
-    gap: 2,
-  },
-  routeLabel: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  routeValue: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
-    lineHeight: typeScale.label.line,
-    color: colors.text,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
-    marginTop: space.xs,
-  },
-  metaChip: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: colors.textSecondary,
-    backgroundColor: colors.softBackground,
-    paddingHorizontal: space.sm,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-    overflow: 'hidden',
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: space.sm,
+  pendingRequestBtn: {
     marginTop: space.sm,
+    alignSelf: 'stretch',
   },
-  declineBtn: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: radii.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.softBackground,
+  emptyActive: {
+    backgroundColor: colors.white,
+    borderRadius: radii.lg,
+    padding: space.xl,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
+    gap: space.sm,
   },
-  declineText: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
-    color: colors.text,
-  },
-  acceptBtn: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: radii.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-  },
-  acceptDisabled: {
-    backgroundColor: colors.borderSubtle,
-  },
-  acceptText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.ink,
-  },
-  btnDisabled: {
-    opacity: 0.55,
-  },
-  emptyCard: {
+  emptyOffers: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
     padding: space.xl,
@@ -730,38 +347,87 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
   },
-  quickGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
+  emptyCta: {
+    marginTop: space.sm,
+    alignSelf: 'stretch',
   },
-  quickCard: {
-    width: '47.5%',
-    flexGrow: 1,
-    minWidth: 140,
+  earningsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.lg,
     backgroundColor: colors.white,
     borderRadius: radii.md,
-    paddingVertical: space.lg,
-    paddingHorizontal: space.md,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    overflow: 'hidden',
-    ...shadow.soft,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.lg,
   },
-  quickAccent: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 3,
-    backgroundColor: colors.primary,
+  earningsLead: {
+    flex: 1.4,
+    gap: 4,
   },
-  quickLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
+  earningsLabel: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
+  },
+  earningsValue: {
+    fontFamily: fonts.bold,
+    fontSize: 28,
+    lineHeight: 34,
+    color: colors.primaryInk,
+  },
+  earningsMetaCol: {
+    flex: 1,
+    gap: 6,
+  },
+  earningsMeta: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
+  },
+  earningsMetaStrong: {
+    fontFamily: fonts.bold,
     color: colors.text,
-    paddingLeft: space.sm,
+  },
+  previewBox: {
+    marginTop: space.sm,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.border,
+    backgroundColor: colors.softBackground,
+    padding: space.md,
+    gap: space.sm,
+  },
+  previewTitle: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
+  },
+  previewBody: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
+    color: colors.textSecondary,
+  },
+  previewBtn: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radii.xs,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  previewBtnText: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
   },
   pressed: {
     opacity: 0.88,

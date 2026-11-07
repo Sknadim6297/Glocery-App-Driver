@@ -7,8 +7,6 @@ import {
 } from '@/constants/partnerGrowthDemo';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 
-const CHARCOAL = '#1C1C1C';
-
 /** Device login activity — local review UI. */
 export function LoginHistoryPanel({ currentPhone }: { currentPhone?: string }) {
   return (
@@ -171,7 +169,7 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
     fontFamily: fonts.extrabold,
     fontSize: typeScale.heading.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   list: {
     backgroundColor: colors.white,
@@ -219,7 +217,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   nowPill: {
     backgroundColor: colors.primary,

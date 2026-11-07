@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { SlideToConfirm } from '@/components/ui/SlideToConfirm';
 import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 
 type StoreHandoverModalProps = {
@@ -8,8 +9,9 @@ type StoreHandoverModalProps = {
   orderId: string;
   storeName: string;
   issueReason: string;
+  busy?: boolean;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: () => boolean | void;
 };
 
 export function StoreHandoverModal({
@@ -17,26 +19,34 @@ export function StoreHandoverModal({
   orderId,
   storeName,
   issueReason,
+  busy = false,
   onCancel,
   onConfirm,
 }: StoreHandoverModalProps) {
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  function submit() {
-    if (!confirmed) {
-      setError('Confirm store handover before completing the return.');
-      return;
-    }
-    setError(null);
-    setConfirmed(false);
-    onConfirm();
-  }
+  const [slideEpoch, setSlideEpoch] = useState(0);
 
   function close() {
     setConfirmed(false);
     setError(null);
     onCancel();
+  }
+
+  function onSlideConfirm(): boolean {
+    if (!confirmed) {
+      setError('Confirm store handover before completing the return.');
+      setSlideEpoch((value) => value + 1);
+      return false;
+    }
+    setError(null);
+    const result = onConfirm();
+    if (result === false) {
+      setSlideEpoch((value) => value + 1);
+      return false;
+    }
+    setConfirmed(false);
+    return true;
   }
 
   return (
@@ -76,22 +86,23 @@ export function StoreHandoverModal({
               {error}
             </Text>
           ) : null}
-          <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={close}
-              style={({ pressed }) => [styles.btn, styles.btnGhost, pressed && styles.pressed]}
-              testID="handover-cancel">
-              <Text style={styles.btnGhostText}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={submit}
-              style={({ pressed }) => [styles.btn, styles.btnPrimary, pressed && styles.pressed]}
-              testID="handover-confirm">
-              <Text style={styles.btnPrimaryText}>Complete Return</Text>
-            </Pressable>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={close}
+            style={({ pressed }) => [styles.cancelBtn, pressed && styles.pressed]}
+            testID="handover-cancel">
+            <Text style={styles.cancelText}>Cancel</Text>
+          </Pressable>
+          <SlideToConfirm
+            key={`handover:${orderId}:${confirmed ? '1' : '0'}:${slideEpoch}:${visible ? '1' : '0'}`}
+            label="Slide to Confirm Handover"
+            resetKey={`handover:${orderId}:${confirmed ? '1' : '0'}:${slideEpoch}:${visible ? '1' : '0'}`}
+            disabled={!confirmed || busy}
+            loading={busy}
+            onConfirm={onSlideConfirm}
+            testID="handover-confirm-slide"
+            statusMessage={!confirmed ? 'Check handover before sliding.' : null}
+          />
         </View>
       </View>
     </Modal>
@@ -192,34 +203,19 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     color: colors.danger,
   },
-  actions: {
-    flexDirection: 'row',
-    gap: space.sm,
-  },
-  btn: {
-    flex: 1,
-    minHeight: 48,
+  cancelBtn: {
+    minHeight: 44,
     borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  btnGhost: {
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  btnGhostText: {
+  cancelText: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,
     color: colors.text,
-  },
-  btnPrimary: {
-    backgroundColor: colors.primary,
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.ink,
   },
   pressed: {
     opacity: 0.88,

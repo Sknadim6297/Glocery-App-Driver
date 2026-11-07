@@ -7,7 +7,10 @@ import {
   type ReactNode,
 } from 'react';
 
-import { REQUIRE_SETTLED_COD_BEFORE_CHECKOUT } from '@/constants/financePolicy';
+import {
+  REQUIRE_SETTLED_COD_BEFORE_CHECKOUT,
+  SEED_COD_LEDGER_FOR_TESTING,
+} from '@/constants/financePolicy';
 import {
   confirmCashierSettlement,
   createInitialCodLedger,
@@ -15,10 +18,13 @@ import {
   finalizeCodSettlement,
   formatCodAmount,
   getCashInHandPaise,
+  getCashierConfirmedPaise,
+  getHandoverSubmittedPaise,
   getOpenDiscrepancyPaise,
   getPendingCollections,
   getPendingSettlementPaise,
   getSettledAmountPaise,
+  getTodaysCodCollectedPaise,
   getTotalCodCollectedPaise,
   hasOutstandingCodCash,
   recordCodCollection,
@@ -32,6 +38,14 @@ import {
   type RecordCollectionInput,
   type RecordDiscrepancyInput,
 } from '@/finance/codLedger';
+import { createSeedCodLedger } from '@/finance/codLedgerSeed';
+
+function createBootCodLedger(): CodLedgerSnapshot {
+  if (SEED_COD_LEDGER_FOR_TESTING) {
+    return createSeedCodLedger(REQUIRE_SETTLED_COD_BEFORE_CHECKOUT);
+  }
+  return createInitialCodLedger(REQUIRE_SETTLED_COD_BEFORE_CHECKOUT);
+}
 
 type CodLedgerContextValue = {
   collections: CodCollectionRecord[];
@@ -43,8 +57,12 @@ type CodLedgerContextValue = {
   pendingSettlementLabel: string;
   settledAmountLabel: string;
   openDiscrepancyLabel: string;
+  todaysCodCollectedLabel: string;
+  handoverSubmittedLabel: string;
+  cashierConfirmedLabel: string;
   hasOutstandingCod: boolean;
   requireSettledCodBeforeCheckout: boolean;
+  ledger: CodLedgerSnapshot;
   recordCollection: (input: RecordCollectionInput) => ReturnType<typeof recordCodCollection>;
   recordDiscrepancy: (input: RecordDiscrepancyInput) => ReturnType<typeof recordCodDiscrepancy>;
   submitHandover: (
@@ -84,9 +102,7 @@ function formatNowLabel(): string {
 }
 
 export function CodLedgerProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<CodLedgerSnapshot>(() =>
-    createInitialCodLedger(REQUIRE_SETTLED_COD_BEFORE_CHECKOUT),
-  );
+  const [state, setState] = useState<CodLedgerSnapshot>(() => createBootCodLedger());
 
   const recordCollection = useCallback((input: RecordCollectionInput) => {
     let result: ReturnType<typeof recordCodCollection> = {
@@ -184,8 +200,12 @@ export function CodLedgerProvider({ children }: { children: ReactNode }) {
       pendingSettlementLabel: formatCodAmount(getPendingSettlementPaise(state)),
       settledAmountLabel: formatCodAmount(getSettledAmountPaise(state)),
       openDiscrepancyLabel: formatCodAmount(getOpenDiscrepancyPaise(state)),
+      todaysCodCollectedLabel: formatCodAmount(getTodaysCodCollectedPaise(state)),
+      handoverSubmittedLabel: formatCodAmount(getHandoverSubmittedPaise(state)),
+      cashierConfirmedLabel: formatCodAmount(getCashierConfirmedPaise(state)),
       hasOutstandingCod: hasOutstandingCodCash(state),
       requireSettledCodBeforeCheckout: state.requireSettledCodBeforeCheckout,
+      ledger: state,
       recordCollection,
       recordDiscrepancy,
       submitHandover,

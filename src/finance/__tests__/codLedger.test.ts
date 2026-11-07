@@ -13,8 +13,9 @@ import {
 import {
   acceptDemoOrder,
   activateOrderFeedOnCheckIn,
-  advanceDeliveryStage,
   advanceReturnStage,
+  advanceToCustomerHandoffReady,
+  advanceToEnRouteWithPickupGates,
   clearBusyOrder,
   completeActiveDelivery,
   completeReturnToStore,
@@ -45,14 +46,20 @@ function enRouteCodOrder() {
   const accepted = acceptDemoOrder(state, codId, true);
   assert.equal(accepted.ok, true);
   if (!accepted.ok) return state;
-  state = clearBusyOrder(accepted.next);
-  for (let i = 0; i < 3; i += 1) {
-    const advanced = advanceDeliveryStage(state);
-    assert.equal(advanced.ok, true);
-    if (!advanced.ok) return state;
-    state = clearBusyOrder(advanced.next);
-  }
-  return state;
+  const walked = advanceToEnRouteWithPickupGates(clearBusyOrder(accepted.next));
+  assert.equal(walked.ok, true);
+  return walked.ok ? walked.next : state;
+}
+
+function handoffReadyCodOrder() {
+  let state = activateOrderFeedOnCheckIn(createInitialDemoOrders());
+  const codId = DEMO_ORDER_REQUESTS[1]!.id;
+  const accepted = acceptDemoOrder(state, codId, true);
+  assert.equal(accepted.ok, true);
+  if (!accepted.ok) return state;
+  const ready = advanceToCustomerHandoffReady(clearBusyOrder(accepted.next), codId);
+  assert.equal(ready.ok, true);
+  return ready.ok ? ready.next : state;
 }
 
 describe('money helpers', () => {
@@ -67,12 +74,11 @@ describe('money helpers', () => {
 
 describe('Phase 11 COD ledger', () => {
   it('records COD collection only after verified successful delivery path', () => {
-    const orders = enRouteCodOrder();
+    const orders = handoffReadyCodOrder();
     const orderId = orders.activeDelivery!.id;
     const done = completeActiveDelivery(orders, '3:00 PM', {
-      deliveryOtpVerified: true,
-      deliveryOtpOrderId: orderId,
       cashCollectedConfirmed: true,
+      proofPhotoVerified: true,
     });
     assert.equal(done.ok, true);
     if (!done.ok) return;
@@ -102,9 +108,11 @@ describe('Phase 11 COD ledger', () => {
     });
     state = clearBusyOrder(state);
     const orderId = state.activeDelivery!.id;
-    const done = completeActiveDelivery(state, '3:05 PM', {
-      deliveryOtpVerified: true,
-      deliveryOtpOrderId: orderId,
+    const ready = advanceToCustomerHandoffReady(state, orderId);
+    assert.equal(ready.ok, true);
+    if (!ready.ok) return;
+    const done = completeActiveDelivery(ready.next, '3:05 PM', {
+      proofPhotoVerified: true,
     });
     assert.equal(done.ok, true);
     if (!done.ok) return;

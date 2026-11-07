@@ -15,7 +15,7 @@ export default function DeliveryHistoryScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         testID="delivery-history-screen">
-        <Text style={styles.badge}>Completed and declined trips</Text>
+        <Text style={styles.badge}>Delivered, returned, failed, and declined trips</Text>
         <HistoryPanel entries={history} />
       </ScrollView>
     </DriverScreenLayout>

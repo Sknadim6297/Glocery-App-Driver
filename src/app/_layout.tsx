@@ -83,6 +83,14 @@ export default function RootLayout() {
                             <Stack.Screen name="duty/check-in" options={{ animation: 'fade', gestureEnabled: false }} />
                             <Stack.Screen name="dashboard" options={{ animation: 'fade', gestureEnabled: false }} />
                             <Stack.Screen name="orders/new" options={{ animation: 'slide_from_right' }} />
+                            <Stack.Screen
+                              name="orders/request"
+                              options={{
+                                animation: 'slide_from_bottom',
+                                gestureEnabled: false,
+                                headerShown: false,
+                              }}
+                            />
                             <Stack.Screen name="orders/history" options={{ animation: 'slide_from_right' }} />
                             <Stack.Screen name="delivery/active" options={{ animation: 'slide_from_right' }} />
                             <Stack.Screen name="earnings" options={{ animation: 'slide_from_right' }} />

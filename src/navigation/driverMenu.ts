@@ -66,7 +66,15 @@ export const DRIVER_MENU_ITEMS: readonly DriverMenuItem[] = [
     href: '/orders/new',
     icon: 'orders',
     section: 'menu',
-    matchPaths: ['/orders/new'],
+    matchPaths: ['/orders/new', '/orders/request'],
+  },
+  {
+    id: 'running-orders',
+    label: 'Running Orders',
+    href: '/orders/running',
+    icon: 'delivery',
+    section: 'menu',
+    matchPaths: ['/orders/running'],
   },
   {
     id: 'active-delivery',
@@ -74,7 +82,7 @@ export const DRIVER_MENU_ITEMS: readonly DriverMenuItem[] = [
     href: '/delivery/active',
     icon: 'delivery',
     section: 'menu',
-    matchPaths: ['/delivery/active'],
+    matchPaths: ['/delivery/active', '/delivery/pickup-scan', '/delivery/piece-review', '/delivery/proof-of-delivery'],
   },
   {
     id: 'shifts',
@@ -227,12 +235,12 @@ export const DRIVER_MENU_ITEMS: readonly DriverMenuItem[] = [
 export const DRIVER_MENU_SECTIONS: readonly DriverMenuSection[] = [
   {
     id: 'menu',
-    title: null,
+    title: 'Menu',
     items: DRIVER_MENU_ITEMS.filter((item) => item.section === 'menu'),
   },
   {
     id: 'action',
-    title: null,
+    title: 'Account',
     items: DRIVER_MENU_ITEMS.filter((item) => item.section === 'action'),
   },
 ] as const;
@@ -243,7 +251,12 @@ export const PROTECTED_DRIVER_PATHS = [
   '/duty/check-in',
   '/approval/status',
   '/orders/new',
+  '/orders/request',
+  '/orders/running',
   '/delivery/active',
+  '/delivery/pickup-scan',
+  '/delivery/piece-review',
+  '/delivery/proof-of-delivery',
   '/orders/history',
   '/earnings',
   '/profile',

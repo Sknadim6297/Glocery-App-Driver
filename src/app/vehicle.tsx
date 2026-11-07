@@ -6,7 +6,7 @@ import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { SKIP_REGISTRATION_VALIDATION } from '@/constants/preview';
 import { documentStatusLabel, VEHICLE_TYPE_OPTIONS } from '@/constants/vehicleDocuments';
-import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useRegistrationDocuments } from '@/context/RegistrationDocumentsContext';
 import { getDocumentDisplayStatus } from '@/registration/vehicleDocumentState';
 
@@ -32,18 +32,24 @@ export default function VehicleScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
         <View style={styles.summary}>
-          <Text style={styles.summaryLabel}>Current vehicle</Text>
-          <Text style={styles.summaryValue}>{vehicleLabel}</Text>
-          {snapshot.registrationNumber ? (
-            <Text style={styles.summaryMeta}>Reg. {snapshot.registrationNumber.toUpperCase()}</Text>
-          ) : null}
-          {snapshot.submittedAt ? (
-            <Text style={styles.summaryMeta}>
-              Locally submitted · not verified by admin yet
-            </Text>
-          ) : (
-            <Text style={styles.summaryMeta}>Draft — not submitted</Text>
-          )}
+          <View style={styles.summaryHero}>
+            <Text style={styles.summaryLabel}>Current vehicle</Text>
+            <Text style={styles.summaryValue}>{vehicleLabel}</Text>
+          </View>
+          <View style={styles.summaryBody}>
+            {snapshot.registrationNumber ? (
+              <Text style={styles.summaryMeta}>
+                Reg. {snapshot.registrationNumber.toUpperCase()}
+              </Text>
+            ) : null}
+            {snapshot.submittedAt ? (
+              <Text style={styles.summaryMeta}>
+                Locally submitted · not verified by admin yet
+              </Text>
+            ) : (
+              <Text style={styles.summaryMeta}>Draft — not submitted</Text>
+            )}
+          </View>
         </View>
 
         <VehicleDocumentForm
@@ -95,20 +101,29 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    padding: space.lg,
+    overflow: 'hidden',
+  },
+  summaryHero: {
+    backgroundColor: colors.ink,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.lg,
     gap: 4,
-    ...shadow.soft,
+  },
+  summaryBody: {
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    gap: 4,
   },
   summaryLabel: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
-    color: colors.textSecondary,
+    color: 'rgba(255,255,255,0.72)',
   },
   summaryValue: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
-    color: colors.text,
+    color: colors.white,
   },
   summaryMeta: {
     fontFamily: fonts.regular,

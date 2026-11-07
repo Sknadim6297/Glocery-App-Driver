@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
     gap: space.lg,
   },
   heading: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 24,
     lineHeight: 30,
     color: colors.text,

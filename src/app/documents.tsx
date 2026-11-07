@@ -11,7 +11,7 @@ import {
   resolveVehicleDocumentRules,
   VEHICLE_TYPE_OPTIONS,
 } from '@/constants/vehicleDocuments';
-import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useRegistrationDocuments } from '@/context/RegistrationDocumentsContext';
 import { getDocumentDisplayStatus } from '@/registration/vehicleDocumentState';
 
@@ -60,6 +60,7 @@ export default function DocumentsVerificationScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
         <View style={styles.hero}>
+          <Text style={styles.heroEyebrow}>Account</Text>
           <Text style={styles.heroTitle}>Documents & verification</Text>
           <Text style={styles.heroBody}>
             Requirements follow your selected vehicle ({vehicleLabel}). Uploads are local until a
@@ -76,13 +77,17 @@ export default function DocumentsVerificationScreen() {
                   <Text style={styles.meta}>{row.required ? 'Required' : 'Optional'}</Text>
                 ) : null}
               </View>
-              <Text style={styles.status}>{row.status}</Text>
+              <View style={styles.statusChip}>
+                <Text style={styles.status}>{row.status}</Text>
+              </View>
             </View>
           ))}
           {statusRows.length === 0 ? (
             <View style={styles.row}>
               <Text style={styles.label}>No vehicle selected yet</Text>
-              <Text style={styles.status}>Choose a vehicle below</Text>
+              <View style={styles.statusChip}>
+                <Text style={styles.status}>Choose a vehicle below</Text>
+              </View>
             </View>
           ) : null}
         </View>
@@ -114,10 +119,20 @@ const styles = StyleSheet.create({
     paddingBottom: space.xxl,
   },
   hero: {
+    backgroundColor: colors.white,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    padding: space.lg,
     gap: space.sm,
   },
+  heroEyebrow: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.micro.size,
+    color: colors.primaryInk,
+  },
   heroTitle: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.text,
@@ -141,7 +156,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space.md,
-    ...shadow.soft,
   },
   rowText: {
     flex: 1,
@@ -158,12 +172,18 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     color: colors.textSecondary,
   },
+  statusChip: {
+    maxWidth: '42%',
+    backgroundColor: colors.softYellow,
+    borderRadius: radii.xs,
+    paddingHorizontal: space.sm,
+    paddingVertical: 4,
+  },
   status: {
-    fontFamily: fonts.medium,
+    fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
-    color: colors.textSecondary,
-    maxWidth: '42%',
+    color: colors.primaryInk,
     textAlign: 'right',
   },
   note: {

@@ -155,6 +155,39 @@ export function getSettledAmountPaise(state: CodLedgerSnapshot): Paise {
   );
 }
 
+export function getHandoverSubmittedPaise(state: CodLedgerSnapshot): Paise {
+  return sumPaise(
+    state.collections
+      .filter((item) => item.status === 'handover_submitted')
+      .map((item) => item.amountPaise),
+  );
+}
+
+export function getCashierConfirmedPaise(state: CodLedgerSnapshot): Paise {
+  return sumPaise(
+    state.collections
+      .filter((item) => item.status === 'cashier_confirmed')
+      .map((item) => item.amountPaise),
+  );
+}
+
+/** Today's COD collection from ledger timestamps (local calendar day). */
+export function getTodaysCodCollectedPaise(state: CodLedgerSnapshot, now = Date.now()): Paise {
+  const start = startOfLocalDay(now);
+  const end = start + 24 * 60 * 60 * 1000;
+  return sumPaise(
+    state.collections
+      .filter((item) => item.collectedAt >= start && item.collectedAt < end)
+      .map((item) => item.amountPaise),
+  );
+}
+
+function startOfLocalDay(now: number): number {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
 export function getOpenDiscrepancyPaise(state: CodLedgerSnapshot): Paise {
   return sumPaise(
     state.discrepancies

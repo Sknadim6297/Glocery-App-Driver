@@ -1,17 +1,22 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 
 type PreviewPlaceholderProps = {
   title: string;
   description: string;
 };
 
-/** Neutral empty / unavailable state for screens without live data yet. */
+/** Production-ready empty state for screens without live data yet. */
 export function PreviewPlaceholder({ title, description }: PreviewPlaceholderProps) {
   return (
     <View style={styles.wrap} testID="preview-placeholder">
       <View style={styles.card}>
+        <View style={styles.badge}>
+          <MaterialCommunityIcons name="clock-outline" size={22} color={colors.primaryInk} />
+        </View>
+        <Text style={styles.comingSoon}>Coming soon</Text>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.description}>{description}</Text>
       </View>
@@ -24,6 +29,7 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: space.lg,
     justifyContent: 'center',
+    backgroundColor: colors.cream,
   },
   card: {
     backgroundColor: colors.white,
@@ -32,10 +38,25 @@ const styles = StyleSheet.create({
     gap: space.sm,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...shadow.card,
+    alignItems: 'flex-start',
+  },
+  badge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.softYellow,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: space.xs,
+  },
+  comingSoon: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.primaryInk,
   },
   title: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.title.size,
     lineHeight: typeScale.title.line,
     color: colors.text,

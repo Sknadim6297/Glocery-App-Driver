@@ -28,8 +28,6 @@ const styles = StyleSheet.create({
     fontSize: typeScale.micro.size,
     lineHeight: typeScale.micro.line,
     color: colors.textSecondary,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
   },
   items: {
     gap: 2,

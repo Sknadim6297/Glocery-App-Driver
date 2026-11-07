@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
+import { ActionButton } from '@/components/ui/ActionButton';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useCodLedger } from '@/context/CodLedgerContext';
 import {
@@ -95,9 +96,12 @@ export default function CodSettlementScreen() {
           </View>
         ) : null}
 
-        <Text style={styles.sectionTitle}>Financial summary</Text>
+        <View style={styles.cashHero} testID="cod-cash-hero">
+          <Text style={styles.cashHeroLabel}>Cash in hand</Text>
+          <Text style={styles.cashHeroValue}>{cashInHandLabel}</Text>
+          <Text style={styles.cashHeroHint}>Owed to store · not driver earnings</Text>
+        </View>
         <View style={styles.summaryGrid}>
-          <SummaryTile label="Cash in hand" value={cashInHandLabel} emphasize />
           <SummaryTile label="Total COD collected" value={totalCollectedLabel} />
           <SummaryTile label="Pending settlement" value={pendingSettlementLabel} />
           <SummaryTile label="Settled amount" value={settledAmountLabel} />
@@ -140,19 +144,13 @@ export default function CodSettlementScreen() {
               <Text style={styles.metaLine}>
                 Selected orders: {selectedIds.length} · Total: {selectedTotal}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Confirm cash handover"
+              <ActionButton
+                label="Confirm Handover"
+                variant="primary"
                 disabled={selectedIds.length === 0}
                 onPress={onSubmitHandover}
-                style={({ pressed }) => [
-                  styles.primaryBtn,
-                  selectedIds.length === 0 && styles.btnDisabled,
-                  pressed && selectedIds.length > 0 && styles.pressed,
-                ]}
-                testID="cod-submit-handover">
-                <Text style={styles.primaryBtnText}>Confirm Handover</Text>
-              </Pressable>
+                testID="cod-submit-handover"
+              />
               <Text style={styles.ruleNote}>
                 Submitting records a local handover request. It does not mean a store cashier has
                 verified the cash.
@@ -316,9 +314,33 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   sectionTitle: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     color: colors.text,
+  },
+  cashHero: {
+    backgroundColor: colors.ink,
+    borderRadius: radii.lg,
+    paddingHorizontal: space.xl,
+    paddingVertical: space.xl,
+    gap: 4,
+  },
+  cashHeroLabel: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: 'rgba(255,255,255,0.7)',
+  },
+  cashHeroValue: {
+    fontFamily: fonts.bold,
+    fontSize: 36,
+    lineHeight: 42,
+    color: colors.brightYellow,
+  },
+  cashHeroHint: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.micro.size,
+    color: 'rgba(255,255,255,0.55)',
+    marginTop: 4,
   },
   link: {
     fontFamily: fonts.semibold,
@@ -334,8 +356,8 @@ const styles = StyleSheet.create({
     width: '48%',
     flexGrow: 1,
     backgroundColor: colors.white,
-    borderRadius: radii.sm,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    borderWidth: 1,
     borderColor: colors.borderSubtle,
     padding: space.md,
     gap: 4,
@@ -349,7 +371,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   summaryValue: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.body.size,
     color: colors.text,
   },

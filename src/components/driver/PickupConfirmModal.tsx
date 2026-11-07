@@ -1,17 +1,25 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { SlideToConfirm } from '@/components/ui/SlideToConfirm';
 import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 
 type PickupConfirmModalProps = {
   visible: boolean;
+  orderId: string;
   storeName: string;
+  /** When false, Confirm Pickup stays disabled (pickup QR gate). */
+  pickupVerified?: boolean;
+  busy?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 };
 
 export function PickupConfirmModal({
   visible,
+  orderId,
   storeName,
+  pickupVerified = false,
+  busy = false,
   onCancel,
   onConfirm,
 }: PickupConfirmModalProps) {
@@ -22,26 +30,31 @@ export function PickupConfirmModal({
         <View style={styles.sheet} accessibilityRole="alert" testID="pickup-confirmation">
           <Text style={styles.title}>Confirm pickup?</Text>
           <Text style={styles.body}>
-            Confirm that you have collected the order from {storeName}.
+            Confirm that you have collected the packed order from {storeName}.
           </Text>
-          <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Cancel pickup confirmation"
-              onPress={onCancel}
-              style={({ pressed }) => [styles.btn, styles.btnGhost, pressed && styles.pressed]}
-              testID="pickup-cancel">
-              <Text style={styles.btnGhostText}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Confirm pickup"
-              onPress={onConfirm}
-              style={({ pressed }) => [styles.btn, styles.btnPrimary, pressed && styles.pressed]}
-              testID="pickup-confirm">
-              <Text style={styles.btnPrimaryText}>Confirm Pickup</Text>
-            </Pressable>
-          </View>
+          {!pickupVerified ? (
+            <Text style={styles.gateHint} testID="pickup-unverified-hint">
+              Scan the pickup QR or enter the 4-digit pickup code before confirming.
+            </Text>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cancel pickup confirmation"
+            onPress={onCancel}
+            style={({ pressed }) => [styles.cancelBtn, pressed && styles.pressed]}
+            testID="pickup-cancel">
+            <Text style={styles.cancelText}>Cancel</Text>
+          </Pressable>
+          <SlideToConfirm
+            key={`pickup:${orderId}:${visible ? '1' : '0'}`}
+            label="Slide to Confirm Pickup"
+            resetKey={`pickup:${orderId}:${visible ? '1' : '0'}`}
+            disabled={!pickupVerified || busy}
+            loading={busy}
+            onConfirm={onConfirm}
+            testID="pickup-confirm-slide"
+            accessibilityHint="Swipe to confirm pickup for this order only after the pickup code is verified."
+          />
         </View>
       </View>
     </Modal>
@@ -77,33 +90,23 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.body.line,
     color: colors.textSecondary,
   },
-  actions: {
-    marginTop: space.sm,
-    flexDirection: 'row',
-    gap: space.sm,
+  gateHint: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.danger,
   },
-  btn: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: radii.sm,
+  cancelBtn: {
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  btnGhost: {
+    borderRadius: radii.sm,
     backgroundColor: colors.softBackground,
   },
-  btnGhostText: {
+  cancelText: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,
     color: colors.text,
-  },
-  btnPrimary: {
-    backgroundColor: colors.primary,
-  },
-  btnPrimaryText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.ink,
   },
   pressed: {
     opacity: 0.88,

@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { OrderOfferCard } from '@/components/orders/OrderOfferCard';
+import { ActionButton } from '@/components/ui/ActionButton';
 import { INCOMING_ORDER_ALERT_MS } from '@/constants/incomingOrderAlert';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import type { IncomingAlertOrder } from '@/orders/incomingOrderAlertLogic';
@@ -18,7 +20,6 @@ import {
   remainingOfferSeconds,
 } from '@/orders/incomingOrderAlertLogic';
 
-const CHARCOAL = '#1C1C1C';
 const TOTAL_SECONDS = Math.round(INCOMING_ORDER_ALERT_MS / 1000);
 const EXIT_MS = 280;
 const URGENT_SECONDS = 5;
@@ -40,8 +41,7 @@ type IncomingOrderPopupProps = {
 };
 
 /**
- * Uber-style single-order incoming request sheet.
- * Countdown + progress bar follow the host's absolute deadline.
+ * Incoming order alert sheet — Accept / Decline (same actions as New Orders cards).
  */
 export function IncomingOrderPopup({
   visible,
@@ -68,30 +68,50 @@ export function IncomingOrderPopup({
   const declineDisabled = busy || popupOnly || !order || exitRequested;
   const acceptDisabled = !canAccept || busy || popupOnly || !order || exitRequested;
   const show = visible && order != null;
-  const urgent = secondsLeft <= URGENT_SECONDS;
+  const timed = deadlineAt > 0;
+  const urgent = timed && secondsLeft <= URGENT_SECONDS;
+  const storeAssigned = order?.storeAssigned === true;
 
   useEffect(() => {
-    if (!show || deadlineAt <= 0) return;
+    if (!show) return;
 
-    const remaining = Math.max(0, deadlineAt - Date.now());
     translateY.setValue(420);
     progress.stopAnimation();
-    progress.setValue(remaining / INCOMING_ORDER_ALERT_MS);
 
-    Animated.parallel([
-      Animated.spring(translateY, {
+    const remaining = timed ? Math.max(0, deadlineAt - Date.now()) : 0;
+    if (timed) {
+      progress.setValue(remaining / INCOMING_ORDER_ALERT_MS);
+    } else {
+      progress.setValue(0);
+    }
+
+    const animations: Animated.CompositeAnimation[] = [
+      Animated.timing(translateY, {
         toValue: 0,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
-        friction: 9,
-        tension: 68,
       }),
-      Animated.timing(progress, {
-        toValue: 0,
-        duration: remaining,
-        easing: Easing.linear,
-        useNativeDriver: false,
-      }),
-    ]).start();
+    ];
+
+    if (timed && remaining > 0) {
+      animations.push(
+        Animated.timing(progress, {
+          toValue: 0,
+          duration: remaining,
+          easing: Easing.linear,
+          useNativeDriver: false,
+        }),
+      );
+    }
+
+    Animated.parallel(animations).start();
+
+    if (!timed) {
+      return () => {
+        progress.stopAnimation();
+      };
+    }
 
     const tick = setInterval(() => {
       setSecondsLeft(remainingOfferSeconds(deadlineAt));
@@ -101,7 +121,7 @@ export function IncomingOrderPopup({
       clearInterval(tick);
       progress.stopAnimation();
     };
-  }, [show, order?.id, presentationKey, deadlineAt, translateY, progress]);
+  }, [show, order?.id, presentationKey, deadlineAt, timed, translateY, progress]);
 
   useEffect(() => {
     if (!exitRequested) return;
@@ -148,15 +168,19 @@ export function IncomingOrderPopup({
           <View style={styles.handle} />
 
           <View style={styles.header}>
-            <Text style={styles.liveBadge}>NEW REQUEST</Text>
+            <Text style={styles.liveBadge}>
+              {storeAssigned ? 'Store assigned' : 'New request'}
+            </Text>
             <View style={styles.headerRight}>
-              <Text
-                style={[styles.countdown, urgent && styles.countdownUrgent]}
-                accessibilityLabel={`Offer expires in ${secondsLeft} seconds`}
-                testID="incoming-countdown">
-                {secondsLeft}
-                <Text style={[styles.countdownUnit, urgent && styles.countdownUrgent]}>s</Text>
-              </Text>
+              {timed ? (
+                <Text
+                  style={[styles.countdown, urgent && styles.countdownUrgent]}
+                  accessibilityLabel={`Alert expires in ${secondsLeft} seconds`}
+                  testID="incoming-countdown">
+                  {secondsLeft}
+                  <Text style={[styles.countdownUnit, urgent && styles.countdownUrgent]}>s</Text>
+                </Text>
+              ) : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Close"
@@ -168,96 +192,63 @@ export function IncomingOrderPopup({
             </View>
           </View>
 
-          <View style={styles.card} testID={`incoming-order-${order?.id}`}>
-            <View style={styles.cardTop}>
-              <Text style={styles.orderId}>#{order?.id}</Text>
-              {order?.payout ? <Text style={styles.payout}>{order.payout}</Text> : null}
-            </View>
-
-            <View style={styles.timeline}>
-              <View style={styles.timelineRail}>
-                <View style={styles.dotPickup} />
-                <View style={styles.timelineLine} />
-                <View style={styles.dotDrop} />
-              </View>
-              <View style={styles.timelineCopy}>
-                <View>
-                  <Text style={styles.timelineLabel}>Pickup</Text>
-                  <Text style={styles.timelineValue} numberOfLines={2}>
-                    {order?.pickup}
-                  </Text>
-                </View>
-                <View>
-                  <Text style={styles.timelineLabel}>Drop-off</Text>
-                  <Text style={styles.timelineValue} numberOfLines={2}>
-                    {order?.dropoff}
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            <View style={styles.meta}>
-              {order ? <Text style={styles.metaText}>{order.itemCount} items</Text> : null}
-              {order ? <Text style={styles.metaText}>{order.payment}</Text> : null}
-              {order?.distance ? <Text style={styles.metaText}>{order.distance}</Text> : null}
-              {order?.eta ? <Text style={styles.metaText}>{order.eta}</Text> : null}
-            </View>
-          </View>
+          {order ? (
+            <OrderOfferCard
+              order={order}
+              hideTimer
+              showActions={false}
+              testID={`incoming-order-${order.id}`}
+            />
+          ) : null}
 
           <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Decline ${order?.id ?? ''}`}
+            <ActionButton
+              label="Decline"
+              variant="ghost"
+              flex
               disabled={declineDisabled}
               onPress={() => order && onDecline(order.id)}
-              style={({ pressed }) => [
-                styles.declineBtn,
-                declineDisabled && styles.disabled,
-                pressed && !declineDisabled && styles.pressed,
-              ]}
-              testID={`incoming-decline-${order?.id}`}>
-              <Text style={styles.declineText}>Decline</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Accept ${order?.id ?? ''}`}
+              accessibilityLabel={`Decline ${order?.id ?? ''}`}
+              testID={`incoming-decline-${order?.id}`}
+            />
+            <ActionButton
+              label="Accept"
+              variant="primary"
+              flex
               disabled={acceptDisabled}
               onPress={() => order && onAccept(order.id)}
-              style={({ pressed }) => [
-                styles.acceptBtn,
-                acceptDisabled && styles.disabled,
-                pressed && !acceptDisabled && styles.pressed,
-              ]}
-              testID={`incoming-accept-${order?.id}`}>
-              <Text style={styles.acceptText}>Accept</Text>
-            </Pressable>
+              accessibilityLabel={`Accept ${order?.id ?? ''}`}
+              testID={`incoming-accept-${order?.id}`}
+            />
           </View>
 
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="View all new orders"
             onPress={onViewAll}
-            style={({ pressed }) => [styles.viewAllBtn, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.viewAll, pressed && styles.pressed]}
             testID="incoming-view-all">
             <Text style={styles.viewAllText}>View all in New Orders</Text>
           </Pressable>
 
-          <View
-            style={[styles.progressTrack, urgent && styles.progressTrackUrgent]}
-            accessibilityElementsHidden>
-            <Animated.View
-              style={[
-                styles.progressFill,
-                urgent && styles.progressFillUrgent,
-                {
-                  width: progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: ['0%', '100%'],
-                  }),
-                },
-              ]}
-            />
-          </View>
+          {timed ? (
+            <View
+              style={[styles.progressTrack, urgent && styles.progressTrackUrgent]}
+              accessibilityElementsHidden>
+              <Animated.View
+                style={[
+                  styles.progressFill,
+                  urgent && styles.progressFillUrgent,
+                  {
+                    width: progress.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ['0%', '100%'],
+                    }),
+                  },
+                ]}
+              />
+            </View>
+          ) : null}
         </Animated.View>
       </View>
     </Modal>
@@ -299,15 +290,15 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   liveBadge: {
-    fontFamily: fonts.extrabold,
-    fontSize: 11,
-    letterSpacing: 0.7,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
     color: colors.ink,
     backgroundColor: colors.primary,
     overflow: 'hidden',
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
+    paddingVertical: 6,
+    borderRadius: radii.xs,
   },
   closeBtn: {
     width: 36,
@@ -320,145 +311,15 @@ const styles = StyleSheet.create({
   closeText: {
     fontFamily: fonts.bold,
     fontSize: 14,
-    color: CHARCOAL,
-  },
-  card: {
-    borderRadius: radii.sm,
-    padding: space.md,
-    gap: space.md,
-    backgroundColor: colors.cream,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  orderId: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.label.size,
-    color: CHARCOAL,
-  },
-  payout: {
-    fontFamily: fonts.extrabold,
-    fontSize: 18,
-    color: colors.primaryInk,
-  },
-  timeline: {
-    flexDirection: 'row',
-    gap: space.md,
-  },
-  timelineRail: {
-    width: 14,
-    alignItems: 'center',
-    paddingTop: 4,
-  },
-  dotPickup: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.primary,
-    borderWidth: 2,
-    borderColor: colors.primaryInk,
-  },
-  timelineLine: {
-    width: 2,
-    flex: 1,
-    minHeight: 28,
-    backgroundColor: colors.border,
-    marginVertical: 4,
-  },
-  dotDrop: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.ink,
-  },
-  timelineCopy: {
-    flex: 1,
-    gap: space.md,
-  },
-  timelineLabel: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    color: colors.textSecondary,
-    marginBottom: 2,
-  },
-  timelineValue: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.body.size,
-    color: CHARCOAL,
-  },
-  meta: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
-  },
-  metaText: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    color: colors.textSecondary,
-    backgroundColor: colors.white,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radii.pill,
-    overflow: 'hidden',
+    color: colors.ink,
   },
   actions: {
     flexDirection: 'row',
     gap: space.sm,
   },
-  declineBtn: {
-    flex: 1,
-    minHeight: 52,
-    borderRadius: radii.xs,
-    backgroundColor: colors.softBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  declineText: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
-    color: colors.textSecondary,
-  },
-  acceptBtn: {
-    flex: 1.35,
-    minHeight: 52,
-    borderRadius: radii.xs,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  acceptText: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.label.size,
-    color: colors.ink,
-  },
-  countdown: {
-    minWidth: 44,
-    textAlign: 'right',
-    fontFamily: fonts.extrabold,
-    fontSize: 28,
-    lineHeight: 32,
-    color: CHARCOAL,
-    letterSpacing: -0.6,
-    fontVariant: ['tabular-nums'],
-  },
-  countdownUnit: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    lineHeight: 32,
-    color: colors.textSecondary,
-    letterSpacing: 0,
-  },
-  countdownUrgent: {
-    color: colors.danger,
-  },
-  disabled: {
-    opacity: 0.45,
-  },
-  viewAllBtn: {
-    minHeight: 44,
-    borderRadius: radii.xs,
+  viewAll: {
+    minHeight: 48,
+    borderRadius: radii.sm,
     backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
@@ -467,6 +328,24 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
     color: colors.white,
+  },
+  countdown: {
+    minWidth: 44,
+    textAlign: 'right',
+    fontFamily: fonts.bold,
+    fontSize: 28,
+    lineHeight: 32,
+    color: colors.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  countdownUnit: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    lineHeight: 32,
+    color: colors.textSecondary,
+  },
+  countdownUrgent: {
+    color: colors.danger,
   },
   progressTrack: {
     height: 4,

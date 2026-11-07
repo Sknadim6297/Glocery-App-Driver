@@ -17,8 +17,9 @@ import {
 import {
   acceptDemoOrder,
   activateOrderFeedOnCheckIn,
-  advanceDeliveryStage,
   advanceReturnStage,
+  advanceToCustomerHandoffReady,
+  advanceToEnRouteWithPickupGates,
   clearBusyOrder,
   completeActiveDelivery,
   completeReturnToStore,
@@ -56,13 +57,10 @@ function enRouteCodState() {
   const accepted = acceptDemoOrder(state, codId, true);
   assert.equal(accepted.ok, true);
   if (!accepted.ok) return state;
-  state = clearBusyOrder(accepted.next);
-  for (let i = 0; i < 3; i += 1) {
-    const advanced = advanceDeliveryStage(state);
-    assert.equal(advanced.ok, true);
-    if (!advanced.ok) return state;
-    state = clearBusyOrder(advanced.next);
-  }
+  const walked = advanceToEnRouteWithPickupGates(clearBusyOrder(accepted.next));
+  assert.equal(walked.ok, true);
+  if (!walked.ok) return state;
+  state = walked.next;
   assert.equal(state.activeDelivery?.stage, 'en_route');
   assert.equal(state.activeDelivery?.payment, 'COD');
   return state;
@@ -70,7 +68,8 @@ function enRouteCodState() {
 
 describe('Phase 10 issue reporting', () => {
   it('exposes brief issue and return labels', () => {
-    assert.equal(DELIVERY_ISSUE_LABELS.incorrect_address, 'Wrong / Incomplete Address');
+    assert.equal(DELIVERY_ISSUE_LABELS.incorrect_address, 'Incorrect address');
+    assert.equal(DELIVERY_ISSUE_LABELS.security_access, 'Security/access issue');
     assert.equal(getReturnProgressIndex('return_initiated'), 1);
     assert.equal(getReturnProgressIndex('handover_pending'), 4);
   });
@@ -227,7 +226,7 @@ describe('Phase 10 return-to-store', () => {
     assert.equal(hasActiveDelivery(done.next), false);
     assert.equal(done.historyEntry.status, 'returned');
     assert.equal(done.historyEntry.earningsCredited, false);
-    assert.equal(done.historyEntry.issueReason, 'Customer Refused Delivery');
+    assert.equal(done.historyEntry.issueReason, 'Customer refused delivery');
     assert.equal(done.historyEntry.destination, DEMO_SEED_ACTIVE_DELIVERY.dropoff);
     assert.equal(countFailedOrReturned(done.next) >= 1, true);
   });
@@ -262,7 +261,7 @@ describe('Phase 10 return-to-store', () => {
   });
 });
 
-describe('Phase 10 checkout + finance + OTP guards', () => {
+describe('Phase 10 checkout + finance + completion guards', () => {
   it('blocks check out while return/active delivery is unresolved', () => {
     let orders = enRouteState();
     const orderId = orders.activeDelivery!.id;
@@ -329,13 +328,18 @@ describe('Phase 10 checkout + finance + OTP guards', () => {
     assert.notEqual(done.historyEntry.status, 'completed');
   });
 
-  it('preserves delivery OTP — failed/return paths cannot mark Delivered without OTP', () => {
+  it('failed/return paths cannot mark Delivered while return is required', () => {
     let state = enRouteState();
     const orderId = state.activeDelivery!.id;
 
-    const withoutOtp = completeActiveDelivery(state, '3:00 PM');
-    assert.equal(withoutOtp.ok, false);
-    if (!withoutOtp.ok) assert.equal(withoutOtp.reason, 'otp_required');
+    const tooEarly = completeActiveDelivery(state, '3:00 PM');
+    assert.equal(tooEarly.ok, false);
+    if (!tooEarly.ok) assert.equal(tooEarly.reason, 'not_en_route');
+
+    const ready = advanceToCustomerHandoffReady(state, orderId);
+    assert.equal(ready.ok, true);
+    if (!ready.ok) return;
+    state = ready.next;
 
     const reported = reportDeliveryIssue(state, {
       orderId,
@@ -346,8 +350,7 @@ describe('Phase 10 checkout + finance + OTP guards', () => {
     state = reported.next;
 
     const blockedByReturn = completeActiveDelivery(state, '3:01 PM', {
-      deliveryOtpVerified: true,
-      deliveryOtpOrderId: orderId,
+      proofPhotoVerified: true,
     });
     assert.equal(blockedByReturn.ok, false);
     if (!blockedByReturn.ok) assert.equal(blockedByReturn.reason, 'return_required');
@@ -358,8 +361,7 @@ describe('Phase 10 checkout + finance + OTP guards', () => {
     state = clearBusyOrder(started.next);
 
     const duringReturn = completeActiveDelivery(state, '3:02 PM', {
-      deliveryOtpVerified: true,
-      deliveryOtpOrderId: orderId,
+      proofPhotoVerified: true,
     });
     assert.equal(duringReturn.ok, false);
     if (!duringReturn.ok) assert.equal(duringReturn.reason, 'return_in_progress');
@@ -397,10 +399,14 @@ describe('Phase 10 checkout + finance + OTP guards', () => {
       reason: 'incorrect_address',
     }).next;
 
-    const contact = recordCustomerContactAttempt(state, orderId);
+    const contact = recordCustomerContactAttempt(state, {
+      orderId,
+      reason: 'delivery_confirmation',
+    });
     assert.equal(contact.ok, true);
     if (!contact.ok) return;
     assert.equal(contact.attempts, 1);
+    assert.equal(contact.next.activeDelivery?.contactHistory?.[0]?.reason, 'delivery_confirmation');
     state = contact.next;
 
     const escalated = escalateDeliveryIssue(state, orderId);
@@ -410,7 +416,7 @@ describe('Phase 10 checkout + finance + OTP guards', () => {
     assert.equal(hasActiveDelivery(escalated.next), true);
   });
 
-  it('still completes prepaid delivery with OTP when issue is retry-eligible and not returning', () => {
+  it('still completes prepaid delivery when issue is retry-eligible and not returning', () => {
     let state = enRouteState();
     const orderId = state.activeDelivery!.id;
     state = reportDeliveryIssue(state, {
@@ -419,9 +425,13 @@ describe('Phase 10 checkout + finance + OTP guards', () => {
     }).next;
     state = retryActiveDelivery(state, orderId).next;
 
+    const ready = advanceToCustomerHandoffReady(state, orderId);
+    assert.equal(ready.ok, true);
+    if (!ready.ok) return;
+    state = ready.next;
+
     const done = completeActiveDelivery(state, '3:40 PM', {
-      deliveryOtpVerified: true,
-      deliveryOtpOrderId: orderId,
+      proofPhotoVerified: true,
     });
     assert.equal(done.ok, true);
     if (!done.ok) return;

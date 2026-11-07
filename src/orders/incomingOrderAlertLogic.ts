@@ -36,8 +36,19 @@ export function resolveAutomaticIncomingEnqueue(args: {
   available: DemoOrderRequest[];
   knownIds: Set<string>;
   wasCheckedIn: boolean;
+  /**
+   * @deprecated Step 2B — running orders no longer suppress incoming popups.
+   * Kept optional for call-site compatibility; ignored when resolving enqueue.
+   */
+  hasActiveDelivery?: boolean;
 }): { enqueueIds: string[]; nextKnownIds: Set<string>; settleCheckedIn: boolean } | null {
-  const { isCheckedIn, isApproved, available, knownIds, wasCheckedIn } = args;
+  const {
+    isCheckedIn,
+    isApproved,
+    available,
+    knownIds,
+    wasCheckedIn,
+  } = args;
 
   if (!isCheckedIn || !isApproved) {
     return { enqueueIds: [], nextKnownIds: new Set(), settleCheckedIn: false };
@@ -48,19 +59,18 @@ export function resolveAutomaticIncomingEnqueue(args: {
     return null;
   }
 
+  // Mark all visible ids as known so check-in does not re-fire later.
+  const nextKnownIds = new Set(knownIds);
+  for (const order of available) {
+    nextKnownIds.add(order.id);
+  }
+
   const newcomers = justCheckedIn
     ? available
     : available.filter((order) => !knownIds.has(order.id));
 
-  const nextKnownIds = new Set(knownIds);
-  const enqueueIds: string[] = [];
-  for (const order of newcomers) {
-    nextKnownIds.add(order.id);
-    enqueueIds.push(order.id);
-  }
-
   return {
-    enqueueIds,
+    enqueueIds: newcomers.map((order) => order.id),
     nextKnownIds,
     settleCheckedIn: true,
   };

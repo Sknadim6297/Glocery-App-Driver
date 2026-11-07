@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { DeliveryIssueReason } from '@/constants/dashboardDemo';
+import type { DeliveryIssueReason, DemoPaymentType } from '@/constants/dashboardDemo';
 import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 import {
   DELIVERY_ISSUE_LABELS,
@@ -29,8 +29,18 @@ type ReportDeliveryIssueModalProps = {
   orderId: string;
   dropoff: string;
   customerName?: string;
+  payment?: DemoPaymentType;
+  collectAmount?: string;
+  /** Driver-facing title — Undelivered reuses this modal. */
+  title?: string;
+  selectBody?: string;
   onCancel: () => void;
-  onConfirm: (payload: { reason: DeliveryIssueReason; notes: string }) => void;
+  onConfirm: (payload: {
+    reason: DeliveryIssueReason;
+    notes: string;
+    /** COD cash already taken before failing — reconciliation only, not a collection. */
+    codCashRecorded?: boolean;
+  }) => void;
 };
 
 export function ReportDeliveryIssueModal({
@@ -38,18 +48,24 @@ export function ReportDeliveryIssueModal({
   orderId,
   dropoff,
   customerName,
+  payment,
+  collectAmount,
+  title = 'Report Issue',
+  selectBody = 'Select a reason. Reporting does not complete or cancel the order.',
   onCancel,
   onConfirm,
 }: ReportDeliveryIssueModalProps) {
   const insets = useSafeAreaInsets();
   const [reason, setReason] = useState<DeliveryIssueReason | null>(null);
   const [notes, setNotes] = useState('');
+  const [codCashRecorded, setCodCashRecorded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<'select' | 'confirm'>('select');
   const keyboardOpenRef = useRef(false);
   const notesRef = useRef<NotesInputRef | null>(null);
 
   const policy = useMemo(() => (reason ? getIssuePolicy(reason) : null), [reason]);
+  const showCodCashFlag = payment === 'COD' && Boolean(collectAmount);
 
   useEffect(() => {
     if (!visible) {
@@ -74,6 +90,7 @@ export function ReportDeliveryIssueModal({
   function resetForm() {
     setReason(null);
     setNotes('');
+    setCodCashRecorded(false);
     setError(null);
     setStep('select');
   }
@@ -121,7 +138,11 @@ export function ReportDeliveryIssueModal({
       return;
     }
     dismissKeyboardOnly();
-    onConfirm({ reason, notes: notes.trim() });
+    onConfirm({
+      reason,
+      notes: notes.trim(),
+      codCashRecorded: showCodCashFlag ? codCashRecorded : undefined,
+    });
     resetForm();
   }
 
@@ -158,11 +179,11 @@ export function ReportDeliveryIssueModal({
               bounces={false}
               contentContainerStyle={styles.scrollContent}>
               <Text style={styles.title}>
-                {step === 'select' ? 'Report Issue' : 'Confirm Issue'}
+                {step === 'select' ? title : `Confirm ${title}`}
               </Text>
               <Text style={styles.body}>
                 {step === 'select'
-                  ? 'Select a reason. Reporting does not complete or cancel the order.'
+                  ? selectBody
                   : 'Confirm details. The order stays active until you retry, return, or complete delivery.'}
               </Text>
 
@@ -222,6 +243,25 @@ export function ReportDeliveryIssueModal({
 
               {step === 'select' ? (
                 <>
+                  {showCodCashFlag ? (
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: codCashRecorded }}
+                      accessibilityLabel={`COD cash already collected ${collectAmount}`}
+                      onPress={() => {
+                        dismissKeyboardOnly();
+                        setCodCashRecorded((prev) => !prev);
+                      }}
+                      style={styles.checkRow}
+                      testID="report-issue-cod-cash">
+                      <View style={[styles.checkbox, codCashRecorded && styles.checkboxOn]}>
+                        {codCashRecorded ? <View style={styles.checkboxMark} /> : null}
+                      </View>
+                      <Text style={styles.checkLabel}>
+                        COD cash already collected · {collectAmount} (reconciliation only)
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   <Text style={styles.notesLabel}>
                     Notes{policy?.notesRequired ? ' (required)' : ' (optional)'}
                   </Text>
@@ -239,12 +279,25 @@ export function ReportDeliveryIssueModal({
                     testID="report-issue-notes"
                   />
                 </>
-              ) : notes.trim() ? (
-                <View style={styles.confirmBlock}>
-                  <Text style={styles.confirmLabel}>Notes</Text>
-                  <Text style={styles.confirmValue}>{notes.trim()}</Text>
-                </View>
-              ) : null}
+              ) : (
+                <>
+                  {notes.trim() ? (
+                    <View style={styles.confirmBlock}>
+                      <Text style={styles.confirmLabel}>Notes</Text>
+                      <Text style={styles.confirmValue}>{notes.trim()}</Text>
+                    </View>
+                  ) : null}
+                  {showCodCashFlag && codCashRecorded ? (
+                    <View style={styles.confirmBlock} testID="report-issue-cod-confirm">
+                      <Text style={styles.confirmLabel}>COD</Text>
+                      <Text style={styles.confirmValue}>
+                        Cash already collected · {collectAmount} — will flag reconciliation, not a
+                        settled collection.
+                      </Text>
+                    </View>
+                  ) : null}
+                </>
+              )}
 
               {error ? (
                 <Text accessibilityRole="alert" style={styles.error} testID="report-issue-error">
@@ -377,6 +430,45 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   reasonText: {
+    flex: 1,
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.label.size,
+    color: colors.text,
+  },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 44,
+    backgroundColor: colors.white,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: space.md,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.white,
+  },
+  checkboxOn: {
+    borderColor: colors.primaryInk,
+    backgroundColor: colors.primary,
+  },
+  checkboxMark: {
+    width: 10,
+    height: 6,
+    borderLeftWidth: 2,
+    borderBottomWidth: 2,
+    borderColor: colors.ink,
+    transform: [{ rotate: '-45deg' }, { translateY: -1 }],
+  },
+  checkLabel: {
     flex: 1,
     fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,

@@ -6,8 +6,6 @@ import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { SUPPORT_FAQS } from '@/constants/supportDemo';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 
-const CHARCOAL = '#1C1C1C';
-
 /** FAQs & Guidelines — shared partner guidance content. */
 export default function FaqScreen() {
   const insets = useSafeAreaInsets();
@@ -85,7 +83,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   introBody: {
     fontFamily: fonts.regular,
@@ -119,7 +117,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,
     lineHeight: typeScale.label.line,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   chevron: {
     fontFamily: fonts.extrabold,

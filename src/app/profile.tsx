@@ -14,7 +14,7 @@ import { useState } from 'react';
 export default function ProfileScreen() {
   const { session, signOut } = useDemoSession();
   const { resetDutySession } = useDemoDuty();
-  const { onDutyCheckOut } = useDemoOrders();
+  const { onDutyCheckOut, runningCount } = useDemoOrders();
   const [logoutVisible, setLogoutVisible] = useState(false);
 
   return (
@@ -29,8 +29,11 @@ export default function ProfileScreen() {
       </ScrollView>
       <LogoutConfirmation
         visible={logoutVisible}
+        blockedByRunningOrders={runningCount > 0}
+        runningCount={runningCount}
         onCancel={() => setLogoutVisible(false)}
         onConfirm={() => {
+          if (runningCount > 0) return;
           setLogoutVisible(false);
           resetDutySession();
           onDutyCheckOut();

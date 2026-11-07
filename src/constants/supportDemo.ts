@@ -75,14 +75,14 @@ export const SUPPORT_FAQS: SupportFaq[] = [
     category: 'delivery',
     question: 'Can I accept another order while one is active?',
     answer:
-      'Only one active delivery is supported at a time. Complete or finish the current trip before accepting a new request from New Orders.',
+      'You can hold multiple running orders. New assignments open the New Order Request screen — swipe to accept or reject. Customer address and phone stay hidden until Confirm Pickup.',
   },
   {
     id: 'faq-cod',
     category: 'payments',
     question: 'How do I complete a COD delivery?',
     answer:
-      'On Active Delivery, open Complete Delivery and confirm Cash Collected when a collect amount is shown. Driver earnings are separate from the COD amount.',
+      'On Active Delivery, open Slide to Delivered and confirm Cash Collected when a collect amount is shown. Driver earnings are separate from the COD amount.',
   },
   {
     id: 'faq-checkout',

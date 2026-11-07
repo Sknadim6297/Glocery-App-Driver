@@ -91,13 +91,14 @@ export default function WelcomeScreen() {
               compact && styles.headlineCompact,
               tight && styles.headlineTight,
             ]}>
-            Ride. Deliver. Earn.
+            Deliver for Mayapur Bazaar
           </Text>
 
           <Text
             maxFontSizeMultiplier={1.25}
             style={[styles.supporting, compact && styles.supportingCompact]}>
-            Deliver groceries from your store, manage orders, and grow with MayapurBazaar.
+            Check in at your assigned store, accept grocery deliveries, and track earnings in one
+            partner app.
           </Text>
 
           <PrimaryButton

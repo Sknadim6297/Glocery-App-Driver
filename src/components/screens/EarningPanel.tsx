@@ -1,464 +1,363 @@
-import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { ActionButton } from '@/components/ui/ActionButton';
+import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import {
+  periodEarningsPaise,
+  type EarningsPeriod,
+  type EarningsSummary,
+} from '@/finance/earnings';
+import { formatPaise } from '@/finance/money';
 
-const PERIODS = ['Today', 'Week', 'Month'] as const;
-
-const DEMO_EARNINGS = [
-  { id: 'ACR148856', date: '05/11/2026', amount: '₹320.00', type: 'Delivery' },
-  { id: 'ACR148851', date: '05/11/2026', amount: '₹185.00', type: 'Delivery' },
-  { id: 'ACR148840', date: '04/11/2026', amount: '₹245.00', type: 'Delivery' },
-  { id: 'ACR148832', date: '04/11/2026', amount: '₹160.00', type: 'Delivery' },
-  { id: 'ACR148819', date: '03/11/2026', amount: '₹290.00', type: 'Delivery' },
-  { id: 'ACR148805', date: '03/11/2026', amount: '₹210.00', type: 'Delivery' },
-] as const;
-
-const SNAPSHOT = [
-  { label: 'Deliveries', value: '24' },
-  { label: 'Avg / order', value: '₹75' },
-  { label: 'Tips', value: '₹180' },
-] as const;
+const PERIODS: { id: EarningsPeriod; label: string }[] = [
+  { id: 'today', label: 'Today' },
+  { id: 'week', label: 'Week' },
+  { id: 'month', label: 'Month' },
+  { id: 'all', label: 'All' },
+];
 
 type EarningPanelProps = {
-  period: (typeof PERIODS)[number];
-  onPeriodChange: (period: (typeof PERIODS)[number]) => void;
-  /** COD cash in hand — owed to store, not driver earnings. */
-  codCashInHandLabel?: string;
-  /** Unsettled COD pending handover. */
-  codPendingLabel?: string;
+  period: EarningsPeriod;
+  onPeriodChange: (period: EarningsPeriod) => void;
+  summary: EarningsSummary;
+  codCashInHandLabel: string;
+  todaysCodLabel: string;
+  codPendingLabel: string;
+  handoverSubmittedLabel: string;
+  cashierConfirmedLabel: string;
+  settledCodLabel: string;
 };
 
 /**
- * Premium earnings desk — Slate Dispatch.
- * Ink hero, brass accents, clean daily ledger. UI preview only.
- * COD figures are store obligations and are never mixed into driver earnings.
+ * Finance dashboard — driver earnings and COD obligations stay separate.
+ * Figures come from session delivery history + COD ledger only.
  */
 export function EarningPanel({
   period,
   onPeriodChange,
+  summary,
   codCashInHandLabel,
+  todaysCodLabel,
   codPendingLabel,
+  handoverSubmittedLabel,
+  cashierConfirmedLabel,
+  settledCodLabel,
 }: EarningPanelProps) {
+  const heroPaise = periodEarningsPaise(summary, period);
+  const periodLabel = PERIODS.find((item) => item.id === period)?.label ?? 'All';
+
   return (
-    <View style={styles.root}>
-      <LinearGradient
-        colors={['#1A2438', colors.ink, '#070B14']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.hero}>
-        <View style={styles.heroGlow} />
-        <View style={styles.heroTop}>
-          <View style={styles.heroCopy}>
-            <Text style={styles.heroEyebrow}>Driver earnings</Text>
-            <Text style={styles.heroAmount}>₹1,800</Text>
-            <Text style={styles.heroMeta}>Settled this {period.toLowerCase()}</Text>
-          </View>
-          <View style={styles.walletBadge}>
-            <View style={styles.walletBody}>
-              <View style={styles.walletFlap} />
-              <View style={styles.walletSlot} />
-            </View>
-          </View>
-        </View>
-        <View style={styles.heroPayout}>
-          <Text style={styles.heroPayoutLabel}>Next payout</Text>
-          <Text style={styles.heroPayoutValue}>Fri · ₹1,250</Text>
-        </View>
-      </LinearGradient>
+    <View style={styles.root} testID="finance-dashboard">
+      <View style={styles.hero}>
+        <Text style={styles.heroEyebrow}>Driver earnings</Text>
+        <Text style={styles.heroAmount} testID="finance-hero-amount">
+          {formatPaise(heroPaise)}
+        </Text>
+        <Text style={styles.heroMeta}>
+          {periodLabel} · {summary.completedDeliveryCount} completed payout
+          {summary.completedDeliveryCount === 1 ? '' : 's'}
+        </Text>
+      </View>
 
       <View style={styles.periodRow}>
         {PERIODS.map((item) => {
-          const active = item === period;
+          const active = item.id === period;
           return (
             <Pressable
-              key={item}
+              key={item.id}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={`${item} earnings`}
-              onPress={() => onPeriodChange(item)}
+              accessibilityLabel={`${item.label} earnings`}
+              onPress={() => onPeriodChange(item.id)}
               style={[styles.periodChip, active && styles.periodChipActive]}
-              testID={`earning-period-${item.toLowerCase()}`}>
-              <Text style={[styles.periodText, active && styles.periodTextActive]}>{item}</Text>
+              testID={`earning-period-${item.id}`}>
+              <Text style={[styles.periodText, active && styles.periodTextActive]}>
+                {item.label}
+              </Text>
             </Pressable>
           );
         })}
       </View>
 
-      <View style={styles.snapshotRow}>
-        {SNAPSHOT.map((item) => (
-          <View key={item.label} style={styles.snapshotCard}>
-            <Text style={styles.snapshotValue}>{item.value}</Text>
-            <Text style={styles.snapshotLabel}>{item.label}</Text>
-          </View>
-        ))}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Earnings overview</Text>
+        <View style={styles.grid}>
+          <StatCell label="Today" value={summary.todayLabel} testID="earn-today" lead />
+          <StatCell label="This week" value={summary.weekLabel} testID="earn-week" />
+          <StatCell label="This month" value={summary.monthLabel} testID="earn-month" />
+          <StatCell label="Total delivery" value={summary.totalLabel} testID="earn-total" />
+        </View>
       </View>
 
-      {(codCashInHandLabel || codPendingLabel) && (
-        <View style={styles.codStrip} testID="earning-cod-strip">
-          <Text style={styles.codStripTitle}>COD (owed to store)</Text>
-          <Text style={styles.codStripLine}>Cash in hand · {codCashInHandLabel ?? '₹0.00'}</Text>
-          <Text style={styles.codStripLine}>Pending handover · {codPendingLabel ?? '₹0.00'}</Text>
-          <Text style={styles.codStripNote}>
-            Not driver payout. Settle via COD Settlement.
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Earnings breakdown</Text>
+        <View style={styles.breakdownCard}>
+          <BreakdownRow
+            label="Completed delivery earnings"
+            value={summary.totalLabel}
+            testID="earn-breakdown-deliveries"
+          />
+          <Text style={styles.breakdownNote}>
+            Incentives and adjustments appear only when recorded by finance ops.
           </Text>
         </View>
-      )}
-
-      <View style={styles.listHeader}>
-        <Text style={styles.listTitle}>Daily earnings</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Filter by date"
-          style={styles.calendarChip}
-          testID="earning-calendar">
-          <View style={styles.calendarIcon}>
-            <View style={styles.calendarTop} />
-            <View style={styles.calendarBody} />
-          </View>
-          <Text style={styles.calendarLabel}>Nov 2026</Text>
-        </Pressable>
       </View>
 
-      {DEMO_EARNINGS.map((entry) => (
-        <Pressable
-          key={entry.id}
-          accessibilityRole="button"
-          accessibilityLabel={`Order ${entry.id}, ${entry.amount}`}
-          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-          testID={`earning-row-${entry.id}`}>
-          <View style={styles.rowIcon}>
-            <View style={styles.receiptSheet}>
-              <View style={styles.receiptLine} />
-              <View style={[styles.receiptLine, styles.receiptLineShort]} />
-              <View style={styles.receiptLine} />
-            </View>
-          </View>
-          <View style={styles.rowCopy}>
-            <Text style={styles.rowId}>Order Id #{entry.id}</Text>
-            <Text style={styles.rowType}>{entry.type}</Text>
-          </View>
-          <View style={styles.rowMeta}>
-            <Text style={styles.rowDate}>{entry.date}</Text>
-            <Text style={styles.rowAmount}>{entry.amount}</Text>
-          </View>
-        </Pressable>
-      ))}
+      <View style={styles.codSection} testID="finance-cod-overview">
+        <Text style={styles.sectionTitle}>COD overview</Text>
+        <Text style={styles.codNote}>Store cash obligation — not driver income</Text>
+        <View style={styles.codCard}>
+          <BreakdownRow label="Cash in hand" value={codCashInHandLabel} testID="cod-cash-in-hand" emphasize />
+          <BreakdownRow label="Today's COD collection" value={todaysCodLabel} testID="cod-today" />
+          <BreakdownRow
+            label="Pending settlement"
+            value={codPendingLabel}
+            testID="cod-pending"
+          />
+          <BreakdownRow
+            label="Handover submitted"
+            value={handoverSubmittedLabel}
+            testID="cod-handover"
+          />
+          <BreakdownRow
+            label="Cashier confirmed"
+            value={cashierConfirmedLabel}
+            testID="cod-cashier"
+          />
+          <BreakdownRow label="Settled amount" value={settledCodLabel} testID="cod-settled" />
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Finance actions</Text>
+        <View style={styles.actions}>
+          <ActionButton
+            label="COD Settlement"
+            variant="primary"
+            onPress={() => router.push('/partner/cod-settlement')}
+            testID="finance-action-cod"
+          />
+          <ActionButton
+            label="Transaction History"
+            variant="secondary"
+            onPress={() => router.push('/partner/transactions')}
+            testID="finance-action-transactions"
+          />
+          <ActionButton
+            label="Earnings details"
+            variant="ghost"
+            onPress={() =>
+              router.push({
+                pathname: '/partner/transactions',
+                params: { category: 'earnings' },
+              })
+            }
+            testID="finance-action-earnings"
+          />
+        </View>
+      </View>
     </View>
   );
 }
 
-export type EarningPeriod = (typeof PERIODS)[number];
+function StatCell({
+  label,
+  value,
+  testID,
+  lead = false,
+}: {
+  label: string;
+  value: string;
+  testID: string;
+  lead?: boolean;
+}) {
+  return (
+    <View style={[styles.statCell, lead && styles.statCellLead]} testID={testID}>
+      <Text style={[styles.statValue, lead && styles.statValueLead]}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function BreakdownRow({
+  label,
+  value,
+  testID,
+  emphasize = false,
+}: {
+  label: string;
+  value: string;
+  testID: string;
+  emphasize?: boolean;
+}) {
+  return (
+    <View style={styles.breakdownRow} testID={testID}>
+      <Text style={styles.breakdownLabel}>{label}</Text>
+      <Text style={[styles.breakdownValue, emphasize && styles.breakdownValueLead]}>{value}</Text>
+    </View>
+  );
+}
+
+export type EarningPeriod = EarningsPeriod;
 
 const styles = StyleSheet.create({
   root: {
     gap: space.md,
   },
-  codStrip: {
-    backgroundColor: colors.softYellow,
-    borderRadius: radii.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: space.md,
-    gap: 4,
-  },
-  codStripTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.label.size,
-    color: colors.text,
-  },
-  codStripLine: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
-    color: colors.primaryInk,
-  },
-  codStripNote: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.micro.size,
-    color: colors.textSecondary,
-  },
   hero: {
+    backgroundColor: colors.ink,
     borderRadius: radii.lg,
     padding: space.xl,
-    overflow: 'hidden',
-    ...shadow.fab,
-  },
-  heroGlow: {
-    position: 'absolute',
-    top: -40,
-    right: -20,
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    backgroundColor: 'rgba(228, 172, 9, 0.18)',
-  },
-  heroTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: space.md,
-  },
-  heroCopy: {
-    flex: 1,
-    gap: 4,
+    gap: 6,
   },
   heroEyebrow: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: 'rgba(255,255,255,0.62)',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
   },
   heroAmount: {
-    marginTop: 2,
-    fontFamily: fonts.extrabold,
-    fontSize: 36,
-    lineHeight: 42,
+    fontFamily: fonts.bold,
+    fontSize: 40,
+    lineHeight: 46,
     color: colors.white,
-    letterSpacing: -0.5,
   },
   heroMeta: {
-    marginTop: 2,
-    fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: 'rgba(255,255,255,0.5)',
-  },
-  walletBadge: {
-    width: 52,
-    height: 52,
-    borderRadius: radii.sm,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  walletBody: {
-    width: 26,
-    height: 20,
-    borderRadius: 4,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-  },
-  walletFlap: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 6,
-    backgroundColor: colors.ink,
-    opacity: 0.35,
-  },
-  walletSlot: {
-    alignSelf: 'center',
-    marginBottom: 4,
-    width: 10,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: colors.ink,
-  },
-  heroPayout: {
-    marginTop: space.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255,255,255,0.12)',
-  },
-  heroPayoutLabel: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: 'rgba(255,255,255,0.55)',
-  },
-  heroPayoutValue: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
-    lineHeight: typeScale.label.line,
-    color: colors.brightYellow,
+    color: 'rgba(255,255,255,0.7)',
+    marginTop: 2,
   },
   periodRow: {
     flexDirection: 'row',
-    gap: space.sm,
+    backgroundColor: colors.white,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    padding: 4,
+    gap: 4,
   },
   periodChip: {
     flex: 1,
-    height: 40,
-    borderRadius: radii.pill,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    minHeight: 40,
+    borderRadius: radii.xs,
     alignItems: 'center',
     justifyContent: 'center',
   },
   periodChipActive: {
-    backgroundColor: colors.ink,
-    borderColor: colors.ink,
+    backgroundColor: colors.primary,
   },
   periodText: {
     fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
-    lineHeight: typeScale.label.line,
+    fontSize: typeScale.caption.size,
     color: colors.textSecondary,
   },
   periodTextActive: {
-    color: colors.white,
+    color: colors.ink,
   },
-  snapshotRow: {
-    flexDirection: 'row',
+  section: {
     gap: space.sm,
   },
-  snapshotCard: {
-    flex: 1,
-    backgroundColor: colors.white,
-    borderRadius: radii.md,
-    paddingVertical: space.md,
-    paddingHorizontal: space.sm,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    ...shadow.soft,
-  },
-  snapshotValue: {
-    fontFamily: fonts.extrabold,
-    fontSize: 18,
-    lineHeight: 22,
+  sectionTitle: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
     color: colors.text,
   },
-  snapshotLabel: {
-    marginTop: 2,
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+  },
+  statCell: {
+    width: '48%',
+    flexGrow: 1,
+    backgroundColor: colors.white,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    padding: space.md,
+    gap: 4,
+  },
+  statCellLead: {
+    borderColor: colors.border,
+  },
+  statValue: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.heading.size,
+    color: colors.text,
+  },
+  statValueLead: {
+    color: colors.primaryInk,
+    fontSize: 20,
+    lineHeight: 24,
+  },
+  statLabel: {
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
     color: colors.textSecondary,
-    textAlign: 'center',
   },
-  listHeader: {
-    marginTop: space.xs,
+  breakdownCard: {
+    backgroundColor: colors.white,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
+  breakdownRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  listTitle: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
-    color: colors.text,
-  },
-  calendarChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: space.md,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  calendarIcon: {
-    width: 14,
-    height: 14,
-    alignItems: 'center',
-  },
-  calendarTop: {
-    width: 14,
-    height: 3,
-    borderTopLeftRadius: 2,
-    borderTopRightRadius: 2,
-    backgroundColor: colors.primary,
-  },
-  calendarBody: {
-    width: 14,
-    height: 10,
-    borderBottomLeftRadius: 2,
-    borderBottomRightRadius: 2,
-    borderWidth: 1.5,
-    borderTopWidth: 0,
-    borderColor: colors.textSecondary,
-  },
-  calendarLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.text,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: space.md,
+    minHeight: 48,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle,
+  },
+  breakdownLabel: {
+    flex: 1,
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: colors.textSecondary,
+  },
+  breakdownValue: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    color: colors.text,
+  },
+  breakdownValueLead: {
+    color: colors.primaryInk,
+    fontSize: typeScale.heading.size,
+  },
+  breakdownNote: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.micro.size,
+    color: colors.textSecondary,
+    paddingVertical: space.sm,
+  },
+  codSection: {
+    gap: space.sm,
+    backgroundColor: colors.softBackground,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: space.md,
+  },
+  codNote: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.micro.size,
+    color: colors.primaryInk,
+    marginTop: -4,
+  },
+  codCard: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
-    paddingVertical: space.md,
-    paddingHorizontal: space.md,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...shadow.soft,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
   },
-  rowPressed: {
-    opacity: 0.88,
-  },
-  rowIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.sm,
-    backgroundColor: colors.softYellow,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  receiptSheet: {
-    width: 18,
-    height: 22,
-    borderRadius: 3,
-    borderWidth: 1.5,
-    borderColor: colors.primaryInk,
-    paddingHorizontal: 3,
-    paddingTop: 5,
-    gap: 3,
-  },
-  receiptLine: {
-    height: 1.5,
-    borderRadius: 1,
-    backgroundColor: colors.primaryInk,
-    opacity: 0.7,
-  },
-  receiptLineShort: {
-    width: '65%',
-  },
-  rowCopy: {
-    flex: 1,
-    gap: 2,
-    minWidth: 0,
-  },
-  rowId: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
-    lineHeight: typeScale.label.line,
-    color: colors.text,
-  },
-  rowType: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.textSecondary,
-  },
-  rowMeta: {
-    alignItems: 'flex-end',
-    gap: 2,
-  },
-  rowDate: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.textSecondary,
-  },
-  rowAmount: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: colors.primaryInk,
+  actions: {
+    gap: space.sm,
   },
 });

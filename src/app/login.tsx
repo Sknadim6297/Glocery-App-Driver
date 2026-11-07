@@ -209,11 +209,9 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.primaryInk,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
   },
   title: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 30,
     lineHeight: 36,
     color: colors.text,

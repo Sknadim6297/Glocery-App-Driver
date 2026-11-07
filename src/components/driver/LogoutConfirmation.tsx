@@ -4,37 +4,54 @@ import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/them
 
 type LogoutConfirmationProps = {
   visible: boolean;
+  /** Block logout while any delivery is still running (same rule as checkout). */
+  blockedByRunningOrders?: boolean;
+  runningCount?: number;
   onCancel: () => void;
   onConfirm: () => void;
 };
 
-export function LogoutConfirmation({ visible, onCancel, onConfirm }: LogoutConfirmationProps) {
+export function LogoutConfirmation({
+  visible,
+  blockedByRunningOrders = false,
+  runningCount = 0,
+  onCancel,
+  onConfirm,
+}: LogoutConfirmationProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityLabel="Dismiss" />
         <View style={styles.sheet} accessibilityRole="alert" testID="logout-confirmation">
-          <Text style={styles.title}>Log out?</Text>
+          <Text style={styles.title}>
+            {blockedByRunningOrders ? 'Finish running orders first' : 'Log out?'}
+          </Text>
           <Text style={styles.body}>
-            You will return to the welcome screen and end your current session.
+            {blockedByRunningOrders
+              ? `You still have ${runningCount} running ${
+                  runningCount === 1 ? 'order' : 'orders'
+                }. Complete, return, or resolve them before logging out — same as check-out.`
+              : 'You will return to the welcome screen and end your current session.'}
           </Text>
           <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Cancel logout"
+              accessibilityLabel={blockedByRunningOrders ? 'Close' : 'Cancel logout'}
               onPress={onCancel}
               style={({ pressed }) => [styles.btn, styles.btnGhost, pressed && styles.pressed]}
               testID="logout-cancel">
-              <Text style={styles.btnGhostText}>Cancel</Text>
+              <Text style={styles.btnGhostText}>{blockedByRunningOrders ? 'OK' : 'Cancel'}</Text>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Confirm logout"
-              onPress={onConfirm}
-              style={({ pressed }) => [styles.btn, styles.btnDanger, pressed && styles.pressed]}
-              testID="logout-confirm">
-              <Text style={styles.btnDangerText}>Logout</Text>
-            </Pressable>
+            {!blockedByRunningOrders ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Confirm logout"
+                onPress={onConfirm}
+                style={({ pressed }) => [styles.btn, styles.btnDanger, pressed && styles.pressed]}
+                testID="logout-confirm">
+                <Text style={styles.btnDangerText}>Logout</Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       </View>
@@ -95,7 +112,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.danger,
   },
   btnDangerText: {
-    fontFamily: fonts.semibold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
     color: colors.white,
   },

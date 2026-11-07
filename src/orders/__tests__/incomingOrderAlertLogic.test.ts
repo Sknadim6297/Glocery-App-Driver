@@ -28,7 +28,7 @@ describe('incomingOrderAlertLogic', () => {
     assert.equal(result, null);
   });
 
-  it('enqueues all available order ids on the first settled check-in', () => {
+  it('enqueues store-assigned orders on check-in for the incoming popup', () => {
     const available = DEMO_ORDER_REQUESTS.slice(0, 2);
     const result = resolveAutomaticIncomingEnqueue({
       isCheckedIn: true,
@@ -43,9 +43,11 @@ describe('incomingOrderAlertLogic', () => {
       result.enqueueIds,
       available.map((order) => order.id),
     );
+    assert.equal(result.nextKnownIds.has(available[0]!.id), true);
+    assert.equal(result.nextKnownIds.has(available[1]!.id), true);
   });
 
-  it('enqueues only newcomers after the feed is settled', () => {
+  it('enqueues only new store-assigned newcomers after the feed is settled', () => {
     const known = DEMO_ORDER_REQUESTS[0]!;
     const next = DEMO_ORDER_REQUESTS[1]!;
     const result = resolveAutomaticIncomingEnqueue({
@@ -57,6 +59,45 @@ describe('incomingOrderAlertLogic', () => {
     });
     assert.ok(result);
     assert.deepEqual(result.enqueueIds, [next.id]);
+    assert.equal(result.nextKnownIds.has(next.id), true);
+  });
+
+  it('can enqueue legacy non-assigned offers when present', () => {
+    const radarOffer = {
+      ...DEMO_ORDER_REQUESTS[0]!,
+      id: 'RADAR-1',
+      storeAssigned: false,
+      status: 'Available' as const,
+      offerDeadlineAt: Date.now() + 20_000,
+    };
+    const result = resolveAutomaticIncomingEnqueue({
+      isCheckedIn: true,
+      isApproved: true,
+      available: [radarOffer],
+      knownIds: new Set(),
+      wasCheckedIn: false,
+    });
+    assert.ok(result);
+    assert.deepEqual(result.enqueueIds, ['RADAR-1']);
+  });
+
+  it('still enqueues while the driver has running orders (Step 2B)', () => {
+    const available = DEMO_ORDER_REQUESTS.slice(0, 2);
+    const result = resolveAutomaticIncomingEnqueue({
+      isCheckedIn: true,
+      isApproved: true,
+      available,
+      knownIds: new Set(),
+      wasCheckedIn: true,
+      hasActiveDelivery: true,
+    });
+    assert.ok(result);
+    assert.deepEqual(
+      result.enqueueIds,
+      available.map((order) => order.id),
+    );
+    assert.equal(result.settleCheckedIn, true);
+    assert.equal(result.nextKnownIds.has(available[0]!.id), true);
   });
 
   it('clears known ids and does not enqueue while checked out', () => {

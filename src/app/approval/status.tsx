@@ -3,8 +3,9 @@ import { StatusBar } from 'expo-status-bar';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '@/components/ui/ActionButton';
 import { APPROVAL_STATUS_LABELS } from '@/constants/dutyDemo';
-import { colors, control, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { resolveAccessRedirect } from '@/navigation/accessGuard';
@@ -55,6 +56,13 @@ export default function ApprovalStatusScreen() {
         ? 'Your application was not approved. Contact support for guidance or to re-apply.'
         : 'Your partner account is suspended and cannot start store duty. Please contact support.';
 
+  const statusTone =
+    approvalStatus === 'pending_approval'
+      ? 'pending'
+      : approvalStatus === 'rejected' || approvalStatus === 'suspended'
+        ? 'blocked'
+        : 'ok';
+
   function onContinueApproved() {
     simulateAdminApprovalPreview();
     router.replace('/duty/check-in');
@@ -74,69 +82,77 @@ export default function ApprovalStatusScreen() {
 
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Status</Text>
-          <Text style={styles.cardValue}>{APPROVAL_STATUS_LABELS[approvalStatus]}</Text>
+          <View
+            style={[
+              styles.statusPill,
+              statusTone === 'pending' && styles.statusPillPending,
+              statusTone === 'blocked' && styles.statusPillBlocked,
+            ]}>
+            <Text
+              style={[
+                styles.statusPillText,
+                statusTone === 'blocked' && styles.statusPillTextBlocked,
+              ]}>
+              {APPROVAL_STATUS_LABELS[approvalStatus]}
+            </Text>
+          </View>
           <Text style={styles.cardMeta}>Assigned hub (after approval)</Text>
           <Text style={styles.cardStore}>{assignedStore.name}</Text>
         </View>
 
         {approvalStatus === 'pending_approval' ? (
           <View style={styles.devCard} testID="approval-dev-tools">
+            <Text style={styles.devBadge}>Preview tools</Text>
             <Text style={styles.devTitle}>Ready when approved</Text>
             <Text style={styles.devBody}>
               After approval you can check in at your store and start receiving delivery orders.
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Continue to check in"
+            <ActionButton
+              label="Continue to Check In"
               onPress={onContinueApproved}
-              style={({ pressed }) => [styles.devBtn, styles.devBtnPrimary, pressed && styles.pressed]}
-              testID="simulate-admin-approval">
-              <Text style={styles.devBtnPrimaryText}>Continue to Check In</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Mark application rejected"
+              accessibilityLabel="Continue to check in"
+              testID="simulate-admin-approval"
+            />
+            <ActionButton
+              label="Application Rejected"
+              variant="secondary"
               onPress={() => simulateAdminRejectionPreview()}
-              style={({ pressed }) => [styles.devBtn, pressed && styles.pressed]}
-              testID="simulate-admin-rejection">
-              <Text style={styles.devBtnText}>Application Rejected</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Mark account suspended"
+              accessibilityLabel="Mark application rejected"
+              testID="simulate-admin-rejection"
+            />
+            <ActionButton
+              label="Account Suspended"
+              variant="ghost"
               onPress={() => simulateAdminSuspensionPreview()}
-              style={({ pressed }) => [styles.devBtn, pressed && styles.pressed]}
-              testID="simulate-admin-suspension">
-              <Text style={styles.devBtnText}>Account Suspended</Text>
-            </Pressable>
+              accessibilityLabel="Mark account suspended"
+              testID="simulate-admin-suspension"
+            />
           </View>
         ) : null}
 
         {(approvalStatus === 'rejected' || approvalStatus === 'suspended') && (
           <View style={styles.devCard}>
+            <Text style={styles.devBadge}>Preview tools</Text>
             <Text style={styles.devTitle}>Need help?</Text>
             <Text style={styles.devBody}>
               Support can help you resolve account status and return to store duty.
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Continue to check in"
+            <ActionButton
+              label="Reactivate & Check In"
               onPress={onContinueApproved}
-              style={({ pressed }) => [styles.devBtn, styles.devBtnPrimary, pressed && styles.pressed]}
-              testID="simulate-admin-approval-recover">
-              <Text style={styles.devBtnPrimaryText}>Reactivate & Check In</Text>
-            </Pressable>
+              accessibilityLabel="Continue to check in"
+              testID="simulate-admin-approval-recover"
+            />
           </View>
         )}
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Help and support"
+        <ActionButton
+          label="Help & Support"
+          variant="secondary"
           onPress={() => router.push('/support')}
-          style={({ pressed }) => [styles.linkBtn, pressed && styles.pressed]}
-          testID="approval-support">
-          <Text style={styles.linkBtnText}>Help & Support</Text>
-        </Pressable>
+          accessibilityLabel="Help and support"
+          testID="approval-support"
+        />
 
         <Pressable
           accessibilityRole="button"
@@ -165,7 +181,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   title: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.title.size,
     lineHeight: typeScale.title.line,
     color: colors.text,
@@ -180,25 +196,38 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderRadius: radii.md,
     padding: space.lg,
-    gap: 4,
+    gap: space.sm,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...shadow.card,
   },
   cardLabel: {
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
     color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
   },
-  cardValue: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
-    color: colors.text,
+  statusPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.onlineWash,
+    borderRadius: radii.xs,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
+  statusPillPending: {
+    backgroundColor: colors.softYellow,
+  },
+  statusPillBlocked: {
+    backgroundColor: '#FCE8EA',
+  },
+  statusPillText: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    color: colors.onlineTitle,
+  },
+  statusPillTextBlocked: {
+    color: colors.danger,
   },
   cardMeta: {
-    marginTop: space.sm,
+    marginTop: space.xs,
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
     color: colors.textSecondary,
@@ -216,6 +245,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  devBadge: {
+    alignSelf: 'flex-start',
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.micro.size,
+    color: colors.primaryInk,
+    backgroundColor: colors.softYellow,
+    overflow: 'hidden',
+    paddingHorizontal: space.sm,
+    paddingVertical: 4,
+    borderRadius: radii.xs,
+  },
   devTitle: {
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
@@ -227,43 +267,6 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
     marginBottom: space.xs,
-  },
-  devBtn: {
-    minHeight: 48,
-    borderRadius: radii.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.softBackground,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  devBtnPrimary: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  devBtnText: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
-    color: colors.text,
-  },
-  devBtnPrimaryText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.ink,
-  },
-  linkBtn: {
-    minHeight: control.button,
-    borderRadius: radii.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  linkBtnText: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
-    color: colors.text,
   },
   signOut: {
     alignItems: 'center',

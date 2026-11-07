@@ -1,3 +1,4 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -15,7 +16,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SlideToCheckIn } from '@/components/duty/SlideToCheckIn';
 import { DriverSidebar } from '@/components/sidebar/DriverSidebar';
 import { DUTY_STATUS_LABELS } from '@/constants/dutyDemo';
-import { colors, control, fonts, space, typeScale } from '@/constants/theme';
+import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
@@ -118,11 +119,7 @@ export default function DutyCheckInScreen() {
           onPress={openDrawer}
           style={({ pressed }) => [styles.headerIconBtn, pressed && styles.pressed]}
           testID="duty-check-in-menu">
-          <View style={styles.menuBars}>
-            <View style={styles.menuBar} />
-            <View style={styles.menuBar} />
-            <View style={styles.menuBar} />
-          </View>
+          <MaterialCommunityIcons name="menu" size={24} color={colors.ink} />
         </Pressable>
 
         <Text
@@ -164,20 +161,28 @@ export default function DutyCheckInScreen() {
         <View
           style={[styles.centerGroup, short && styles.centerGroupShort]}
           testID="duty-check-in-center">
-          <Text
-            style={[styles.storeName, compact && styles.storeNameCompact]}
-            numberOfLines={2}
-            testID="duty-assigned-store">
-            {assignedStore.name}
-          </Text>
-
-          <Text style={styles.dateLabel} testID="duty-check-in-date">
-            {dateLabel}
-          </Text>
-
-          <Text style={styles.dutyStatus} testID="duty-check-in-status">
-            {DUTY_STATUS_LABELS[dutyStatus]}
-          </Text>
+          <View style={styles.storeCard}>
+            <View style={styles.storeBadge}>
+              <MaterialCommunityIcons name="storefront-outline" size={22} color={colors.ink} />
+            </View>
+            <Text style={styles.storeCardLabel}>Assigned store</Text>
+            <Text
+              style={[styles.storeName, compact && styles.storeNameCompact]}
+              numberOfLines={2}
+              testID="duty-assigned-store">
+              {assignedStore.name}
+            </Text>
+            <Text style={styles.dateLabel} testID="duty-check-in-date">
+              {dateLabel}
+            </Text>
+            <View style={styles.statusRow}>
+              <View style={styles.statusPill}>
+                <Text style={styles.dutyStatus} testID="duty-check-in-status">
+                  {DUTY_STATUS_LABELS[dutyStatus]}
+                </Text>
+              </View>
+            </View>
+          </View>
 
           {errorHint ? (
             <Text style={styles.errorText} testID="duty-check-in-error">
@@ -199,7 +204,7 @@ export default function DutyCheckInScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.white,
+    backgroundColor: colors.cream,
   },
   header: {
     minHeight: 52,
@@ -216,19 +221,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  menuBars: {
-    width: 18,
-    gap: 3.5,
-  },
-  menuBar: {
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: colors.ink,
-  },
   headerTitle: {
     flex: 1,
     minWidth: 0,
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 17,
     lineHeight: 22,
     color: colors.ink,
@@ -242,7 +238,7 @@ const styles = StyleSheet.create({
     minWidth: control.touch,
     minHeight: 36,
     paddingHorizontal: space.sm,
-    borderRadius: 8,
+    borderRadius: radii.xs,
     borderWidth: 1.5,
     borderColor: colors.ink,
     alignItems: 'center',
@@ -254,18 +250,17 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.45)',
   },
   sosText: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.ink,
-    letterSpacing: 0.4,
   },
   sosTextDisabled: {
     color: 'rgba(11, 18, 32, 0.4)',
   },
   body: {
     flex: 1,
-    backgroundColor: colors.white,
+    backgroundColor: colors.cream,
   },
   centerContent: {
     flexGrow: 1,
@@ -276,22 +271,47 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     alignSelf: 'center',
-    alignItems: 'center',
-    gap: 16,
+    alignItems: 'stretch',
+    gap: space.lg,
   },
   centerGroupShort: {
-    gap: 12,
+    gap: space.md,
+  },
+  storeCard: {
+    backgroundColor: colors.white,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: space.xl,
+    paddingVertical: space.xl,
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  storeBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.softYellow,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: space.xs,
+  },
+  storeCardLabel: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
   },
   storeName: {
-    fontFamily: fonts.extrabold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontFamily: fonts.bold,
+    fontSize: 26,
+    lineHeight: 32,
     color: colors.ink,
     textAlign: 'center',
   },
   storeNameCompact: {
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 22,
+    lineHeight: 28,
   },
   dateLabel: {
     fontFamily: fonts.medium,
@@ -299,6 +319,15 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.body.line,
     color: colors.textSecondary,
     textAlign: 'center',
+  },
+  statusRow: {
+    marginTop: space.xs,
+  },
+  statusPill: {
+    backgroundColor: colors.softBackground,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radii.xs,
   },
   dutyStatus: {
     fontFamily: fonts.semibold,
@@ -316,7 +345,6 @@ const styles = StyleSheet.create({
   },
   slideWrap: {
     width: '100%',
-    marginTop: space.sm,
   },
   pressed: {
     opacity: 0.82,

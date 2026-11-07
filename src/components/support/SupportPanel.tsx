@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 
+import { ActionButton } from '@/components/ui/ActionButton';
 import {
   SUPPORT_CATEGORIES,
   SUPPORT_DESK,
@@ -16,8 +17,6 @@ import {
 } from '@/constants/supportDemo';
 import { buildTelUrl, isValidPhone } from '@/constants/dashboardDemo';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
-
-const CHARCOAL = '#1C1C1C';
 
 type SupportPanelProps = {
   storeName?: string;
@@ -73,9 +72,9 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
     <View style={styles.root} testID="support-panel">
       <View style={styles.hero}>
         <Text style={styles.heroEyebrow}>{SUPPORT_DESK.title}</Text>
-        <Text style={styles.heroTitle}>We’re here for your shift</Text>
+        <Text style={styles.heroTitle}>Partner support</Text>
         <Text style={styles.heroBody}>
-          Delivery issues, duty help, payments and account guidance for MayapurBazaar partners.
+          Duty, delivery, COD and account help for your MayapurBazaar shift.
         </Text>
         {storeName ? (
           <Text style={styles.heroStore} numberOfLines={1}>
@@ -97,31 +96,22 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
       </View>
 
       <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={canCall ? 'Call support' : 'Support number unavailable'}
-          accessibilityState={{ disabled: !canCall }}
+        <ActionButton
+          label={canCall ? 'Call Support' : 'Number unavailable'}
+          variant="primary"
+          flex
           disabled={!canCall}
           onPress={onCallSupport}
-          style={({ pressed }) => [
-            styles.actionPrimary,
-            !canCall && styles.actionPrimaryDisabled,
-            pressed && canCall && styles.pressed,
-          ]}
-          testID="support-call">
-          <Text style={[styles.actionPrimaryText, !canCall && styles.actionPrimaryTextDisabled]}>
-            {canCall ? 'Call Support' : 'Number unavailable'}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open FAQs and guidelines"
+          testID="support-call"
+          style={styles.actionPrimaryGrow}
+        />
+        <ActionButton
+          label="FAQs"
+          variant="secondary"
+          flex
           onPress={() => router.push('/faq')}
-          style={({ pressed }) => [styles.actionSecondary, pressed && styles.pressed]}
-          testID="support-open-faq">
-          <Text style={styles.actionSecondaryText}>FAQs & Guidelines</Text>
-        </Pressable>
+          testID="support-open-faq"
+        />
       </View>
 
       {callHint ? (
@@ -247,16 +237,17 @@ const styles = StyleSheet.create({
   },
   heroEyebrow: {
     fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
+    fontSize: typeScale.caption.size,
     color: 'rgba(255,255,255,0.55)',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
   },
   heroTitle: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.title.size,
     lineHeight: typeScale.title.line,
     color: colors.white,
+  },
+  actionPrimaryGrow: {
+    flex: 1.2,
   },
   heroBody: {
     fontFamily: fonts.regular,
@@ -337,7 +328,7 @@ const styles = StyleSheet.create({
   actionSecondaryText: {
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   hint: {
     fontFamily: fonts.medium,
@@ -349,7 +340,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   categoryGrid: {
     flexDirection: 'row',
@@ -375,7 +366,7 @@ const styles = StyleSheet.create({
   categoryLabel: {
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   categoryLabelActive: {
     color: colors.primaryInk,
@@ -397,7 +388,7 @@ const styles = StyleSheet.create({
   requestTitle: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   requestBody: {
     fontFamily: fonts.regular,
@@ -422,7 +413,7 @@ const styles = StyleSheet.create({
   requestChipText: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   ticketHint: {
     marginTop: space.xs,
@@ -469,7 +460,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,
     lineHeight: typeScale.label.line,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   faqChevron: {
     fontFamily: fonts.extrabold,
@@ -499,7 +490,7 @@ const styles = StyleSheet.create({
   linkLabel: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   linkArrow: {
     fontFamily: fonts.extrabold,

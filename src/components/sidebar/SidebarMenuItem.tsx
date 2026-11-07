@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SidebarIcon } from '@/components/sidebar/SidebarIcons';
-import { colors, fonts, space } from '@/constants/theme';
+import { colors, fonts, space, typeScale } from '@/constants/theme';
 import type { DriverMenuIcon } from '@/navigation/driverMenu';
 
 type SidebarMenuItemProps = {
@@ -14,8 +14,6 @@ type SidebarMenuItemProps = {
   testID?: string;
 };
 
-const CHARCOAL = '#1C1C1C';
-
 export function SidebarMenuItem({
   label,
   icon,
@@ -25,7 +23,7 @@ export function SidebarMenuItem({
   onPress,
   testID,
 }: SidebarMenuItemProps) {
-  const tone = danger ? colors.danger : CHARCOAL;
+  const tone = danger ? colors.danger : colors.ink;
 
   return (
     <View>
@@ -41,7 +39,7 @@ export function SidebarMenuItem({
         ]}
         testID={testID}>
         <View style={styles.iconWrap}>
-          <SidebarIcon name={icon} color={tone} size={22} />
+          <SidebarIcon name={icon} color={tone} size={20} />
         </View>
         <Text
           style={[styles.label, danger && styles.labelDanger, active && styles.labelActive]}
@@ -56,16 +54,16 @@ export function SidebarMenuItem({
 
 const styles = StyleSheet.create({
   row: {
-    minHeight: 58,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    paddingVertical: 14,
+    paddingVertical: space.md,
     paddingHorizontal: space.lg,
     backgroundColor: colors.white,
   },
   rowActive: {
-    backgroundColor: '#FFF8D6',
+    backgroundColor: colors.softYellow,
   },
   pressed: {
     opacity: 0.86,
@@ -79,9 +77,9 @@ const styles = StyleSheet.create({
   label: {
     flex: 1,
     fontFamily: fonts.medium,
-    fontSize: 15,
-    lineHeight: 20,
-    color: CHARCOAL,
+    fontSize: typeScale.body.size,
+    lineHeight: typeScale.body.line,
+    color: colors.ink,
   },
   labelActive: {
     fontFamily: fonts.semibold,
@@ -91,7 +89,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#E6E6E6',
+    backgroundColor: colors.borderSubtle,
     marginLeft: space.lg + 28 + space.md,
   },
 });

@@ -16,10 +16,11 @@ import {
 describe('driverMenu config', () => {
   it('exposes Flipkart-style menu entries including duty action and essentials', () => {
     assert.equal(DRIVER_MENU_ITEMS.length, DRIVER_MENU_COUNT);
-    assert.equal(DRIVER_MENU_COUNT, 21);
+    assert.equal(DRIVER_MENU_COUNT, 22);
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.isDutyAction));
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.id === 'home'));
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.id === 'new-orders'));
+    assert.ok(DRIVER_MENU_ITEMS.some((item) => item.id === 'running-orders'));
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.id === 'active-delivery'));
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.id === 'support'));
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.id === 'settings'));
@@ -64,6 +65,7 @@ describe('active menu highlighting', () => {
   it('highlights the matching route', () => {
     assert.equal(getActiveMenuItemId('/dashboard'), 'home');
     assert.equal(getActiveMenuItemId('/orders/new'), 'new-orders');
+    assert.equal(getActiveMenuItemId('/orders/running'), 'running-orders');
     assert.equal(getActiveMenuItemId('/delivery/active'), 'active-delivery');
     assert.equal(getActiveMenuItemId('/orders/history'), 'order-history');
     assert.equal(getActiveMenuItemId('/earnings'), 'finance');

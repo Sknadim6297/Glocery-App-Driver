@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
+import { ActionButton } from '@/components/ui/ActionButton';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useCodLedger } from '@/context/CodLedgerContext';
 import { useDemoDuty } from '@/context/DemoDutyContext';
@@ -57,30 +58,37 @@ export default function SyncStatusScreen() {
   return (
     <DriverScreenLayout title="Sync Status">
       <View style={styles.wrap} testID="sync-status-screen">
-        <Text style={styles.heading}>Sync Status</Text>
-        <Text style={styles.description}>{statusLine}</Text>
-        <Text style={styles.meta}>
-          Duty: {dutyStatus === 'checked_in' ? 'Checked in' : 'Checked out'}
-        </Text>
-        <Text style={styles.meta}>History entries: {history.length}</Text>
-        <Text style={styles.note}>
-          This status reflects local app state only. No remote sync is claimed.
-        </Text>
+        <View style={styles.card}>
+          <Text style={styles.heading}>Local app state</Text>
+          <Text style={styles.description}>{statusLine}</Text>
+          <View style={styles.metaRow}>
+            <Text style={styles.metaLabel}>Duty</Text>
+            <Text style={styles.metaValue}>
+              {dutyStatus === 'checked_in' ? 'Checked in' : 'Checked out'}
+            </Text>
+          </View>
+          <View style={styles.metaRow}>
+            <Text style={styles.metaLabel}>History</Text>
+            <Text style={styles.metaValue}>{history.length} entries</Text>
+          </View>
+          <Text style={styles.note}>
+            This status reflects local app state only. No remote sync is claimed.
+          </Text>
+        </View>
 
         <View style={styles.internalBox}>
+          <Text style={styles.devBadge}>Preview tools</Text>
           <Text style={styles.internalTitle}>Internal COD cashier simulation</Text>
           <Text style={styles.note}>
             Not a driver production action. Advances a submitted local handover to Settled for
             workflow testing only.
           </Text>
-          <Pressable
-            accessibilityRole="button"
+          <ActionButton
+            label="Simulate cashier confirm"
             onPress={onSimulateCashier}
-            style={({ pressed }) => [styles.internalBtn, pressed && styles.pressed]}
-            testID="sync-simulate-cashier">
-            <Text style={styles.internalBtnText}>Simulate cashier confirm</Text>
-          </Pressable>
-          {note ? <Text style={styles.meta}>{note}</Text> : null}
+            testID="sync-simulate-cashier"
+          />
+          {note ? <Text style={styles.metaValue}>{note}</Text> : null}
         </View>
       </View>
     </DriverScreenLayout>
@@ -91,15 +99,23 @@ const styles = StyleSheet.create({
   wrap: {
     flex: 1,
     paddingHorizontal: space.lg,
-    paddingTop: space.xl,
-    gap: space.sm,
+    paddingTop: space.lg,
+    gap: space.md,
+    backgroundColor: colors.cream,
+  },
+  card: {
     backgroundColor: colors.white,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    padding: space.lg,
+    gap: space.sm,
   },
   heading: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
-    color: '#1C1C1C',
+    color: colors.text,
   },
   description: {
     fontFamily: fonts.regular,
@@ -107,46 +123,53 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.body.line,
     color: colors.textSecondary,
   },
-  meta: {
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: space.md,
+    paddingTop: space.xs,
+  },
+  metaLabel: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: '#1C1C1C',
+    color: colors.textSecondary,
+  },
+  metaValue: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    color: colors.text,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   note: {
-    marginTop: space.sm,
+    marginTop: space.xs,
     fontFamily: fonts.regular,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
   },
   internalBox: {
-    marginTop: space.lg,
-    padding: space.md,
-    borderRadius: radii.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.softBackground,
+    padding: space.lg,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
     gap: space.sm,
+  },
+  devBadge: {
+    alignSelf: 'flex-start',
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.micro.size,
+    color: colors.primaryInk,
+    backgroundColor: colors.softYellow,
+    overflow: 'hidden',
+    paddingHorizontal: space.sm,
+    paddingVertical: 4,
+    borderRadius: radii.xs,
   },
   internalTitle: {
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
     color: colors.text,
-  },
-  internalBtn: {
-    minHeight: 44,
-    borderRadius: radii.xs,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  internalBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.ink,
-  },
-  pressed: {
-    opacity: 0.88,
   },
 });

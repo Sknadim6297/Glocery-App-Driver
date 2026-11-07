@@ -44,8 +44,6 @@ export function SidebarProfileCard({
   );
 }
 
-const CHARCOAL = '#1C1C1C';
-
 const styles = StyleSheet.create({
   header: {
     backgroundColor: colors.primary,
@@ -65,10 +63,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarInitial: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 22,
     lineHeight: 26,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   copy: {
     flex: 1,
@@ -79,27 +77,27 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
     lineHeight: typeScale.micro.line,
-    color: CHARCOAL,
+    color: colors.ink,
     opacity: 0.72,
   },
   storeName: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
     lineHeight: typeScale.label.line,
-    color: CHARCOAL,
+    color: colors.ink,
   },
   employeeLabel: {
     marginTop: 6,
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
     lineHeight: typeScale.micro.line,
-    color: CHARCOAL,
+    color: colors.ink,
     opacity: 0.72,
   },
   employeeId: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
-    color: CHARCOAL,
+    color: colors.ink,
   },
 });

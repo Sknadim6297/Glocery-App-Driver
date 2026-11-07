@@ -4,7 +4,12 @@ import { normalizePathname } from '@/navigation/driverMenu';
 export const OPERATIONAL_PATHS = [
   '/dashboard',
   '/orders/new',
+  '/orders/request',
+  '/orders/running',
   '/delivery/active',
+  '/delivery/pickup-scan',
+  '/delivery/piece-review',
+  '/delivery/proof-of-delivery',
   '/earnings',
   '/attendance',
   '/payouts',

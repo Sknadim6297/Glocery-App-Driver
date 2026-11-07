@@ -53,17 +53,17 @@ export function HistoryPanel({ entries = [] }: HistoryPanelProps) {
     issueReason: entry.issueReason,
   }));
 
-  const sessionCompleted = entries.filter(
-    (entry) => entry.source === 'session' && entry.status === 'completed',
+  const todayCompleted = entries.filter((entry) => entry.status === 'completed').length;
+  const yesterdayCompleted = YESTERDAY_SEED.filter((order) => order.status === 'completed').length;
+  const completedCount = todayCompleted + yesterdayCompleted;
+  const todayUnresolved = entries.filter(
+    (e) => e.status === 'rejected' || e.status === 'failed' || e.status === 'returned',
   ).length;
-  const seedCompleted = entries.filter(
-    (entry) => entry.source === 'seed' && entry.status === 'completed',
+  const yesterdayUnresolved = YESTERDAY_SEED.filter(
+    (order) =>
+      order.status === 'rejected' || order.status === 'failed' || order.status === 'returned',
   ).length;
-  const completedCount = seedCompleted + sessionCompleted + 2; // yesterday seed completed
-  const unresolvedCount =
-    entries.filter(
-      (e) => e.status === 'rejected' || e.status === 'failed' || e.status === 'returned',
-    ).length + 1;
+  const unresolvedCount = todayUnresolved + yesterdayUnresolved;
 
   const groups = [
     {
@@ -80,20 +80,14 @@ export function HistoryPanel({ entries = [] }: HistoryPanelProps) {
 
   return (
     <View style={styles.root}>
-      <View style={styles.summaryRow}>
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryValue}>{String(completedCount).padStart(2, '0')}</Text>
-          <Text style={styles.summaryLabel}>Completed</Text>
+      <View style={styles.summaryStrip}>
+        <View style={styles.summaryLead}>
+          <Text style={styles.summaryLeadLabel}>Completed</Text>
+          <Text style={styles.summaryLeadValue}>{String(completedCount).padStart(2, '0')}</Text>
         </View>
-        <View style={styles.summaryCard}>
-          <Text style={[styles.summaryValue, styles.summaryValueMuted]}>
-            {String(unresolvedCount).padStart(2, '0')}
-          </Text>
-          <Text style={styles.summaryLabel}>Failed / other</Text>
-        </View>
-        <View style={[styles.summaryCard, styles.summaryCardAccent]}>
-          <Text style={styles.summaryValueAccent}>Week</Text>
-          <Text style={styles.summaryLabelAccent}>This week</Text>
+        <View style={styles.summarySide}>
+          <Text style={styles.summarySideLabel}>Failed / other</Text>
+          <Text style={styles.summarySideValue}>{String(unresolvedCount).padStart(2, '0')}</Text>
         </View>
       </View>
 
@@ -228,53 +222,52 @@ const styles = StyleSheet.create({
   root: {
     gap: space.lg,
   },
-  summaryRow: {
+  summaryStrip: {
     flexDirection: 'row',
     gap: space.sm,
   },
-  summaryCard: {
+  summaryLead: {
+    flex: 1.35,
+    backgroundColor: colors.ink,
+    borderRadius: radii.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.lg,
+    gap: 4,
+  },
+  summaryLeadLabel: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: 'rgba(255,255,255,0.7)',
+  },
+  summaryLeadValue: {
+    fontFamily: fonts.bold,
+    fontSize: 32,
+    lineHeight: 38,
+    color: colors.brightYellow,
+  },
+  summarySide: {
     flex: 1,
     backgroundColor: colors.white,
     borderRadius: radii.md,
-    paddingVertical: space.md,
-    paddingHorizontal: space.sm,
-    alignItems: 'center',
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    ...shadow.soft,
+    paddingHorizontal: space.md,
+    paddingVertical: space.lg,
+    gap: 4,
+    justifyContent: 'center',
   },
-  summaryCardAccent: {
-    backgroundColor: colors.ink,
-    borderColor: colors.ink,
+  summarySideLabel: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
   },
-  summaryValue: {
-    fontFamily: fonts.extrabold,
-    fontSize: 20,
-    lineHeight: 24,
+  summarySideValue: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.title.size,
+    lineHeight: typeScale.title.line,
     color: colors.text,
-  },
-  summaryValueMuted: {
-    color: colors.textSecondary,
-  },
-  summaryValueAccent: {
-    fontFamily: fonts.extrabold,
-    fontSize: 16,
-    lineHeight: 20,
-    color: colors.brightYellow,
-  },
-  summaryLabel: {
-    marginTop: 2,
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: colors.textSecondary,
-  },
-  summaryLabelAccent: {
-    marginTop: 2,
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: 'rgba(255,255,255,0.55)',
   },
   group: {
     gap: space.sm,

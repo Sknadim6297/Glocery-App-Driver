@@ -11,7 +11,6 @@ import {
 } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import { IncomingOrderPopup } from '@/components/orders/IncomingOrderPopup';
 import { INCOMING_ORDER_ALERT_MS } from '@/constants/incomingOrderAlert';
 import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
@@ -22,28 +21,64 @@ import {
   resolveTestIncomingOrder,
   type IncomingAlertOrder,
 } from '@/orders/incomingOrderAlertLogic';
+import {
+  NEW_ORDER_REQUEST_FALLBACK_HREF,
+  newOrderRequestHref,
+} from '@/orders/newOrderRequest';
+import { deliveryActiveHref } from '@/orders/runningOrderNav';
 import { playIncomingOrderAlert, stopIncomingOrderAlert } from '@/utils/orderAlertSound';
 
 type IncomingOrderAlertContextValue = {
-  /** Re-open / restart the incoming popup for testing (checked-in only). */
+  /** Re-open / restart the New Order Request screen for testing (checked-in only). */
   triggerTestIncomingOrder: () => void;
+  /** Re-present the first available pending order (no details). */
+  openNextPendingRequest: () => boolean;
+  activeRequestOrderId: string | null;
+  requestPresentationKey: number;
+  requestBusy: boolean;
+  canAcceptRequest: boolean;
+  canRejectRequest: boolean;
+  /** Full-swipe Accept — returns false to snap the slider back. */
+  confirmAcceptRequest: (orderId: string) => boolean;
+  /** Full-swipe Reject — returns false to snap the slider back. */
+  confirmRejectRequest: (orderId: string) => boolean;
+  /** Hardware back / dismiss without accepting or declining. */
+  dismissRequestWithoutAction: () => void;
 };
 
 const IncomingOrderAlertContext = createContext<IncomingOrderAlertContextValue | null>(null);
 
+function leaveRequestScreen() {
+  if (router.canGoBack()) {
+    router.back();
+    return;
+  }
+  router.replace(NEW_ORDER_REQUEST_FALLBACK_HREF);
+}
+
+function sameIdList(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 /**
- * One-at-a-time FIFO incoming-order alerts with true 20s offer expiry.
+ * One-at-a-time FIFO incoming-order alerts.
+ * Presentation is the dedicated /orders/request screen (not a detail popup).
+ *
+ * Navigation runs in an effect AFTER current/sheetVisible commit so the request
+ * screen never Redirect-loops against a still-null activeRequestOrderId.
  */
 export function IncomingOrderAlertProvider({ children }: { children: ReactNode }) {
   const { isCheckedIn, approvalStatus } = useDemoDuty();
   const {
     available,
-    activeDelivery,
     busyOrderId,
     accept,
     decline,
     expire,
-    renewDeadline,
     releaseBusy,
   } = useDemoOrders();
 
@@ -52,16 +87,16 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   const [deadlineAt, setDeadlineAt] = useState(0);
   const [presentationKey, setPresentationKey] = useState(0);
   const [actionLocked, setActionLocked] = useState(false);
-  const [exitRequested, setExitRequested] = useState(false);
   const [sheetVisible, setSheetVisible] = useState(false);
 
   const knownIdsRef = useRef<Set<string>>(new Set());
   const wasCheckedInRef = useRef(false);
-  const presentationEpochRef = useRef(0);
   const navigatingRef = useRef(false);
   const queueRef = useRef<string[]>([]);
   const currentRef = useRef<IncomingAlertOrder | null>(null);
-  const afterExitRef = useRef<(() => void) | null>(null);
+  const navModeRef = useRef<'push' | 'replace'>('push');
+  const lastRoutedIdRef = useRef<string | null>(null);
+  const exitInFlightRef = useRef(false);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -72,17 +107,16 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   }, [current]);
 
   const resetAlertSession = useCallback(() => {
-    presentationEpochRef.current += 1;
     setQueue([]);
     queueRef.current = [];
     setCurrent(null);
     currentRef.current = null;
     setDeadlineAt(0);
     setActionLocked(false);
-    setExitRequested(false);
     setSheetVisible(false);
-    afterExitRef.current = null;
     navigatingRef.current = false;
+    lastRoutedIdRef.current = null;
+    exitInFlightRef.current = false;
     void stopIncomingOrderAlert();
   }, []);
 
@@ -95,25 +129,62 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     [available],
   );
 
-  const presentOrder = useCallback((order: IncomingAlertOrder) => {
-    presentationEpochRef.current += 1;
-    const sharedDeadline = order.offerDeadlineAt;
-    const nextDeadline =
-      sharedDeadline != null && sharedDeadline > Date.now()
-        ? sharedDeadline
-        : Date.now() + INCOMING_ORDER_ALERT_MS;
+  const presentOrder = useCallback(
+    (order: IncomingAlertOrder, navMode: 'push' | 'replace' = 'push') => {
+      // Already presenting this order — do not push again (update-depth guard).
+      if (
+        sheetVisible &&
+        currentRef.current?.id === order.id &&
+        lastRoutedIdRef.current === order.id
+      ) {
+        return;
+      }
 
-    setCurrent({ ...order, offerDeadlineAt: nextDeadline });
-    currentRef.current = { ...order, offerDeadlineAt: nextDeadline };
-    setDeadlineAt(nextDeadline);
-    setPresentationKey((value) => value + 1);
-    setActionLocked(false);
-    setExitRequested(false);
-    setSheetVisible(true);
-    afterExitRef.current = null;
+      // Store-assigned / Assigned requests never auto-expire or auto-reject.
+      const isStoreAssigned =
+        order.storeAssigned === true || order.status === 'Assigned';
+      const nextDeadline = isStoreAssigned
+        ? 0
+        : order.offerDeadlineAt != null && order.offerDeadlineAt > Date.now()
+          ? order.offerDeadlineAt
+          : Date.now() + INCOMING_ORDER_ALERT_MS;
 
-    void playIncomingOrderAlert();
-  }, []);
+      const presented = {
+        ...order,
+        storeAssigned: isStoreAssigned ? true : order.storeAssigned,
+        offerDeadlineAt: nextDeadline > 0 ? nextDeadline : undefined,
+      };
+      navModeRef.current = navMode;
+      // Force navigation effect to re-run for this id when replacing queue head.
+      if (navMode === 'replace' || lastRoutedIdRef.current !== order.id) {
+        lastRoutedIdRef.current = null;
+      }
+      setCurrent(presented);
+      currentRef.current = presented;
+      setDeadlineAt(nextDeadline);
+      setPresentationKey((value) => value + 1);
+      setActionLocked(false);
+      setSheetVisible(true);
+      exitInFlightRef.current = false;
+      navigatingRef.current = false;
+
+      void playIncomingOrderAlert();
+    },
+    [sheetVisible],
+  );
+
+  // Navigate only after current + sheetVisible have committed.
+  useEffect(() => {
+    if (!sheetVisible || !current) return;
+    if (lastRoutedIdRef.current === current.id) return;
+    lastRoutedIdRef.current = current.id;
+    const href = newOrderRequestHref(current.id);
+    if (navModeRef.current === 'replace') {
+      router.replace(href);
+    } else {
+      router.push(href);
+    }
+  }, [sheetVisible, current]);
 
   const advanceQueue = useCallback(() => {
     void stopIncomingOrderAlert();
@@ -125,7 +196,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       if (!shared) continue;
       setQueue(nextQueue);
       queueRef.current = nextQueue;
-      presentOrder(shared);
+      presentOrder(shared, 'replace');
       return;
     }
 
@@ -135,29 +206,23 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     currentRef.current = null;
     setDeadlineAt(0);
     setSheetVisible(false);
-    setExitRequested(false);
     setActionLocked(false);
+    lastRoutedIdRef.current = null;
+    leaveRequestScreen();
   }, [lookupSharedOrder, presentOrder]);
 
-  const requestExitThen = useCallback((afterExit: () => void) => {
-    afterExitRef.current = afterExit;
-    setExitRequested(true);
+  const runAfterExit = useCallback((afterExit: () => void) => {
+    if (exitInFlightRef.current) return;
+    exitInFlightRef.current = true;
+    afterExit();
+    exitInFlightRef.current = false;
   }, []);
-
-  const onExitComplete = useCallback(() => {
-    const after = afterExitRef.current;
-    afterExitRef.current = null;
-    setExitRequested(false);
-    if (after) {
-      after();
-      return;
-    }
-    advanceQueue();
-  }, [advanceQueue]);
 
   const handleOfferExpired = useCallback(
     (order: IncomingAlertOrder) => {
       if (actionLocked) return;
+      // Never auto-reject store-assigned / Assigned New Order Requests.
+      if (order.storeAssigned || order.status === 'Assigned') return;
       setActionLocked(true);
       void stopIncomingOrderAlert();
 
@@ -171,43 +236,44 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
         return next;
       });
 
-      requestExitThen(() => {
+      runAfterExit(() => {
         setActionLocked(false);
         advanceQueue();
       });
     },
-    [actionLocked, advanceQueue, expire, requestExitThen],
+    [actionLocked, advanceQueue, expire, runAfterExit],
   );
 
-  // Absolute deadline watcher — never extends an expired offer after backgrounding.
   useEffect(() => {
-    if (!sheetVisible || !current || deadlineAt <= 0 || exitRequested) return;
+    if (!sheetVisible || !current || deadlineAt <= 0) return;
+    if (current.storeAssigned || current.status === 'Assigned') return;
 
     const remaining = Math.max(0, deadlineAt - Date.now());
     const timer = setTimeout(() => {
       const latest = currentRef.current;
       if (!latest || latest.id !== current.id) return;
+      if (latest.storeAssigned || latest.status === 'Assigned') return;
       if (Date.now() < deadlineAt) return;
       handleOfferExpired(latest);
     }, remaining);
 
     return () => clearTimeout(timer);
-  }, [sheetVisible, current, deadlineAt, exitRequested, handleOfferExpired]);
+  }, [sheetVisible, current, deadlineAt, handleOfferExpired]);
 
   useEffect(() => {
     const onAppState = (next: AppStateStatus) => {
       if (next !== 'active') return;
       const latest = currentRef.current;
-      if (!latest || deadlineAt <= 0 || !sheetVisible || exitRequested) return;
+      if (!latest || deadlineAt <= 0 || !sheetVisible) return;
+      if (latest.storeAssigned || latest.status === 'Assigned') return;
       if (Date.now() >= deadlineAt) {
         handleOfferExpired(latest);
       }
     };
     const sub = AppState.addEventListener('change', onAppState);
     return () => sub.remove();
-  }, [deadlineAt, exitRequested, handleOfferExpired, sheetVisible]);
+  }, [deadlineAt, handleOfferExpired, sheetVisible]);
 
-  // Automatic enqueue when eligible orders enter the shared feed.
   useEffect(() => {
     const resolved = resolveAutomaticIncomingEnqueue({
       isCheckedIn,
@@ -224,23 +290,23 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
 
     if (!resolved.settleCheckedIn) {
       knownIdsRef.current = new Set();
-      resetAlertSession();
-      return;
+      const timer = setTimeout(() => resetAlertSession(), 0);
+      return () => clearTimeout(timer);
     }
 
     if (resolved.enqueueIds.length === 0) return;
 
     setQueue((prev) => {
       const next = enqueueIncomingIds(prev, resolved.enqueueIds);
+      if (sameIdList(prev, next)) return prev;
       queueRef.current = next;
       return next;
     });
   }, [available, isCheckedIn, approvalStatus, resetAlertSession]);
 
-  // Present head of queue when idle.
   useEffect(() => {
     if (!isCheckedIn || approvalStatus !== 'approved') return;
-    if (sheetVisible || exitRequested || current != null) return;
+    if (sheetVisible || current != null) return;
     if (queue.length === 0) return;
 
     const nextId = queue[0]!;
@@ -248,6 +314,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     if (!shared) {
       setQueue((prev) => {
         const next = prev.slice(1);
+        if (sameIdList(prev, next)) return prev;
         queueRef.current = next;
         return next;
       });
@@ -259,11 +326,10 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       queueRef.current = next;
       return next;
     });
-    presentOrder(shared);
+    presentOrder(shared, 'push');
   }, [
     queue,
     sheetVisible,
-    exitRequested,
     current,
     isCheckedIn,
     approvalStatus,
@@ -271,18 +337,16 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     presentOrder,
   ]);
 
-  // Drop current if it left available (accepted/declined elsewhere) — except popup-only.
   useEffect(() => {
     if (!current || isPopupOnlyOrder(current)) return;
     if (available.some((order) => order.id === current.id)) return;
-    if (exitRequested) return;
     const timer = setTimeout(() => {
-      requestExitThen(() => {
+      runAfterExit(() => {
         advanceQueue();
       });
     }, 0);
     return () => clearTimeout(timer);
-  }, [available, current, exitRequested, requestExitThen, advanceQueue]);
+  }, [available, current, runAfterExit, advanceQueue]);
 
   useEffect(() => {
     return () => {
@@ -290,83 +354,61 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     };
   }, []);
 
+  const openNextPendingRequest = useCallback((): boolean => {
+    if (!isCheckedIn || approvalStatus !== 'approved') return false;
+    if (sheetVisible && current) return true;
+    const next = available.find((order) => !isPopupOnlyOrder({ ...order, popupOnly: false }));
+    if (!next) return false;
+    presentOrder({ ...next, popupOnly: false }, sheetVisible ? 'replace' : 'push');
+    return true;
+  }, [available, approvalStatus, current, isCheckedIn, presentOrder, sheetVisible]);
+
   const triggerTestIncomingOrder = useCallback(() => {
     if (!isCheckedIn || approvalStatus !== 'approved') return;
 
     const testOrder = resolveTestIncomingOrder(available);
 
     if (isPopupOnlyOrder(testOrder)) {
-      presentOrder({
-        ...testOrder,
-        offerDeadlineAt: Date.now() + INCOMING_ORDER_ALERT_MS,
-      });
+      presentOrder(
+        {
+          ...testOrder,
+          storeAssigned: true,
+          offerDeadlineAt: undefined,
+        },
+        sheetVisible ? 'replace' : 'push',
+      );
       return;
     }
 
-    // Restart shared radar window for this offer, then reopen popup.
-    renewDeadline(testOrder.id);
     const refreshed = {
       ...testOrder,
-      offerDeadlineAt: Date.now() + INCOMING_ORDER_ALERT_MS,
+      storeAssigned: true,
+      offerDeadlineAt: undefined,
     };
-
-    if (current && sheetVisible && current.id === testOrder.id) {
-      presentOrder(refreshed);
-      return;
-    }
-
-    if (current && sheetVisible) {
-      setQueue((prev) => {
-        const next = prev.filter((id) => id !== testOrder.id);
-        queueRef.current = next;
-        return next;
-      });
-      presentOrder(refreshed);
-      return;
-    }
 
     setQueue((prev) => {
       const next = prev.filter((id) => id !== testOrder.id);
+      if (sameIdList(prev, next)) return prev;
       queueRef.current = next;
       return next;
     });
     knownIdsRef.current.add(testOrder.id);
-    presentOrder(refreshed);
-  }, [
-    available,
-    isCheckedIn,
-    approvalStatus,
-    current,
-    sheetVisible,
-    presentOrder,
-    renewDeadline,
-  ]);
+    presentOrder(refreshed, sheetVisible ? 'replace' : 'push');
+  }, [available, isCheckedIn, approvalStatus, sheetVisible, presentOrder]);
 
-  const onAccept = useCallback(
-    (orderId: string) => {
-      if (actionLocked || exitRequested) return;
-      if (!isCheckedIn || approvalStatus !== 'approved') return;
+  const confirmAcceptRequest = useCallback(
+    (orderId: string): boolean => {
+      if (actionLocked) return false;
+      if (!isCheckedIn || approvalStatus !== 'approved') return false;
 
       const card = current;
-      if (!card || card.id !== orderId) return;
-      if (isPopupOnlyOrder(card)) return;
+      if (!card || card.id !== orderId) return false;
+      if (isPopupOnlyOrder(card)) return false;
       if (deadlineAt > 0 && Date.now() >= deadlineAt) {
         handleOfferExpired(card);
-        return;
+        return false;
       }
-      if (!available.some((order) => order.id === orderId)) return;
-
-      if (activeDelivery) {
-        void stopIncomingOrderAlert();
-        requestExitThen(() => {
-          resetAlertSession();
-          if (!navigatingRef.current) {
-            navigatingRef.current = true;
-            router.push('/delivery/active');
-          }
-        });
-        return;
-      }
+      if (!available.some((order) => order.id === orderId)) return false;
 
       setActionLocked(true);
       void stopIncomingOrderAlert();
@@ -376,53 +418,46 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
         setActionLocked(false);
         if (result.reason === 'expired') {
           handleOfferExpired(card);
-          return;
+          return false;
         }
-        if (result.reason === 'active_exists') {
-          requestExitThen(() => {
-            resetAlertSession();
-            if (!navigatingRef.current) {
-              navigatingRef.current = true;
-              router.push('/delivery/active');
-            }
-          });
+        if (result.reason === 'already_accepted' || result.reason === 'active_exists') {
+          navigatingRef.current = true;
+          resetAlertSession();
+          router.dismissTo(deliveryActiveHref(orderId));
+          return true;
         }
-        return;
+        return false;
       }
 
       releaseBusy();
-      requestExitThen(() => {
-        resetAlertSession();
-        if (!navigatingRef.current) {
-          navigatingRef.current = true;
-          router.push('/delivery/active');
-        }
-      });
+      navigatingRef.current = true;
+      resetAlertSession();
+      // dismissTo collapses prior Active screens when possible so multi-accept
+      // does not leave stacked delivery routes fighting over selection.
+      router.dismissTo(deliveryActiveHref(orderId));
+      return true;
     },
     [
       accept,
       actionLocked,
-      activeDelivery,
       approvalStatus,
       available,
       current,
       deadlineAt,
-      exitRequested,
       handleOfferExpired,
       isCheckedIn,
       releaseBusy,
-      requestExitThen,
       resetAlertSession,
     ],
   );
 
-  const onDecline = useCallback(
-    (orderId: string) => {
-      if (actionLocked || exitRequested) return;
+  const confirmRejectRequest = useCallback(
+    (orderId: string): boolean => {
+      if (actionLocked) return false;
       const card = current;
-      if (!card || card.id !== orderId) return;
-      if (isPopupOnlyOrder(card)) return;
-      if (!available.some((order) => order.id === orderId)) return;
+      if (!card || card.id !== orderId) return false;
+      if (isPopupOnlyOrder(card)) return false;
+      if (!available.some((order) => order.id === orderId)) return false;
 
       setActionLocked(true);
       void stopIncomingOrderAlert();
@@ -434,74 +469,72 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
         return next;
       });
 
-      requestExitThen(() => {
+      runAfterExit(() => {
         setActionLocked(false);
         advanceQueue();
       });
+      return true;
     },
-    [
-      actionLocked,
-      advanceQueue,
-      available,
-      current,
-      decline,
-      exitRequested,
-      requestExitThen,
-    ],
+    [actionLocked, advanceQueue, available, current, decline, runAfterExit],
   );
 
-  const onDismiss = useCallback(() => {
-    if (actionLocked || exitRequested) return;
+  const dismissRequestWithoutAction = useCallback(() => {
+    if (actionLocked) return;
     void stopIncomingOrderAlert();
-    // Close only — does not decline/expire; order remains in New Orders if still available.
-    requestExitThen(() => {
+    runAfterExit(() => {
       setCurrent(null);
       currentRef.current = null;
+      setSheetVisible(false);
+      lastRoutedIdRef.current = null;
       advanceQueue();
     });
-  }, [actionLocked, advanceQueue, exitRequested, requestExitThen]);
-
-  const onViewAll = useCallback(() => {
-    void stopIncomingOrderAlert();
-    requestExitThen(() => {
-      resetAlertSession();
-      router.push('/orders/new');
-    });
-  }, [requestExitThen, resetAlertSession]);
-
-  const value = useMemo(
-    () => ({ triggerTestIncomingOrder }),
-    [triggerTestIncomingOrder],
-  );
+  }, [actionLocked, advanceQueue, runAfterExit]);
 
   const canAcceptShared =
     isCheckedIn &&
     approvalStatus === 'approved' &&
-    activeDelivery == null &&
     busyOrderId == null &&
     current != null &&
     !isPopupOnlyOrder(current) &&
-    !exitRequested &&
-    deadlineAt > 0;
+    !actionLocked;
+
+  const canRejectShared =
+    current != null &&
+    !isPopupOnlyOrder(current) &&
+    !actionLocked &&
+    busyOrderId == null;
+
+  const value = useMemo(
+    () => ({
+      triggerTestIncomingOrder,
+      openNextPendingRequest,
+      activeRequestOrderId: current?.id ?? null,
+      requestPresentationKey: presentationKey,
+      requestBusy: busyOrderId != null || actionLocked,
+      canAcceptRequest: canAcceptShared,
+      canRejectRequest: canRejectShared,
+      confirmAcceptRequest,
+      confirmRejectRequest,
+      dismissRequestWithoutAction,
+    }),
+    [
+      triggerTestIncomingOrder,
+      openNextPendingRequest,
+      current?.id,
+      presentationKey,
+      busyOrderId,
+      actionLocked,
+      canAcceptShared,
+      canRejectShared,
+      confirmAcceptRequest,
+      confirmRejectRequest,
+      dismissRequestWithoutAction,
+    ],
+  );
 
   return (
     <IncomingOrderAlertContext.Provider value={value}>
       {children}
-      <IncomingOrderPopup
-        visible={sheetVisible && current != null}
-        order={current}
-        presentationKey={presentationKey}
-        deadlineAt={deadlineAt}
-        busy={busyOrderId != null || actionLocked}
-        canAccept={canAcceptShared}
-        disableActionsForPopupOnly
-        exitRequested={exitRequested}
-        onAccept={onAccept}
-        onDecline={onDecline}
-        onDismiss={onDismiss}
-        onViewAll={onViewAll}
-        onExitComplete={onExitComplete}
-      />
     </IncomingOrderAlertContext.Provider>
   );
 }
