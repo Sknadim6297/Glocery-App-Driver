@@ -12,6 +12,7 @@ import {
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { INCOMING_ORDER_ALERT_MS } from '@/constants/incomingOrderAlert';
+import { useAppSettings } from '@/context/AppSettingsContext';
 import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import {
@@ -73,6 +74,7 @@ function sameIdList(a: string[], b: string[]): boolean {
  */
 export function IncomingOrderAlertProvider({ children }: { children: ReactNode }) {
   const { isCheckedIn, approvalStatus } = useDemoDuty();
+  const { notifications } = useAppSettings();
   const {
     available,
     busyOrderId,
@@ -168,9 +170,12 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       exitInFlightRef.current = false;
       navigatingRef.current = false;
 
-      void playIncomingOrderAlert();
+      void playIncomingOrderAlert({
+        sound: notifications.soundEnabled,
+        vibration: notifications.vibrationEnabled,
+      });
     },
-    [sheetVisible],
+    [notifications.soundEnabled, notifications.vibrationEnabled, sheetVisible],
   );
 
   // Navigate only after current + sheetVisible have committed.
@@ -306,6 +311,8 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
 
   useEffect(() => {
     if (!isCheckedIn || approvalStatus !== 'approved') return;
+    // Respect Settings → Notifications → New order alerts for automatic popups.
+    if (!notifications.newOrders) return;
     if (sheetVisible || current != null) return;
     if (queue.length === 0) return;
 
@@ -333,6 +340,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     current,
     isCheckedIn,
     approvalStatus,
+    notifications.newOrders,
     lookupSharedOrder,
     presentOrder,
   ]);

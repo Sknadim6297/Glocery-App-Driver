@@ -19,6 +19,7 @@ import { FormInput } from '@/components/ui/FormInput';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoSession } from '@/context/DemoSessionContext';
+import { blurActiveElement } from '@/utils/blurActiveElement';
 import { getIndiaMobileError, isValidIndiaMobile, sanitizeIndiaMobile } from '@/utils/phoneValidation';
 
 const heroImage = require('@/assets/images/onboarding/login-hero.png');
@@ -39,6 +40,7 @@ export default function LoginScreen() {
   const heroHeight = Math.max(Math.round(height * (compact ? 0.42 : 0.46)), 240);
 
   function goWelcome() {
+    blurActiveElement();
     router.replace('/welcome');
   }
 
@@ -53,6 +55,7 @@ export default function LoginScreen() {
     if (!isValidIndiaMobile(nationalNumber)) return;
 
     navigatingRef.current = true;
+    blurActiveElement();
     router.push('/otp');
     setTimeout(() => {
       navigatingRef.current = false;
@@ -78,6 +81,8 @@ export default function LoginScreen() {
               style={styles.heroImage}
               contentFit="cover"
               contentPosition={{ top: '12%', left: '50%' }}
+              priority="high"
+              loading="eager"
               accessible={false}
               importantForAccessibility="no"
             />

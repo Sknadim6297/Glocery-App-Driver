@@ -1,117 +1,147 @@
-import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import {
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { router, type Href } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ActionButton } from '@/components/ui/ActionButton';
-import {
-  SUPPORT_CATEGORIES,
-  SUPPORT_DESK,
-  SUPPORT_FAQS,
-  type SupportCategoryId,
-} from '@/constants/supportDemo';
+import { SUPPORT_DESK, type SupportCategoryId } from '@/constants/supportDemo';
 import { buildTelUrl, isValidPhone } from '@/constants/dashboardDemo';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { useAppSettings } from '@/context/AppSettingsContext';
 
 type SupportPanelProps = {
   storeName?: string;
 };
 
+const CATEGORY_ICONS: Record<SupportCategoryId, keyof typeof MaterialCommunityIcons.glyphMap> = {
+  delivery: 'truck-delivery-outline',
+  payments: 'cash-multiple',
+  account: 'account-outline',
+  duty: 'storefront-outline',
+  app: 'cellphone',
+};
+
 /**
- * Help & Support desk — professional partner assistance UI.
+ * Help & Support desk — compact partner assistance UI.
  * Call Support only when a verified phone is configured.
  */
 export function SupportPanel({ storeName }: SupportPanelProps) {
+  const { copy, supportTickets, raiseSupportRequest } = useAppSettings();
   const [category, setCategory] = useState<SupportCategoryId | 'all'>('all');
-  const [openFaqId, setOpenFaqId] = useState<string | null>(SUPPORT_FAQS[0]?.id ?? null);
+  const [openFaqId, setOpenFaqId] = useState<string | null>(copy.faqs[0]?.id ?? null);
   const [ticketHint, setTicketHint] = useState<string | null>(null);
   const [callHint, setCallHint] = useState<string | null>(null);
 
   const canCall = isValidPhone(SUPPORT_DESK.phone);
 
   const faqs = useMemo(() => {
-    if (category === 'all') return SUPPORT_FAQS;
-    return SUPPORT_FAQS.filter((item) => item.category === category);
-  }, [category]);
+    if (category === 'all') return copy.faqs;
+    return copy.faqs.filter((item) => item.category === category);
+  }, [category, copy.faqs]);
+
+  useEffect(() => {
+    if (faqs.length === 0) {
+      setOpenFaqId(null);
+      return;
+    }
+    if (!faqs.some((item) => item.id === openFaqId)) {
+      setOpenFaqId(faqs[0]?.id ?? null);
+    }
+  }, [faqs, openFaqId]);
 
   async function onCallSupport() {
     setCallHint(null);
     if (!canCall || !SUPPORT_DESK.phone) {
-      setCallHint('Support phone number is unavailable. Use a request below or visit your store desk.');
+      setCallHint(copy.support.callUnavailableHint);
       return;
     }
     const url = buildTelUrl(SUPPORT_DESK.phone);
     if (!url) {
-      setCallHint('Support phone number is unavailable.');
+      setCallHint(copy.support.callUnavailableHint);
       return;
     }
     try {
       const canOpen = await Linking.canOpenURL(url);
       if (!canOpen) {
-        setCallHint('Could not open the phone dialer.');
+        setCallHint(copy.support.dialerFailed);
         return;
       }
       await Linking.openURL(url);
     } catch {
-      setCallHint('Could not open the phone dialer.');
+      setCallHint(copy.support.dialerFailed);
     }
   }
 
   function onRaiseRequest(label: string) {
-    setTicketHint(
-      `Request noted: ${label}. Share details with your store desk during the next check-in if needed.`,
-    );
+    raiseSupportRequest(label);
+    setTicketHint(copy.support.ticketNoted(label));
   }
 
   return (
     <View style={styles.root} testID="support-panel">
       <View style={styles.hero}>
-        <Text style={styles.heroEyebrow}>{SUPPORT_DESK.title}</Text>
-        <Text style={styles.heroTitle}>Partner support</Text>
-        <Text style={styles.heroBody}>
-          Duty, delivery, COD and account help for your MayapurBazaar shift.
-        </Text>
+        <View style={styles.heroTop}>
+          <View style={styles.heroBadge}>
+            <MaterialCommunityIcons name="headset" size={16} color={colors.ink} />
+          </View>
+          <View style={styles.heroCopy}>
+            <Text style={styles.heroEyebrow}>{copy.support.heroEyebrow}</Text>
+            <Text style={styles.heroTitle}>{copy.support.heroTitle}</Text>
+          </View>
+        </View>
+        <Text style={styles.heroBody}>{copy.support.heroBody}</Text>
         {storeName ? (
-          <Text style={styles.heroStore} numberOfLines={1}>
-            Assigned store · {storeName}
-          </Text>
+          <View style={styles.storeChip}>
+            <MaterialCommunityIcons name="storefront-outline" size={14} color={colors.primaryInk} />
+            <Text style={styles.storeChipText} numberOfLines={1}>
+              {storeName}
+            </Text>
+          </View>
         ) : null}
 
-        <View style={styles.hoursRow}>
-          <View style={styles.hoursBlock}>
-            <Text style={styles.hoursLabel}>Desk hours</Text>
-            <Text style={styles.hoursValue}>{SUPPORT_DESK.hours}</Text>
+        <View style={styles.metaRow}>
+          <View style={styles.metaItem}>
+            <Text style={styles.metaLabel}>{copy.support.deskHours}</Text>
+            <Text style={styles.metaValue}>{SUPPORT_DESK.hours}</Text>
           </View>
-          <View style={styles.hoursRule} />
-          <View style={styles.hoursBlock}>
-            <Text style={styles.hoursLabel}>Response</Text>
-            <Text style={styles.hoursValue}>{SUPPORT_DESK.responseHint}</Text>
+          <View style={styles.metaDivider} />
+          <View style={styles.metaItem}>
+            <Text style={styles.metaLabel}>{copy.support.response}</Text>
+            <Text style={styles.metaValue}>{SUPPORT_DESK.responseHint}</Text>
           </View>
         </View>
       </View>
 
-      <View style={styles.actions}>
-        <ActionButton
-          label={canCall ? 'Call Support' : 'Number unavailable'}
-          variant="primary"
-          flex
+      <View style={styles.actionRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={canCall ? copy.support.callSupport : copy.support.numberUnavailable}
+          accessibilityState={{ disabled: !canCall }}
           disabled={!canCall}
-          onPress={onCallSupport}
-          testID="support-call"
-          style={styles.actionPrimaryGrow}
-        />
-        <ActionButton
-          label="FAQs"
-          variant="secondary"
-          flex
+          onPress={() => void onCallSupport()}
+          style={({ pressed }) => [
+            styles.actionPrimary,
+            !canCall && styles.actionDisabled,
+            pressed && canCall && styles.pressed,
+          ]}
+          testID="support-call">
+          <MaterialCommunityIcons
+            name="phone"
+            size={16}
+            color={canCall ? colors.ink : colors.textSecondary}
+          />
+          <Text style={[styles.actionPrimaryText, !canCall && styles.actionDisabledText]}>
+            {canCall ? copy.support.callSupport : copy.support.numberUnavailable}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={copy.support.faqs}
           onPress={() => router.push('/faq')}
-          testID="support-open-faq"
-        />
+          style={({ pressed }) => [styles.actionSecondary, pressed && styles.pressed]}
+          testID="support-open-faq">
+          <MaterialCommunityIcons name="help-circle-outline" size={16} color={colors.ink} />
+          <Text style={styles.actionSecondaryText}>{copy.support.faqs}</Text>
+        </Pressable>
       </View>
 
       {callHint ? (
@@ -120,9 +150,23 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
         </Text>
       ) : null}
 
-      <Text style={styles.sectionTitle}>Quick help</Text>
-      <View style={styles.categoryGrid}>
-        {SUPPORT_CATEGORIES.map((item) => {
+      <Text style={styles.sectionTitle}>{copy.support.quickHelp}</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.categoryScroll}
+        testID="support-category-scroll">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: category === 'all' }}
+          onPress={() => setCategory('all')}
+          style={[styles.categoryChip, category === 'all' && styles.categoryChipOn]}
+          testID="support-category-all">
+          <Text style={[styles.categoryChipText, category === 'all' && styles.categoryChipTextOn]}>
+            All
+          </Text>
+        </Pressable>
+        {copy.categories.map((item) => {
           const active = category === item.id;
           return (
             <Pressable
@@ -132,42 +176,37 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
               accessibilityLabel={item.label}
               onPress={() => setCategory(active ? 'all' : item.id)}
               style={({ pressed }) => [
-                styles.categoryCard,
-                active && styles.categoryCardActive,
+                styles.categoryChip,
+                active && styles.categoryChipOn,
                 pressed && styles.pressed,
               ]}
               testID={`support-category-${item.id}`}>
-              <Text style={[styles.categoryLabel, active && styles.categoryLabelActive]}>
+              <MaterialCommunityIcons
+                name={CATEGORY_ICONS[item.id]}
+                size={14}
+                color={active ? colors.ink : colors.textSecondary}
+              />
+              <Text style={[styles.categoryChipText, active && styles.categoryChipTextOn]}>
                 {item.label}
-              </Text>
-              <Text style={styles.categoryDesc} numberOfLines={2}>
-                {item.description}
               </Text>
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
 
-      <View style={styles.requestCard}>
-        <Text style={styles.requestTitle}>Raise a request</Text>
-        <Text style={styles.requestBody}>
-          Choose a topic. Your store desk can follow up during the shift.
-        </Text>
-        <View style={styles.requestRow}>
-          {[
-            'Delivery stuck',
-            'COD dispute',
-            'App not refreshing',
-            'Account access',
-          ].map((label) => (
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{copy.support.raiseTitle}</Text>
+        <Text style={styles.cardBody}>{copy.support.raiseBody}</Text>
+        <View style={styles.topicWrap}>
+          {copy.support.requestTopics.map((label) => (
             <Pressable
               key={label}
               accessibilityRole="button"
               accessibilityLabel={`Raise request: ${label}`}
               onPress={() => onRaiseRequest(label)}
-              style={({ pressed }) => [styles.requestChip, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.topicChip, pressed && styles.pressed]}
               testID={`support-request-${label.replace(/\s+/g, '-').toLowerCase()}`}>
-              <Text style={styles.requestChipText}>{label}</Text>
+              <Text style={styles.topicChipText}>{label}</Text>
             </Pressable>
           ))}
         </View>
@@ -176,50 +215,84 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
             {ticketHint}
           </Text>
         ) : null}
+
+        <View style={styles.recentDivider} />
+        <Text style={styles.recentTitle}>{copy.support.recentRequests}</Text>
+        {supportTickets.length === 0 ? (
+          <Text style={styles.cardBody}>{copy.support.noRequests}</Text>
+        ) : (
+          supportTickets.slice(0, 4).map((ticket, index) => (
+            <View
+              key={ticket.id}
+              style={[styles.ticketRow, index > 0 && styles.ticketBorder]}
+              testID={`support-ticket-${ticket.id}`}>
+              <View style={styles.ticketCopy}>
+                <Text style={styles.ticketTopic} numberOfLines={1}>
+                  {ticket.topic}
+                </Text>
+                <Text style={styles.ticketMeta}>{ticket.createdAtLabel}</Text>
+              </View>
+              <Text style={styles.ticketStatus}>Noted</Text>
+            </View>
+          ))
+        )}
       </View>
 
       <View style={styles.faqHeader}>
-        <Text style={styles.sectionTitle}>Common questions</Text>
+        <Text style={styles.sectionTitle}>{copy.support.commonQuestions}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Show all FAQs"
+          accessibilityLabel={copy.support.showAll}
           onPress={() => setCategory('all')}
           hitSlop={8}>
-          <Text style={styles.showAll}>{category === 'all' ? `${faqs.length} topics` : 'Show all'}</Text>
+          <Text style={styles.showAll}>
+            {category === 'all' ? copy.support.topicsCount(faqs.length) : copy.support.showAll}
+          </Text>
         </Pressable>
       </View>
 
       <View style={styles.faqList}>
-        {faqs.map((item, index) => {
-          const open = openFaqId === item.id;
-          return (
-            <View
-              key={item.id}
-              style={[styles.faqItem, index < faqs.length - 1 && styles.faqBorder]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: open }}
-                accessibilityLabel={item.question}
-                onPress={() => setOpenFaqId(open ? null : item.id)}
-                style={({ pressed }) => [styles.faqQuestionRow, pressed && styles.pressed]}
-                testID={`support-faq-${item.id}`}>
-                <Text style={styles.faqQuestion}>{item.question}</Text>
-                <Text style={styles.faqChevron}>{open ? '−' : '+'}</Text>
-              </Pressable>
-              {open ? <Text style={styles.faqAnswer}>{item.answer}</Text> : null}
-            </View>
-          );
-        })}
+        {faqs.length === 0 ? (
+          <Text style={styles.emptyFaq}>No questions in this topic.</Text>
+        ) : (
+          faqs.map((item, index) => {
+            const open = openFaqId === item.id;
+            return (
+              <View
+                key={item.id}
+                style={[styles.faqItem, index < faqs.length - 1 && styles.faqBorder]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: open }}
+                  accessibilityLabel={item.question}
+                  onPress={() => setOpenFaqId(open ? null : item.id)}
+                  style={({ pressed }) => [styles.faqQuestionRow, pressed && styles.pressed]}
+                  testID={`support-faq-${item.id}`}>
+                  <Text style={styles.faqQuestion}>{item.question}</Text>
+                  <MaterialCommunityIcons
+                    name={open ? 'minus' : 'plus'}
+                    size={18}
+                    color={colors.textSecondary}
+                  />
+                </Pressable>
+                {open ? <Text style={styles.faqAnswer}>{item.answer}</Text> : null}
+              </View>
+            );
+          })
+        )}
       </View>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Go to settings"
-        onPress={() => router.push('/settings')}
+        accessibilityLabel={copy.support.appSettings}
+        onPress={() => router.push('/settings/' as Href)}
         style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]}
         testID="support-settings">
-        <Text style={styles.linkLabel}>App settings</Text>
-        <Text style={styles.linkArrow}>›</Text>
+        <View style={styles.linkLeft}>
+          <MaterialCommunityIcons name="cog-outline" size={18} color={colors.ink} />
+          <Text style={styles.linkLabel}>{copy.support.appSettings}</Text>
+        </View>
+        <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textSecondary} />
       </Pressable>
     </View>
   );
@@ -227,200 +300,268 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
 
 const styles = StyleSheet.create({
   root: {
-    gap: space.md,
+    gap: space.lg,
   },
   hero: {
-    backgroundColor: colors.ink,
+    backgroundColor: colors.white,
     borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.sm,
+    ...shadow.soft,
   },
-  heroEyebrow: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
-    color: 'rgba(255,255,255,0.55)',
-  },
-  heroTitle: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.title.size,
-    lineHeight: typeScale.title.line,
-    color: colors.white,
-  },
-  actionPrimaryGrow: {
-    flex: 1.2,
-  },
-  heroBody: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: 'rgba(255,255,255,0.72)',
-  },
-  heroStore: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.caption.size,
-    color: colors.primary,
-  },
-  hoursRow: {
-    marginTop: space.sm,
+  heroTop: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: radii.xs,
-    paddingVertical: space.md,
+    alignItems: 'center',
+    gap: space.md,
   },
-  hoursBlock: {
-    flex: 1,
-    paddingHorizontal: space.md,
-    gap: 4,
-  },
-  hoursRule: {
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-  },
-  hoursLabel: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    color: 'rgba(255,255,255,0.5)',
-  },
-  hoursValue: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.white,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: space.sm,
-  },
-  actionPrimary: {
-    flex: 1.15,
-    minHeight: 48,
-    borderRadius: radii.xs,
+  heroBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: space.md,
   },
-  actionPrimaryDisabled: {
-    backgroundColor: colors.softBackground,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  actionPrimaryText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.ink,
-  },
-  actionPrimaryTextDisabled: {
-    color: colors.textSecondary,
-    fontFamily: fonts.semibold,
-  },
-  actionSecondary: {
+  heroCopy: {
     flex: 1,
-    minHeight: 48,
-    borderRadius: radii.xs,
-    backgroundColor: colors.white,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: space.md,
+    minWidth: 0,
+    gap: 2,
   },
-  actionSecondaryText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.ink,
-  },
-  hint: {
+  heroEyebrow: {
     fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
-    color: colors.primaryInk,
+    fontSize: typeScale.micro.size,
+    color: colors.textSecondary,
   },
-  sectionTitle: {
-    marginTop: space.xs,
+  heroTitle: {
     fontFamily: fonts.extrabold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.ink,
   },
-  categoryGrid: {
+  heroBody: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
+  },
+  storeChip: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 28,
+    paddingHorizontal: space.sm,
+    borderRadius: radii.pill,
+    backgroundColor: colors.softYellow,
+  },
+  storeChipText: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.micro.size,
+    color: colors.primaryInk,
+    maxWidth: 220,
+  },
+  metaRow: {
+    marginTop: space.xs,
+    flexDirection: 'row',
+    backgroundColor: colors.softBackground,
+    borderRadius: radii.xs,
+    paddingVertical: space.sm,
+  },
+  metaItem: {
+    flex: 1,
+    paddingHorizontal: space.md,
+    gap: 2,
+  },
+  metaDivider: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border,
+  },
+  metaLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 12,
+    color: colors.textSecondary,
+  },
+  metaValue: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.ink,
+  },
+  actionRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.sm,
   },
-  categoryCard: {
-    width: '48%',
-    flexGrow: 1,
-    minWidth: '46%',
-    backgroundColor: colors.white,
-    borderRadius: radii.xs,
+  actionPrimary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: space.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: space.md,
-    gap: 4,
-    minHeight: 88,
-  },
-  categoryCardActive: {
-    backgroundColor: '#FFF8D6',
     borderColor: colors.primaryDark,
   },
-  categoryLabel: {
+  actionPrimaryText: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.caption.size,
+    color: colors.ink,
+  },
+  actionSecondary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: space.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+  },
+  actionSecondaryText: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    color: colors.ink,
+  },
+  actionDisabled: {
+    backgroundColor: colors.softBackground,
+    borderColor: colors.borderSubtle,
+  },
+  actionDisabledText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.semibold,
+  },
+  hint: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: colors.primaryInk,
+    marginTop: -space.sm,
+  },
+  sectionTitle: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
+    color: colors.ink,
+  },
+  categoryScroll: {
+    gap: space.sm,
+    paddingRight: space.sm,
+  },
+  categoryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 34,
+    paddingHorizontal: space.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+  },
+  categoryChipOn: {
+    backgroundColor: colors.softYellow,
+    borderColor: colors.primaryDark,
+  },
+  categoryChipText: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    color: colors.textSecondary,
+  },
+  categoryChipTextOn: {
+    color: colors.ink,
+  },
+  card: {
+    backgroundColor: colors.white,
+    borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    padding: space.lg,
+    gap: space.sm,
+  },
+  cardTitle: {
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
     color: colors.ink,
   },
-  categoryLabelActive: {
-    color: colors.primaryInk,
-  },
-  categoryDesc: {
+  cardBody: {
     fontFamily: fonts.regular,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
   },
-  requestCard: {
-    backgroundColor: colors.white,
-    borderRadius: radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: space.lg,
-    gap: space.sm,
-  },
-  requestTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.label.size,
-    color: colors.ink,
-  },
-  requestBody: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.textSecondary,
-  },
-  requestRow: {
+  topicWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.sm,
     marginTop: space.xs,
   },
-  requestChip: {
-    minHeight: 36,
+  topicChip: {
+    minHeight: 32,
     paddingHorizontal: space.md,
     borderRadius: radii.pill,
     backgroundColor: colors.softBackground,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  requestChipText: {
+  topicChipText: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
     color: colors.ink,
   },
   ticketHint: {
-    marginTop: space.xs,
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.onlineTitle,
+  },
+  recentDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.borderSubtle,
+    marginTop: space.xs,
+  },
+  recentTitle: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    color: colors.textSecondary,
+  },
+  ticketRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.sm,
+  },
+  ticketBorder: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+  },
+  ticketCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  ticketTopic: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    color: colors.ink,
+  },
+  ticketMeta: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.micro.size,
+    color: colors.textSecondary,
+  },
+  ticketStatus: {
+    fontFamily: fonts.semibold,
+    fontSize: 10,
+    color: colors.primaryInk,
+    backgroundColor: colors.softYellow,
+    overflow: 'hidden',
+    paddingHorizontal: space.sm,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
   },
   faqHeader: {
     flexDirection: 'row',
@@ -432,14 +573,20 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
     color: colors.primaryInk,
-    marginBottom: 2,
+    marginBottom: 1,
   },
   faqList: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     overflow: 'hidden',
+  },
+  emptyFaq: {
+    padding: space.lg,
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: colors.textSecondary,
   },
   faqItem: {
     paddingHorizontal: space.lg,
@@ -447,13 +594,13 @@ const styles = StyleSheet.create({
   },
   faqBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E6E6E6',
+    borderBottomColor: colors.borderSubtle,
   },
   faqQuestionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    minHeight: 44,
+    minHeight: 40,
   },
   faqQuestion: {
     flex: 1,
@@ -462,42 +609,35 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.label.line,
     color: colors.ink,
   },
-  faqChevron: {
-    fontFamily: fonts.extrabold,
-    fontSize: 20,
-    color: colors.textSecondary,
-    width: 20,
-    textAlign: 'center',
-  },
   faqAnswer: {
     marginTop: space.sm,
     fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
   },
   linkRow: {
-    minHeight: 52,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: colors.white,
-    borderRadius: radii.xs,
+    borderRadius: radii.sm,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     paddingHorizontal: space.lg,
+  },
+  linkLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
   },
   linkLabel: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,
     color: colors.ink,
   },
-  linkArrow: {
-    fontFamily: fonts.extrabold,
-    fontSize: 22,
-    color: colors.textSecondary,
-  },
   pressed: {
-    opacity: 0.86,
+    opacity: 0.88,
   },
 });

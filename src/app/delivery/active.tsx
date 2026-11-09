@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   BackHandler,
   Linking,
@@ -61,7 +61,6 @@ import {
   listActiveOrderItems,
   resolveCustomerOrderAmountLabel,
   resolveDeliveryPickupBoxNumber,
-  resolveDeliveryPickupTableLabel,
   resolvePickupNote,
 } from '@/orders/mockDeliveryServices';
 import {
@@ -613,13 +612,9 @@ export default function ActiveDeliveryScreen() {
 
       <ReportDeliveryIssueModal
         visible={confirmIssue}
-        orderId={activeDelivery?.id ?? ''}
-        dropoff={activeDelivery?.dropoff ?? ''}
-        customerName={activeDelivery?.customerName}
         payment={activeDelivery?.payment}
         collectAmount={activeDelivery?.collectAmount}
         title="Undelivered"
-        selectBody="Select why delivery could not be completed. Reporting does not remove the order — retry or return next."
         onCancel={() => setConfirmIssue(false)}
         onConfirm={onReportIssue}
       />
@@ -705,7 +700,6 @@ function ActiveDeliveryBody({
   const showArrivalConfirm = !issue && !returnFlow && delivery.stage === 'arrived_customer';
   const pickupVerified = isPickupVerifiedPreview(delivery);
   const boxNumber = resolveDeliveryPickupBoxNumber(delivery);
-  const tableLabel = resolveDeliveryPickupTableLabel(delivery);
   const customerDetailsUnlocked = canRevealCustomerDeliveryDetails(delivery);
   const customerDirectionsEnabled = canOpenCustomerDirections(delivery);
   const packedItems = listActiveOrderItems(delivery);
@@ -766,50 +760,46 @@ function ActiveDeliveryBody({
           </Text>
         </View>
         <ProgressSegments stage={delivery.stage} />
-        <View style={styles.hairline} />
-
-        <LocationBlock
-          kind="pickup"
-          title={delivery.pickup}
-          subtitle="Pickup location"
-          address={delivery.pickupAddress}
-          onDirections={() => onDirections(delivery.pickupAddress || delivery.pickup)}
-          onCall={storeDial.ok ? onCallStore : undefined}
-          callTestID="active-call-store"
-          directionsTestID="active-directions-pickup"
-        />
       </View>
 
       {showPickupGate ? (
-        <View style={styles.panel} testID="active-pickup-gate">
-          <View style={styles.progressHeader}>
-            <Text style={styles.panelTitle}>Store pickup</Text>
-            <Text style={styles.progressStep} testID="active-pickup-status">
+        <View style={styles.pickupCard} testID="active-pickup-gate">
+          <View style={styles.pickupHeader}>
+            <Text style={styles.pickupTitle}>Store pickup</Text>
+            <Text style={styles.pickupBadge} testID="active-pickup-status">
               Required
             </Text>
           </View>
-          <Text style={styles.bagGateHint} testID="active-pickup-table">
-            {tableLabel} · Order #{delivery.id}
-          </Text>
-          <Text style={styles.boxNumberHero} testID="active-pickup-box-number">
-            {boxNumber || '————'}
-          </Text>
-          <Text style={styles.bagGateHint} testID="active-pickup-instructions">
-            Locate this box, then scan the pickup QR or enter the 4-digit pickup code.
+          <View style={styles.pickupRow}>
+            <View style={styles.pickupBoxWrap}>
+              <Text style={styles.pickupBoxLabel}>Box</Text>
+              <Text style={styles.pickupBoxNumber} testID="active-pickup-box-number">
+                {boxNumber || '————'}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Scan QR or enter pickup code"
+              disabled={locked}
+              onPress={onScanPickup}
+              style={({ pressed }) => [
+                styles.pickupScanBtn,
+                locked && styles.btnDisabled,
+                pressed && !locked && styles.pressed,
+              ]}
+              testID="active-scan-pickup">
+              <MaterialCommunityIcons name="qrcode-scan" size={16} color={colors.ink} />
+              <Text style={styles.pickupScanText}>Scan</Text>
+            </Pressable>
+          </View>
+          <Text style={styles.pickupHint} testID="active-pickup-instructions">
+            Find this box, then scan QR or enter the 4-digit code.
           </Text>
           {pickupNote ? (
-            <Text style={styles.bagGateHint} testID="active-pickup-note">
+            <Text style={styles.pickupHint} testID="active-pickup-note">
               {pickupNote}
             </Text>
           ) : null}
-          <ActionButton
-            label="Scan QR / Enter Code"
-            variant="secondary"
-            disabled={locked}
-            onPress={onScanPickup}
-            testID="active-scan-pickup"
-            style={styles.bagGateCta}
-          />
         </View>
       ) : null}
 
@@ -827,66 +817,64 @@ function ActiveDeliveryBody({
 
         {customerDetailsUnlocked ? (
           <>
-            <View style={styles.deliverToHeader}>
-              <Text style={styles.deliverToLabel}>DELIVER TO</Text>
-              <PinGlyph />
-            </View>
-            <Text style={styles.customerName} numberOfLines={1} testID="active-customer-name">
-              {customerName}
-            </Text>
-            <Text style={styles.customerAddress} numberOfLines={3} testID="active-customer-address">
-              {delivery.dropoff}
-            </Text>
-
-            <View style={styles.customerActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  customerDial.ok ? 'Call customer' : 'Customer number unavailable'
-                }
-                accessibilityState={{ disabled: !customerDial.ok }}
-                disabled={!customerDial.ok}
-                onPress={onCallCustomer}
-                style={({ pressed }) => [
-                  styles.callCustomerBtn,
-                  !customerDial.ok && styles.callCustomerBtnDisabled,
-                  pressed && customerDial.ok && styles.pressed,
-                ]}
-                testID="active-call-customer">
-                <PhoneGlyph />
-                <Text
-                  style={[
-                    styles.callCustomerBtnText,
-                    !customerDial.ok && styles.callCustomerBtnTextDisabled,
-                  ]}>
-                  {customerDial.ok ? 'Call Customer' : 'Number unavailable'}
+            <Text style={styles.deliverToLabel}>DELIVER TO</Text>
+            <View style={styles.customerRow}>
+              <View style={styles.customerCopy}>
+                <Text style={styles.customerName} numberOfLines={1} testID="active-customer-name">
+                  {customerName}
                 </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  customerDirectionsEnabled
-                    ? 'Directions to delivery address'
-                    : 'Customer directions unlock after you accept'
-                }
-                accessibilityState={{ disabled: !customerDirectionsEnabled }}
-                disabled={!customerDirectionsEnabled}
-                onPress={() => onDirections(delivery.dropoff)}
-                style={({ pressed }) => [
-                  styles.directionsBtn,
-                  !customerDirectionsEnabled && styles.callCustomerBtnDisabled,
-                  pressed && customerDirectionsEnabled && styles.pressed,
-                ]}
-                testID="active-directions-dropoff">
-                <NavGlyph />
                 <Text
-                  style={[
-                    styles.directionsBtnText,
-                    !customerDirectionsEnabled && styles.callCustomerBtnTextDisabled,
-                  ]}>
-                  Directions
+                  style={styles.customerAddress}
+                  numberOfLines={3}
+                  testID="active-customer-address">
+                  {delivery.dropoff}
                 </Text>
-              </Pressable>
+              </View>
+              <View style={styles.customerIconActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    customerDial.ok ? 'Call customer' : 'Customer number unavailable'
+                  }
+                  accessibilityState={{ disabled: !customerDial.ok }}
+                  disabled={!customerDial.ok}
+                  onPress={onCallCustomer}
+                  style={({ pressed }) => [
+                    styles.customerIconBtn,
+                    styles.customerIconBtnPrimary,
+                    !customerDial.ok && styles.customerIconBtnDisabled,
+                    pressed && customerDial.ok && styles.pressed,
+                  ]}
+                  testID="active-call-customer">
+                  <MaterialCommunityIcons
+                    name="phone"
+                    size={18}
+                    color={customerDial.ok ? colors.ink : colors.textSecondary}
+                  />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    customerDirectionsEnabled
+                      ? 'Directions to delivery address'
+                      : 'Customer directions unlock after you accept'
+                  }
+                  accessibilityState={{ disabled: !customerDirectionsEnabled }}
+                  disabled={!customerDirectionsEnabled}
+                  onPress={() => onDirections(delivery.dropoff)}
+                  style={({ pressed }) => [
+                    styles.customerIconBtn,
+                    !customerDirectionsEnabled && styles.customerIconBtnDisabled,
+                    pressed && customerDirectionsEnabled && styles.pressed,
+                  ]}
+                  testID="active-directions-dropoff">
+                  <MaterialCommunityIcons
+                    name="navigation-variant"
+                    size={18}
+                    color={customerDirectionsEnabled ? colors.ink : colors.textSecondary}
+                  />
+                </Pressable>
+              </View>
             </View>
             {delivery.contactHistory && delivery.contactHistory.length > 0 ? (
               <View style={styles.callHistory} testID="active-call-history">
@@ -915,16 +903,62 @@ function ActiveDeliveryBody({
         )}
       </View>
 
-      <View style={styles.panel}>
-        <Text style={styles.panelTitle}>Order information</Text>
-        <View style={styles.infoGrid}>
-          <InfoCell label="Items" value={`${delivery.itemCount} items`} />
-          <InfoCell label="Payment" value={delivery.payment} />
+      <View style={styles.compactCard} testID="active-order-meta">
+        <View style={styles.metaChips}>
+          <View style={styles.metaChip} testID="active-meta-items">
+            <Text style={styles.metaChipValue}>{delivery.itemCount}</Text>
+            <Text style={styles.metaChipLabel}>items</Text>
+          </View>
+          <View style={styles.metaChip} testID="active-meta-pay">
+            <Text style={styles.metaChipValue}>{delivery.payment}</Text>
+            <Text style={styles.metaChipLabel}>payment</Text>
+          </View>
           {showCod ? (
-            <InfoCell label="Collect (COD)" value={delivery.collectAmount!} emphasize />
+            <View style={[styles.metaChip, styles.metaChipCollect]} testID="active-meta-collect">
+              <Text style={[styles.metaChipValue, styles.metaChipValueCollect]}>
+                {delivery.collectAmount}
+              </Text>
+              <Text style={styles.metaChipLabel}>collect</Text>
+            </View>
           ) : null}
-          {delivery.payout ? (
-            <InfoCell label="Driver earnings" value={delivery.payout} />
+        </View>
+
+        <View style={styles.quickRow}>
+          {storeDial.ok ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Call Store"
+              onPress={onCallStore}
+              style={({ pressed }) => [styles.quickChip, pressed && styles.pressed]}
+              testID="active-call-store-action">
+              <MaterialCommunityIcons name="cellphone" size={15} color={colors.ink} />
+              <Text style={styles.quickChipText}>Store</Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Support"
+            onPress={() => router.push('/support')}
+            style={({ pressed }) => [styles.quickChip, pressed && styles.pressed]}
+            testID="active-support">
+            <MaterialCommunityIcons name="headset" size={15} color={colors.ink} />
+            <Text style={styles.quickChipText}>Support</Text>
+          </Pressable>
+          {showReportIssue ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Undelivered"
+              disabled={locked}
+              onPress={onReportIssue}
+              style={({ pressed }) => [
+                styles.quickChipDanger,
+                locked && styles.btnDisabled,
+                pressed && !locked && styles.pressed,
+              ]}
+              testID="active-undelivered">
+              <MaterialCommunityIcons name="close-circle-outline" size={15} color={colors.danger} />
+              <Text style={styles.quickChipDangerText}>Undelivered</Text>
+            </Pressable>
           ) : null}
         </View>
       </View>
@@ -1040,45 +1074,6 @@ function ActiveDeliveryBody({
         </View>
       ) : null}
 
-      <View style={styles.panel}>
-        <Text style={styles.panelTitle}>Quick actions</Text>
-        <View style={styles.actionsRow}>
-          {storeDial.ok ? (
-            <ActionTile
-              label="Call Store"
-              testID="active-call-store-action"
-              onPress={onCallStore}
-              icon={<PhoneGlyph />}
-            />
-          ) : null}
-          <ActionTile
-            label="Support"
-            testID="active-support"
-            onPress={() => router.push('/support')}
-            icon={<SupportGlyph />}
-          />
-        </View>
-        {showReportIssue ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Undelivered"
-            disabled={locked}
-            onPress={onReportIssue}
-            style={({ pressed }) => [
-              styles.reportIssueBtn,
-              locked && styles.btnDisabled,
-              pressed && !locked && styles.pressed,
-            ]}
-            testID="active-undelivered">
-            <Text style={styles.reportIssueBtnText}>Undelivered</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      <View style={styles.footerMeta}>
-        <Text style={styles.footerMetaText}>Payment: {delivery.payment}</Text>
-        <Text style={styles.footerMetaText}>{delivery.itemCount} items</Text>
-      </View>
     </>
   );
 }
@@ -1112,66 +1107,6 @@ function ProgressSegments({ stage }: { stage: DeliveryStage }) {
   );
 }
 
-function LocationBlock({
-  kind,
-  title,
-  subtitle,
-  address,
-  onDirections,
-  onCall,
-  callTestID,
-  directionsTestID,
-}: {
-  kind: 'pickup' | 'dropoff';
-  title: string;
-  subtitle?: string;
-  address: string;
-  onDirections: () => void;
-  onCall?: () => void;
-  callTestID: string;
-  directionsTestID: string;
-}) {
-  return (
-    <View style={styles.locationBlock} testID={`active-location-${kind}`}>
-      <View style={styles.locationIcon}>
-        {kind === 'pickup' ? <StoreGlyph /> : <PinGlyph />}
-      </View>
-      <View style={styles.locationCopy}>
-        <Text
-          style={styles.locationTitle}
-          numberOfLines={1}
-          testID={kind === 'pickup' ? 'active-store-name' : 'active-dropoff-title'}>
-          {title}
-        </Text>
-        {subtitle ? <Text style={styles.locationSub}>{subtitle}</Text> : null}
-        <Text style={styles.locationAddress} numberOfLines={2}>
-          {address}
-        </Text>
-        {onCall ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={kind === 'pickup' ? 'Call store' : 'Call customer'}
-            onPress={onCall}
-            style={({ pressed }) => [styles.inlineCall, pressed && styles.pressed]}
-            testID={callTestID}>
-            <Text style={styles.inlineCallText}>
-              {kind === 'pickup' ? 'Call store' : 'Call customer'}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Directions to ${title}`}
-        onPress={onDirections}
-        style={({ pressed }) => [styles.dirIconBtn, pressed && styles.pressed]}
-        testID={directionsTestID}>
-        <NavGlyph />
-      </Pressable>
-    </View>
-  );
-}
-
 function InfoCell({
   label,
   value,
@@ -1186,32 +1121,6 @@ function InfoCell({
       <Text style={styles.infoLabel}>{label}</Text>
       <Text style={[styles.infoValue, emphasize && styles.infoValueEmphasize]}>{value}</Text>
     </View>
-  );
-}
-
-function ActionTile({
-  label,
-  onPress,
-  testID,
-  icon,
-}: {
-  label: string;
-  onPress: () => void;
-  testID: string;
-  icon: ReactNode;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [styles.actionTile, pressed && styles.pressed]}
-      testID={testID}>
-      <View style={styles.actionIcon}>{icon}</View>
-      <Text style={styles.actionLabel} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -1280,45 +1189,6 @@ function NavGlyph() {
     <View style={styles.glyph}>
       <MaterialCommunityIcons
         name="navigation-variant"
-        size={18}
-        color={colors.text}
-        accessibilityElementsHidden
-      />
-    </View>
-  );
-}
-
-function PhoneGlyph() {
-  return (
-    <View style={styles.glyph}>
-      <MaterialCommunityIcons
-        name="cellphone"
-        size={18}
-        color={colors.text}
-        accessibilityElementsHidden
-      />
-    </View>
-  );
-}
-
-function StoreGlyph() {
-  return (
-    <View style={styles.locGlyph}>
-      <MaterialCommunityIcons
-        name="storefront-outline"
-        size={18}
-        color={colors.text}
-        accessibilityElementsHidden
-      />
-    </View>
-  );
-}
-
-function PinGlyph() {
-  return (
-    <View style={styles.locGlyph}>
-      <MaterialCommunityIcons
-        name="map-marker-outline"
         size={18}
         color={colors.text}
         accessibilityElementsHidden
@@ -1440,24 +1310,85 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.label.line,
     color: colors.text,
   },
-  bagGateHint: {
-    fontFamily: fonts.regular,
+  pickupCard: {
+    backgroundColor: colors.white,
+    borderRadius: radii.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    gap: space.sm,
+  },
+  pickupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
+  pickupTitle: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.ink,
+  },
+  pickupBadge: {
+    fontFamily: fonts.semibold,
+    fontSize: 10,
+    lineHeight: 12,
+    color: colors.primaryInk,
+    backgroundColor: colors.softYellow,
+    overflow: 'hidden',
+    paddingHorizontal: space.sm,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+  },
+  pickupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  pickupBoxWrap: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: space.sm,
+  },
+  pickupBoxLabel: {
+    fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
   },
-  boxNumberHero: {
+  pickupBoxNumber: {
     fontFamily: fonts.extrabold,
-    fontSize: 36,
-    lineHeight: 44,
-    letterSpacing: 6,
-    color: colors.text,
-    textAlign: 'center',
-    marginVertical: space.xs,
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: 2,
+    color: colors.ink,
   },
-  bagGateCta: {
-    marginTop: space.sm,
-    alignSelf: 'stretch',
+  pickupScanBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: space.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.primaryDark,
+  },
+  pickupScanText: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.ink,
+  },
+  pickupHint: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
+    color: colors.textSecondary,
   },
   customerLocked: {
     gap: space.xs,
@@ -1501,76 +1432,22 @@ const styles = StyleSheet.create({
   segmentFilled: {
     backgroundColor: colors.primary,
   },
-  hairline: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-  },
-  locationBlock: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space.md,
-  },
-  locationIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    backgroundColor: colors.softBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  locationCopy: {
-    flex: 1,
-    gap: 2,
-    minWidth: 0,
-  },
-  locationTitle: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    lineHeight: typeScale.label.line,
-    color: colors.text,
-  },
-  locationSub: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: colors.textSecondary,
-  },
-  locationAddress: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.textSecondary,
-  },
-  inlineCall: {
-    alignSelf: 'flex-start',
-    marginTop: 4,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  inlineCallText: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.caption.size,
-    color: colors.primaryInk,
-  },
-  dirIconBtn: {
-    width: control.touch,
-    height: control.touch,
-    marginTop: -4,
-    marginRight: -8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deliverToHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   deliverToLabel: {
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
     lineHeight: typeScale.micro.line,
     color: colors.textSecondary,
     letterSpacing: 0.5,
+  },
+  customerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.md,
+  },
+  customerCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   customerName: {
     fontFamily: fonts.extrabold,
@@ -1583,12 +1460,31 @@ const styles = StyleSheet.create({
     fontSize: typeScale.body.size,
     lineHeight: typeScale.body.line,
     color: colors.textSecondary,
-    marginTop: -space.xs,
   },
-  customerActions: {
+  customerIconActions: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: space.sm,
-    marginTop: space.xs,
+    paddingTop: 2,
+  },
+  customerIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.softBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+  },
+  customerIconBtnPrimary: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primaryDark,
+  },
+  customerIconBtnDisabled: {
+    backgroundColor: colors.softBackground,
+    borderColor: colors.borderSubtle,
+    opacity: 0.55,
   },
   callHistory: {
     marginTop: space.sm,
@@ -1611,34 +1507,8 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.caption.line,
     color: colors.text,
   },
-  callCustomerBtn: {
-    flex: 1.15,
-    minHeight: 48,
-    borderRadius: radii.xs,
-    backgroundColor: colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.md,
-  },
-  callCustomerBtnDisabled: {
-    backgroundColor: colors.softBackground,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  callCustomerBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.ink,
-  },
-  callCustomerBtnTextDisabled: {
-    color: colors.textSecondary,
-    fontFamily: fonts.semibold,
-  },
   directionsBtn: {
-    flex: 1,
-    minHeight: 48,
+    minHeight: 44,
     borderRadius: radii.xs,
     backgroundColor: colors.softBackground,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1653,6 +1523,88 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
     color: colors.ink,
+  },
+  compactCard: {
+    backgroundColor: colors.white,
+    borderRadius: radii.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+    gap: space.md,
+  },
+  metaChips: {
+    flexDirection: 'row',
+    gap: space.sm,
+  },
+  metaChip: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.xs,
+    borderRadius: radii.xs,
+    backgroundColor: colors.softBackground,
+  },
+  metaChipCollect: {
+    backgroundColor: colors.onlineWash,
+  },
+  metaChipValue: {
+    fontFamily: fonts.extrabold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
+    color: colors.ink,
+  },
+  metaChipValueCollect: {
+    color: colors.onlineTitle,
+  },
+  metaChipLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 12,
+    color: colors.textSecondary,
+    textTransform: 'lowercase',
+  },
+  quickRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+  },
+  quickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 32,
+    paddingHorizontal: space.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.softBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+  },
+  quickChipText: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.ink,
+  },
+  quickChipDanger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 32,
+    paddingHorizontal: space.md,
+    borderRadius: radii.pill,
+    backgroundColor: '#FCECEE',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#F0C9CE',
+  },
+  quickChipDangerText: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.danger,
   },
   infoGrid: {
     flexDirection: 'row',
@@ -1679,38 +1631,6 @@ const styles = StyleSheet.create({
   infoValueEmphasize: {
     color: colors.primaryInk,
     fontFamily: fonts.extrabold,
-  },
-  actionsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
-  },
-  actionTile: {
-    minWidth: 72,
-    flexGrow: 1,
-    flexBasis: '22%',
-    minHeight: 72,
-    borderRadius: radii.xs,
-    backgroundColor: colors.softBackground,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: space.xs,
-  },
-  actionIcon: {
-    width: 22,
-    height: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: colors.text,
-    textAlign: 'center',
   },
   issueReason: {
     fontFamily: fonts.extrabold,
@@ -1772,32 +1692,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,
     color: colors.primaryInk,
-  },
-  reportIssueBtn: {
-    minHeight: 48,
-    borderRadius: radii.xs,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reportIssueBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.text,
-  },
-  footerMeta: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: space.xs,
-    paddingBottom: space.sm,
-  },
-  footerMetaText: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.textSecondary,
   },
   stickyBar: {
     position: 'absolute',
@@ -1886,12 +1780,6 @@ const styles = StyleSheet.create({
   glyph: {
     width: 20,
     height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  locGlyph: {
-    width: 18,
-    height: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },

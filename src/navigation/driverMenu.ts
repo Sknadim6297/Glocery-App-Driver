@@ -16,8 +16,6 @@ export type DriverMenuIcon =
   | 'cod'
   | 'transactions'
   | 'invoice'
-  | 'refresh'
-  | 'sync'
   | 'support'
   | 'settings'
   | 'duty'
@@ -35,8 +33,6 @@ export type DriverMenuItem = {
   isLogout?: boolean;
   /** Store duty check-in / check-out action. */
   isDutyAction?: boolean;
-  /** Local force-refresh action (no navigation). */
-  isRefreshAction?: boolean;
   /** Paths that should also highlight this item. */
   matchPaths?: string[];
 };
@@ -91,6 +87,7 @@ export const DRIVER_MENU_ITEMS: readonly DriverMenuItem[] = [
       '/delivery/payment-receipt',
       '/delivery/proof-of-delivery',
       '/delivery/final-review',
+      '/delivery/back-to-store',
     ],
   },
   {
@@ -190,23 +187,6 @@ export const DRIVER_MENU_ITEMS: readonly DriverMenuItem[] = [
     matchPaths: ['/partner/invoice'],
   },
   {
-    id: 'force-refresh',
-    label: 'Force Refresh',
-    href: '/partner/force-refresh',
-    icon: 'refresh',
-    section: 'menu',
-    isRefreshAction: true,
-    matchPaths: ['/partner/force-refresh'],
-  },
-  {
-    id: 'sync-status',
-    label: 'Sync Status',
-    href: '/partner/sync-status',
-    icon: 'sync',
-    section: 'menu',
-    matchPaths: ['/partner/sync-status'],
-  },
-  {
     id: 'support',
     label: 'Help & Support',
     href: '/support',
@@ -217,10 +197,10 @@ export const DRIVER_MENU_ITEMS: readonly DriverMenuItem[] = [
   {
     id: 'settings',
     label: 'Settings',
-    href: '/settings',
+    href: '/settings/' as Href,
     icon: 'settings',
     section: 'menu',
-    matchPaths: ['/settings'],
+    matchPaths: ['/settings', '/settings/', '/settings/index', '/settings/notifications', '/settings/language'],
   },
   {
     id: 'duty-action',
@@ -270,6 +250,7 @@ export const PROTECTED_DRIVER_PATHS = [
   '/delivery/payment-receipt',
   '/delivery/proof-of-delivery',
   '/delivery/final-review',
+  '/delivery/back-to-store',
   '/orders/history',
   '/earnings',
   '/profile',
@@ -279,6 +260,9 @@ export const PROTECTED_DRIVER_PATHS = [
   '/payouts',
   '/support',
   '/settings',
+  '/settings/index',
+  '/settings/notifications',
+  '/settings/language',
   '/faq',
   '/partner/referral',
   '/partner/joining-bonus',
@@ -289,8 +273,6 @@ export const PROTECTED_DRIVER_PATHS = [
   '/partner/cod-settlement',
   '/partner/transactions',
   '/partner/invoice',
-  '/partner/force-refresh',
-  '/partner/sync-status',
 ] as const;
 
 export const PUBLIC_AUTH_PATHS = [

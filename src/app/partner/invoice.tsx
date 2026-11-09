@@ -36,7 +36,6 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: space.lg,
     paddingTop: space.md,
-    gap: space.md,
   },
   contentCompact: {
     paddingHorizontal: space.md,

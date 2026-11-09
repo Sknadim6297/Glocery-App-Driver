@@ -26,14 +26,10 @@ type NotesInputRef = ComponentRef<typeof TextInput>;
 
 type ReportDeliveryIssueModalProps = {
   visible: boolean;
-  orderId: string;
-  dropoff: string;
-  customerName?: string;
   payment?: DemoPaymentType;
   collectAmount?: string;
   /** Driver-facing title — Undelivered reuses this modal. */
   title?: string;
-  selectBody?: string;
   onCancel: () => void;
   onConfirm: (payload: {
     reason: DeliveryIssueReason;
@@ -45,13 +41,9 @@ type ReportDeliveryIssueModalProps = {
 
 export function ReportDeliveryIssueModal({
   visible,
-  orderId,
-  dropoff,
-  customerName,
   payment,
   collectAmount,
   title = 'Report Issue',
-  selectBody = 'Select a reason. Reporting does not complete or cancel the order.',
   onCancel,
   onConfirm,
 }: ReportDeliveryIssueModalProps) {
@@ -181,28 +173,6 @@ export function ReportDeliveryIssueModal({
               <Text style={styles.title}>
                 {step === 'select' ? title : `Confirm ${title}`}
               </Text>
-              <Text style={styles.body}>
-                {step === 'select'
-                  ? selectBody
-                  : 'Confirm details. The order stays active until you retry, return, or complete delivery.'}
-              </Text>
-
-              <View style={styles.meta}>
-                <Text style={styles.metaLabel}>Order</Text>
-                <Text style={styles.metaValue} testID="report-issue-order">
-                  #{orderId}
-                </Text>
-                {customerName?.trim() ? (
-                  <>
-                    <Text style={styles.metaLabel}>Customer</Text>
-                    <Text style={styles.metaValue}>{customerName.trim()}</Text>
-                  </>
-                ) : null}
-                <Text style={styles.metaLabel}>Address</Text>
-                <Text style={styles.metaValue} numberOfLines={2}>
-                  {dropoff}
-                </Text>
-              </View>
 
               {step === 'select' ? (
                 <View style={styles.reasonList}>
@@ -371,33 +341,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: typeScale.title.size,
     lineHeight: typeScale.title.line,
-    color: colors.text,
-  },
-  body: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: colors.textSecondary,
-  },
-  meta: {
-    gap: 2,
-    backgroundColor: colors.white,
-    borderRadius: radii.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    padding: space.md,
-  },
-  metaLabel: {
-    marginTop: 4,
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-  },
-  metaValue: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.label.size,
     color: colors.text,
   },
   reasonList: {

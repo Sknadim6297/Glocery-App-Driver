@@ -1,5 +1,6 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState } from 'react';
-import { Share, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import {
   DEMO_REFERRAL_INVITES,
@@ -8,8 +9,7 @@ import {
   type ReferralInvite,
   type ReferralStatus,
 } from '@/constants/partnerGrowthDemo';
-import { ActionButton } from '@/components/ui/ActionButton';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 
 /** Partner referral desk — share code + invite status. */
 export function ReferralPanel() {
@@ -32,8 +32,15 @@ export function ReferralPanel() {
   return (
     <View style={styles.root} testID="referral-panel">
       <View style={styles.hero}>
-        <Text style={styles.eyebrow}>Invite & earn</Text>
-        <Text style={styles.title}>Refer a partner</Text>
+        <View style={styles.heroTop}>
+          <View style={styles.heroBadge}>
+            <MaterialCommunityIcons name="account-multiple-plus-outline" size={16} color={colors.ink} />
+          </View>
+          <View style={styles.heroCopy}>
+            <Text style={styles.eyebrow}>Invite & earn</Text>
+            <Text style={styles.title}>Refer a partner</Text>
+          </View>
+        </View>
         <Text style={styles.subtitle}>
           Share your code. Earn {DEMO_REFERRAL_SUMMARY.rewardPerJoin} when an invited partner joins
           and completes onboarding.
@@ -46,12 +53,15 @@ export function ReferralPanel() {
           </Text>
         </View>
 
-        <ActionButton
-          label="Share invite"
-          onPress={onShareCode}
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel="Share referral code"
-          testID="referral-share"
-        />
+          onPress={() => void onShareCode()}
+          style={({ pressed }) => [styles.sharePill, pressed && styles.pressed]}
+          testID="referral-share">
+          <MaterialCommunityIcons name="share-variant-outline" size={16} color={colors.ink} />
+          <Text style={styles.sharePillText}>Share invite</Text>
+        </Pressable>
         {shareHint ? (
           <Text style={styles.shareHint} testID="referral-share-hint">
             {shareHint}
@@ -59,10 +69,10 @@ export function ReferralPanel() {
         ) : null}
       </View>
 
-      <View style={styles.summaryRow}>
-        <SummaryTile label="Invited" value={`${DEMO_REFERRAL_SUMMARY.invited}`} />
-        <SummaryTile label="Joined" value={`${DEMO_REFERRAL_SUMMARY.joined}`} />
-        <SummaryTile label="Earned" value={DEMO_REFERRAL_SUMMARY.earned} />
+      <View style={styles.metaChips}>
+        <MetaChip label="Invited" value={`${DEMO_REFERRAL_SUMMARY.invited}`} />
+        <MetaChip label="Joined" value={`${DEMO_REFERRAL_SUMMARY.joined}`} />
+        <MetaChip label="Earned" value={DEMO_REFERRAL_SUMMARY.earned} highlight />
       </View>
 
       <View style={styles.pendingCard}>
@@ -90,11 +100,19 @@ export function ReferralPanel() {
   );
 }
 
-function SummaryTile({ label, value }: { label: string; value: string }) {
+function MetaChip({
+  label,
+  value,
+  highlight = false,
+}: {
+  label: string;
+  value: string;
+  highlight?: boolean;
+}) {
   return (
-    <View style={styles.summaryTile}>
-      <Text style={styles.summaryLabel}>{label}</Text>
-      <Text style={styles.summaryValue}>{value}</Text>
+    <View style={[styles.metaChip, highlight && styles.metaChipHighlight]}>
+      <Text style={[styles.metaChipValue, highlight && styles.metaChipValueHighlight]}>{value}</Text>
+      <Text style={styles.metaChipLabel}>{label}</Text>
     </View>
   );
 }
@@ -151,33 +169,51 @@ function StatusChip({ status }: { status: ReferralStatus }) {
 const styles = StyleSheet.create({
   root: { gap: space.md },
   hero: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.white,
     borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.sm,
+    ...shadow.soft,
+  },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  heroBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   eyebrow: {
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
-    color: colors.primaryInk,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    color: colors.textSecondary,
   },
   title: {
     fontFamily: fonts.extrabold,
-    fontSize: typeScale.title.size,
-    lineHeight: typeScale.title.line,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
     color: colors.ink,
   },
   subtitle: {
     fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: colors.primaryInk,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
   },
   codeCard: {
-    marginTop: space.xs,
-    backgroundColor: colors.white,
+    backgroundColor: colors.softBackground,
     borderRadius: radii.xs,
     padding: space.md,
     gap: 4,
@@ -189,45 +225,73 @@ const styles = StyleSheet.create({
   },
   codeValue: {
     fontFamily: fonts.extrabold,
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
     color: colors.ink,
     letterSpacing: 1,
+  },
+  sharePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: space.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.primaryDark,
+    alignSelf: 'flex-start',
+  },
+  sharePillText: {
+    fontFamily: fonts.bold,
+    fontSize: typeScale.caption.size,
+    color: colors.ink,
   },
   shareHint: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     color: colors.primaryInk,
   },
-  summaryRow: {
+  metaChips: {
     flexDirection: 'row',
     gap: space.sm,
   },
-  summaryTile: {
+  metaChip: {
     flex: 1,
-    backgroundColor: colors.white,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.xs,
     borderRadius: radii.xs,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: space.md,
-    gap: 4,
+    backgroundColor: colors.softBackground,
   },
-  summaryLabel: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    color: colors.textSecondary,
+  metaChipHighlight: {
+    backgroundColor: colors.onlineWash,
   },
-  summaryValue: {
+  metaChipValue: {
     fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
     color: colors.ink,
+  },
+  metaChipValueHighlight: {
+    color: colors.onlineTitle,
+  },
+  metaChipLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 12,
+    color: colors.textSecondary,
   },
   pendingCard: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: space.lg,
+    borderColor: colors.borderSubtle,
+    padding: space.md,
     gap: 4,
   },
   pendingLabel: {
@@ -239,7 +303,7 @@ const styles = StyleSheet.create({
   },
   pendingValue: {
     fontFamily: fonts.extrabold,
-    fontSize: typeScale.title.size,
+    fontSize: typeScale.heading.size,
     color: colors.ink,
   },
   pendingHint: {
@@ -248,62 +312,62 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   sectionTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
     color: colors.ink,
   },
   list: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     overflow: 'hidden',
   },
   inviteRow: {
-    minHeight: 84,
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
   },
   rowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E6E6E6',
+    borderBottomColor: colors.borderSubtle,
   },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.softYellow,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     fontFamily: fonts.extrabold,
-    fontSize: 16,
+    fontSize: 14,
     color: colors.primaryInk,
   },
   inviteCopy: { flex: 1, minWidth: 0, gap: 2 },
   inviteName: {
     fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
+    fontSize: typeScale.caption.size,
     color: colors.ink,
   },
   invitePhone: {
     fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
+    fontSize: typeScale.micro.size,
     color: colors.textSecondary,
   },
   inviteDate: {
     fontFamily: fonts.regular,
-    fontSize: typeScale.micro.size,
+    fontSize: 10,
     color: colors.textSecondary,
   },
-  inviteRight: { alignItems: 'flex-end', gap: 6 },
+  inviteRight: { alignItems: 'flex-end', gap: 4 },
   inviteReward: {
     fontFamily: fonts.extrabold,
-    fontSize: typeScale.label.size,
+    fontSize: typeScale.caption.size,
     color: colors.ink,
   },
   chip: {
@@ -323,5 +387,8 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
+  },
+  pressed: {
+    opacity: 0.88,
   },
 });

@@ -57,8 +57,8 @@ export const SUPPORT_CATEGORIES: SupportCategory[] = [
   },
   {
     id: 'app',
-    label: 'App & sync',
-    description: 'Refresh issues, missing offers, navigation help',
+    label: 'App',
+    description: 'Missing offers, navigation help',
   },
 ];
 
@@ -104,13 +104,6 @@ export const SUPPORT_FAQS: SupportFaq[] = [
     question: 'When do invoices and payouts update?',
     answer:
       'Invoice and Transaction History show partner review figures on this device. Final settlement is confirmed by your assigned store after the shift period closes.',
-  },
-  {
-    id: 'faq-refresh',
-    category: 'app',
-    question: 'Orders look outdated. How do I refresh?',
-    answer:
-      'Open Force Refresh from the sidebar while checked in. This refreshes local offers on your device. It does not claim a live server sync.',
   },
   {
     id: 'faq-approval',

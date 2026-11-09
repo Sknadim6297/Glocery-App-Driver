@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
   DEMO_INVOICES,
@@ -8,84 +9,150 @@ import {
   type InvoiceEntry,
   type InvoiceStatus,
 } from '@/constants/financeDemo';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+
+type InvoiceFilter = 'all' | InvoiceStatus;
 
 /**
- * Partner invoice desk — clean corporate logistics layout.
+ * Partner invoice desk — compact review layout for store settlements.
  * Local presentation data only.
  */
 export function InvoicePanel() {
+  const [filter, setFilter] = useState<InvoiceFilter>('all');
   const [selectedId, setSelectedId] = useState<string>(DEMO_INVOICES[0]?.id ?? '');
-  const selected = DEMO_INVOICES.find((item) => item.id === selectedId) ?? DEMO_INVOICES[0];
+
+  const filtered = useMemo(() => {
+    if (filter === 'all') return DEMO_INVOICES;
+    return DEMO_INVOICES.filter((item) => item.status === filter);
+  }, [filter]);
+
+  const selected =
+    filtered.find((item) => item.id === selectedId) ??
+    filtered[0] ??
+    DEMO_INVOICES.find((item) => item.id === selectedId) ??
+    DEMO_INVOICES[0];
 
   return (
     <View style={styles.root} testID="invoice-panel">
       <View style={styles.summaryCard}>
         <View style={styles.summaryTop}>
+          <View style={styles.summaryBadge}>
+            <MaterialCommunityIcons name="file-document-outline" size={16} color={colors.ink} />
+          </View>
           <View style={styles.summaryCopy}>
             <Text style={styles.eyebrow}>Invoice period</Text>
             <Text style={styles.month}>{DEMO_INVOICE_SUMMARY.monthLabel}</Text>
           </View>
           <View style={styles.countPill}>
-            <Text style={styles.countPillText}>{DEMO_INVOICE_SUMMARY.invoiceCount} invoices</Text>
+            <Text style={styles.countPillText}>{DEMO_INVOICE_SUMMARY.invoiceCount}</Text>
           </View>
         </View>
 
-        <View style={styles.summaryGrid}>
-          <SummaryStat label="Last paid" value={DEMO_INVOICE_SUMMARY.lastPaid} />
-          <View style={styles.summaryDivider} />
-          <SummaryStat label="Pending net" value={DEMO_INVOICE_SUMMARY.pendingNet} emphasize />
-          <View style={styles.summaryDivider} />
-          <SummaryStat label="Paid" value={`${DEMO_INVOICE_SUMMARY.paidCount}`} />
+        <View style={styles.metaChips}>
+          <View style={styles.metaChip}>
+            <Text style={styles.metaChipValue}>{DEMO_INVOICE_SUMMARY.lastPaid}</Text>
+            <Text style={styles.metaChipLabel}>last paid</Text>
+          </View>
+          <View style={[styles.metaChip, styles.metaChipPending]}>
+            <Text style={[styles.metaChipValue, styles.metaChipValuePending]}>
+              {DEMO_INVOICE_SUMMARY.pendingNet}
+            </Text>
+            <Text style={styles.metaChipLabel}>pending net</Text>
+          </View>
+          <View style={styles.metaChip}>
+            <Text style={styles.metaChipValue}>{DEMO_INVOICE_SUMMARY.paidCount}</Text>
+            <Text style={styles.metaChipLabel}>paid</Text>
+          </View>
         </View>
       </View>
 
       {selected ? <InvoiceDetailCard invoice={selected} /> : null}
 
-      <Text style={styles.sectionTitle}>All invoices</Text>
+      <View style={styles.listHeader}>
+        <Text style={styles.sectionTitle}>All invoices</Text>
+        <Text style={styles.listCount}>{filtered.length}</Text>
+      </View>
 
-      <View style={styles.list}>
-        {DEMO_INVOICES.map((invoice, index) => {
-          const active = invoice.id === selected?.id;
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterRow}
+        testID="invoice-filter-row">
+        {(
+          [
+            { id: 'all', label: 'All' },
+            { id: 'paid', label: 'Paid' },
+            { id: 'generated', label: 'Generated' },
+            { id: 'pending', label: 'Pending' },
+          ] as const
+        ).map((item) => {
+          const active = filter === item.id;
           return (
             <Pressable
-              key={invoice.id}
+              key={item.id}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={`Invoice ${invoice.id}`}
-              onPress={() => setSelectedId(invoice.id)}
+              onPress={() => setFilter(item.id)}
               style={({ pressed }) => [
-                styles.row,
-                active && styles.rowActive,
-                index < DEMO_INVOICES.length - 1 && styles.rowBorder,
+                styles.filterChip,
+                active && styles.filterChipOn,
                 pressed && styles.pressed,
               ]}
-              testID={`invoice-row-${invoice.id}`}>
-              <View style={styles.docIcon}>
-                <View style={styles.docSheet}>
-                  <View style={styles.docLine} />
-                  <View style={[styles.docLine, styles.docLineShort]} />
-                  <View style={styles.docLine} />
-                </View>
-              </View>
-              <View style={styles.rowCopy}>
-                <Text style={styles.rowId} numberOfLines={1}>
-                  {invoice.id}
-                </Text>
-                <Text style={styles.rowPeriod}>{invoice.periodLabel}</Text>
-              </View>
-              <View style={styles.rowRight}>
-                <StatusChip status={invoice.status} />
-                <Text style={styles.rowNet}>{invoice.net}</Text>
-              </View>
+              testID={`invoice-filter-${item.id}`}>
+              <Text style={[styles.filterChipText, active && styles.filterChipTextOn]}>
+                {item.label}
+              </Text>
             </Pressable>
           );
         })}
+      </ScrollView>
+
+      <View style={styles.list}>
+        {filtered.length === 0 ? (
+          <Text style={styles.empty}>No invoices in this filter.</Text>
+        ) : (
+          filtered.map((invoice, index) => {
+            const active = invoice.id === selected?.id;
+            return (
+              <Pressable
+                key={invoice.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`Invoice ${invoice.id}`}
+                onPress={() => setSelectedId(invoice.id)}
+                style={({ pressed }) => [
+                  styles.row,
+                  active && styles.rowActive,
+                  index < filtered.length - 1 && styles.rowBorder,
+                  pressed && styles.pressed,
+                ]}
+                testID={`invoice-row-${invoice.id}`}>
+                <View style={[styles.docIcon, active && styles.docIconActive]}>
+                  <MaterialCommunityIcons
+                    name="file-document-outline"
+                    size={18}
+                    color={active ? colors.ink : colors.textSecondary}
+                  />
+                </View>
+                <View style={styles.rowCopy}>
+                  <Text style={styles.rowId} numberOfLines={1}>
+                    {invoice.id}
+                  </Text>
+                  <Text style={styles.rowPeriod}>{invoice.periodLabel}</Text>
+                </View>
+                <View style={styles.rowRight}>
+                  <StatusChip status={invoice.status} />
+                  <Text style={styles.rowNet}>{invoice.net}</Text>
+                </View>
+              </Pressable>
+            );
+          })
+        )}
       </View>
 
       <Text style={styles.footnote}>
-        Invoice amounts shown are for partner review on this device. Final settlement is confirmed by
-        your assigned store.
+        Amounts are for partner review on this device. Final settlement is confirmed by your
+        assigned store.
       </Text>
     </View>
   );
@@ -95,16 +162,15 @@ function InvoiceDetailCard({ invoice }: { invoice: InvoiceEntry }) {
   return (
     <View style={styles.detailCard} testID="invoice-detail">
       <View style={styles.detailHeader}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={styles.detailCopy}>
           <Text style={styles.detailEyebrow}>Selected invoice</Text>
           <Text style={styles.detailId} numberOfLines={1}>
             {invoice.id}
           </Text>
+          <Text style={styles.detailPeriod}>{invoice.periodLabel}</Text>
         </View>
         <StatusChip status={invoice.status} />
       </View>
-
-      <Text style={styles.detailPeriod}>{invoice.periodLabel}</Text>
 
       <View style={styles.detailMetaRow}>
         <MetaCell label="Issued" value={invoice.issuedOn} />
@@ -122,28 +188,13 @@ function InvoiceDetailCard({ invoice }: { invoice: InvoiceEntry }) {
   );
 }
 
-function SummaryStat({
-  label,
-  value,
-  emphasize = false,
-}: {
-  label: string;
-  value: string;
-  emphasize?: boolean;
-}) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, emphasize && styles.statValueEmphasize]}>{value}</Text>
-    </View>
-  );
-}
-
 function MetaCell({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.metaCell}>
       <Text style={styles.metaLabel}>{label}</Text>
-      <Text style={styles.metaValue}>{value}</Text>
+      <Text style={styles.metaValue} numberOfLines={1}>
+        {value}
+      </Text>
     </View>
   );
 }
@@ -191,84 +242,98 @@ function StatusChip({ status }: { status: InvoiceStatus }) {
 
 const styles = StyleSheet.create({
   root: {
-    gap: space.md,
+    gap: space.lg,
   },
   summaryCard: {
-    backgroundColor: colors.ink,
+    backgroundColor: colors.white,
     borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
     padding: space.lg,
-    gap: space.lg,
+    gap: space.md,
+    ...shadow.soft,
   },
   summaryTop: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    alignItems: 'center',
     gap: space.md,
+  },
+  summaryBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   summaryCopy: {
     flex: 1,
-    gap: 4,
+    minWidth: 0,
+    gap: 2,
   },
   eyebrow: {
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: 'rgba(255,255,255,0.55)',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    color: colors.textSecondary,
   },
   month: {
     fontFamily: fonts.extrabold,
-    fontSize: typeScale.title.size,
-    lineHeight: typeScale.title.line,
-    color: colors.white,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
+    color: colors.ink,
   },
   countPill: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.pill,
-    paddingHorizontal: space.md,
-    paddingVertical: 6,
+    minWidth: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.softYellow,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.sm,
   },
   countPillText: {
     fontFamily: fonts.bold,
-    fontSize: typeScale.micro.size,
+    fontSize: typeScale.caption.size,
+    color: colors.primaryInk,
+  },
+  metaChips: {
+    flexDirection: 'row',
+    gap: space.sm,
+  },
+  metaChip: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.xs,
+    borderRadius: radii.xs,
+    backgroundColor: colors.softBackground,
+  },
+  metaChipPending: {
+    backgroundColor: colors.onlineWash,
+  },
+  metaChipValue: {
+    fontFamily: fonts.extrabold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
     color: colors.ink,
   },
-  summaryGrid: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: radii.sm,
-    paddingVertical: space.md,
+  metaChipValuePending: {
+    color: colors.onlineTitle,
   },
-  summaryDivider: {
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-  },
-  stat: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: space.xs,
-  },
-  statLabel: {
+  metaChipLabel: {
     fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    color: 'rgba(255,255,255,0.5)',
-  },
-  statValue: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.white,
-  },
-  statValueEmphasize: {
-    color: colors.primary,
+    fontSize: 10,
+    lineHeight: 12,
+    color: colors.textSecondary,
   },
   detailCard: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.md,
   },
@@ -277,24 +342,26 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: space.md,
   },
+  detailCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
   detailEyebrow: {
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
     color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
   },
   detailId: {
-    marginTop: 2,
     fontFamily: fonts.extrabold,
     fontSize: typeScale.label.size,
     lineHeight: typeScale.label.line,
     color: colors.ink,
   },
   detailPeriod: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.body.size,
-    color: colors.ink,
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: colors.textSecondary,
   },
   detailMetaRow: {
     flexDirection: 'row',
@@ -304,12 +371,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.softBackground,
     borderRadius: radii.xs,
-    padding: space.md,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.sm,
     gap: 2,
   },
   metaLabel: {
     fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
+    fontSize: 10,
+    lineHeight: 12,
     color: colors.textSecondary,
   },
   metaValue: {
@@ -319,7 +388,6 @@ const styles = StyleSheet.create({
   },
   amountBlock: {
     gap: space.sm,
-    paddingTop: space.xs,
   },
   amountLine: {
     flexDirection: 'row',
@@ -342,72 +410,98 @@ const styles = StyleSheet.create({
   },
   amountValueStrong: {
     fontFamily: fonts.extrabold,
-    fontSize: typeScale.body.size,
-    color: colors.ink,
+    fontSize: typeScale.label.size,
+    color: colors.onlineTitle,
   },
   amountRule: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-    marginVertical: 2,
+    backgroundColor: colors.borderSubtle,
+  },
+  listHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.md,
   },
   sectionTitle: {
-    marginTop: space.xs,
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
+    color: colors.ink,
+  },
+  listCount: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    color: colors.textSecondary,
+  },
+  filterRow: {
+    gap: space.sm,
+    paddingRight: space.sm,
+  },
+  filterChip: {
+    minHeight: 32,
+    paddingHorizontal: space.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterChipOn: {
+    backgroundColor: colors.softYellow,
+    borderColor: colors.primaryDark,
+  },
+  filterChipText: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    color: colors.textSecondary,
+  },
+  filterChipTextOn: {
     color: colors.ink,
   },
   list: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     overflow: 'hidden',
   },
+  empty: {
+    padding: space.lg,
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: colors.textSecondary,
+  },
   row: {
-    minHeight: 72,
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
     backgroundColor: colors.white,
   },
   rowActive: {
-    backgroundColor: '#FFF8D6',
+    backgroundColor: colors.softYellow,
   },
   rowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E6E6E6',
+    borderBottomColor: colors.borderSubtle,
   },
   pressed: {
     opacity: 0.88,
   },
   docIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.softBackground,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  docSheet: {
-    width: 18,
-    height: 22,
-    borderRadius: 2,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    paddingTop: 5,
-    gap: 3,
-    alignItems: 'center',
-  },
-  docLine: {
-    width: 10,
-    height: 1.5,
-    backgroundColor: colors.ink,
-  },
-  docLineShort: {
-    width: 7,
+  docIconActive: {
+    backgroundColor: colors.primary,
   },
   rowCopy: {
     flex: 1,
@@ -426,11 +520,11 @@ const styles = StyleSheet.create({
   },
   rowRight: {
     alignItems: 'flex-end',
-    gap: 6,
+    gap: 4,
   },
   rowNet: {
     fontFamily: fonts.extrabold,
-    fontSize: typeScale.label.size,
+    fontSize: typeScale.caption.size,
     color: colors.ink,
   },
   chip: {

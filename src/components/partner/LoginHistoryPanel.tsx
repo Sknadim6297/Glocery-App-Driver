@@ -1,3 +1,4 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -5,26 +6,31 @@ import {
   DEMO_LOGIN_SUMMARY,
   type LoginHistoryEntry,
 } from '@/constants/partnerGrowthDemo';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 
 /** Device login activity — local review UI. */
 export function LoginHistoryPanel({ currentPhone }: { currentPhone?: string }) {
   return (
     <View style={styles.root} testID="login-history-panel">
       <View style={styles.hero}>
-        <Text style={styles.eyebrow}>Account security</Text>
-        <Text style={styles.title}>Login History</Text>
+        <View style={styles.heroTop}>
+          <View style={styles.heroBadge}>
+            <MaterialCommunityIcons name="shield-check-outline" size={16} color={colors.ink} />
+          </View>
+          <View style={styles.heroCopy}>
+            <Text style={styles.eyebrow}>Account security</Text>
+            <Text style={styles.title}>Login History</Text>
+          </View>
+        </View>
         <Text style={styles.subtitle}>
           Recent sign-ins for your partner account
           {currentPhone ? ` · +91 ${currentPhone}` : ''}.
         </Text>
 
-        <View style={styles.stats}>
-          <Stat label="Devices" value={`${DEMO_LOGIN_SUMMARY.devicesUsed}`} />
-          <View style={styles.statRule} />
-          <Stat label="Successful" value={`${DEMO_LOGIN_SUMMARY.successfulLogins}`} />
-          <View style={styles.statRule} />
-          <Stat label="Last login" value={DEMO_LOGIN_SUMMARY.lastLoginLabel} compact />
+        <View style={styles.metaChips}>
+          <MetaChip label="Devices" value={`${DEMO_LOGIN_SUMMARY.devicesUsed}`} />
+          <MetaChip label="Successful" value={`${DEMO_LOGIN_SUMMARY.successfulLogins}`} highlight />
+          <MetaChip label="Last login" value={DEMO_LOGIN_SUMMARY.lastLoginLabel} compact />
         </View>
       </View>
 
@@ -48,21 +54,29 @@ export function LoginHistoryPanel({ currentPhone }: { currentPhone?: string }) {
   );
 }
 
-function Stat({
+function MetaChip({
   label,
   value,
+  highlight = false,
   compact = false,
 }: {
   label: string;
   value: string;
+  highlight?: boolean;
   compact?: boolean;
 }) {
   return (
-    <View style={styles.stat}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, compact && styles.statValueCompact]} numberOfLines={2}>
+    <View style={[styles.metaChip, highlight && styles.metaChipHighlight]}>
+      <Text
+        style={[
+          styles.metaChipValue,
+          highlight && styles.metaChipValueHighlight,
+          compact && styles.metaChipValueCompact,
+        ]}
+        numberOfLines={2}>
         {value}
       </Text>
+      <Text style={styles.metaChipLabel}>{label}</Text>
     </View>
   );
 }
@@ -79,7 +93,11 @@ function LoginRow({
   return (
     <View style={[styles.row, showDivider && styles.rowBorder]} testID={`login-row-${entry.id}`}>
       <View style={[styles.icon, ok ? styles.iconOk : styles.iconFail]}>
-        <View style={[styles.iconDot, ok ? styles.dotOk : styles.dotFail]} />
+        <MaterialCommunityIcons
+          name={ok ? 'cellphone-check' : 'cellphone-remove'}
+          size={18}
+          color={ok ? colors.onlineTitle : colors.danger}
+        />
       </View>
       <View style={styles.copy}>
         <View style={styles.titleRow}>
@@ -109,104 +127,121 @@ function LoginRow({
 const styles = StyleSheet.create({
   root: { gap: space.md },
   hero: {
-    backgroundColor: colors.ink,
+    backgroundColor: colors.white,
     borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.sm,
+    ...shadow.soft,
+  },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  heroBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   eyebrow: {
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
-    color: 'rgba(255,255,255,0.55)',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    color: colors.textSecondary,
   },
   title: {
     fontFamily: fonts.extrabold,
-    fontSize: typeScale.title.size,
-    lineHeight: typeScale.title.line,
-    color: colors.white,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
+    color: colors.ink,
   },
   subtitle: {
     fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: 'rgba(255,255,255,0.7)',
-  },
-  stats: {
-    marginTop: space.sm,
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: radii.xs,
-    paddingVertical: space.md,
-  },
-  stat: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 6,
-  },
-  statRule: {
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-  },
-  statLabel: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    color: 'rgba(255,255,255,0.5)',
-  },
-  statValue: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.white,
-    textAlign: 'center',
-  },
-  statValueCompact: {
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
+  },
+  metaChips: {
+    flexDirection: 'row',
+    gap: space.sm,
+    marginTop: space.xs,
+  },
+  metaChip: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.xs,
+    borderRadius: radii.xs,
+    backgroundColor: colors.softBackground,
+  },
+  metaChipHighlight: {
+    backgroundColor: colors.onlineWash,
+  },
+  metaChipValue: {
+    fontFamily: fonts.extrabold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.ink,
+    textAlign: 'center',
+  },
+  metaChipValueHighlight: {
+    color: colors.onlineTitle,
+  },
+  metaChipValueCompact: {
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
+  },
+  metaChipLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 12,
+    color: colors.textSecondary,
   },
   sectionTitle: {
-    marginTop: space.xs,
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
     color: colors.ink,
   },
   list: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     overflow: 'hidden',
   },
   row: {
-    minHeight: 84,
+    minHeight: 64,
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: space.md,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
   },
   rowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E6E6E6',
+    borderBottomColor: colors.borderSubtle,
   },
   icon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
   },
   iconOk: { backgroundColor: colors.onlineWash },
   iconFail: { backgroundColor: '#FDECEC' },
-  iconDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  dotOk: { backgroundColor: colors.onlineTitle },
-  dotFail: { backgroundColor: colors.danger },
   copy: { flex: 1, minWidth: 0, gap: 2 },
   titleRow: {
     flexDirection: 'row',
@@ -216,11 +251,11 @@ const styles = StyleSheet.create({
   device: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
+    fontSize: typeScale.caption.size,
     color: colors.ink,
   },
   nowPill: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.softYellow,
     borderRadius: radii.pill,
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -228,23 +263,21 @@ const styles = StyleSheet.create({
   nowText: {
     fontFamily: fonts.bold,
     fontSize: 10,
-    color: colors.ink,
+    color: colors.primaryInk,
   },
   meta: {
     fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
+    fontSize: typeScale.micro.size,
     color: colors.textSecondary,
   },
   time: {
     fontFamily: fonts.regular,
-    fontSize: typeScale.micro.size,
+    fontSize: 10,
     color: colors.textSecondary,
-    marginTop: 2,
   },
   status: {
     fontFamily: fonts.semibold,
-    fontSize: typeScale.caption.size,
-    marginTop: 4,
+    fontSize: typeScale.micro.size,
   },
   statusOk: { color: colors.onlineTitle },
   statusFail: { color: colors.danger },

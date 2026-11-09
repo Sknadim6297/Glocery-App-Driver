@@ -16,7 +16,7 @@ import {
 describe('driverMenu config', () => {
   it('exposes Flipkart-style menu entries including duty action and essentials', () => {
     assert.equal(DRIVER_MENU_ITEMS.length, DRIVER_MENU_COUNT);
-    assert.equal(DRIVER_MENU_COUNT, 22);
+    assert.equal(DRIVER_MENU_COUNT, 20);
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.isDutyAction));
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.id === 'home'));
     assert.ok(DRIVER_MENU_ITEMS.some((item) => item.id === 'new-orders'));
@@ -97,7 +97,7 @@ describe('drawer helpers', () => {
 
   it('detects protected driver paths', () => {
     assert.equal(isProtectedDriverPath('/dashboard'), true);
-    assert.equal(isProtectedDriverPath('/partner/sync-status'), true);
+    assert.equal(isProtectedDriverPath('/partner/invoice'), true);
     assert.equal(isProtectedDriverPath('/welcome'), false);
     assert.equal(isProtectedDriverPath('/onboarding/documents'), false);
   });

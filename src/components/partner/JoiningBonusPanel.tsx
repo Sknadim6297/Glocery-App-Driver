@@ -1,3 +1,4 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -5,7 +6,7 @@ import {
   DEMO_JOINING_BONUS,
   type BonusMilestone,
 } from '@/constants/partnerGrowthDemo';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 
 /** Joining bonus progress — local offer review UI. */
 export function JoiningBonusPanel() {
@@ -22,7 +23,10 @@ export function JoiningBonusPanel() {
     <View style={styles.root} testID="joining-bonus-panel">
       <View style={styles.hero}>
         <View style={styles.heroTop}>
-          <View style={{ flex: 1 }}>
+          <View style={styles.heroBadge}>
+            <MaterialCommunityIcons name="gift-outline" size={16} color={colors.ink} />
+          </View>
+          <View style={styles.heroCopy}>
             <Text style={styles.eyebrow}>Offer</Text>
             <Text style={styles.title}>{DEMO_JOINING_BONUS.offerTitle}</Text>
           </View>
@@ -55,10 +59,10 @@ export function JoiningBonusPanel() {
         </View>
       </View>
 
-      <View style={styles.snapshotRow}>
-        <Snap label="Paid" value={DEMO_JOINING_BONUS.paidSoFar} />
-        <Snap label="Remaining trips" value={`${remaining}`} />
-        <Snap label="Days left" value={`${DEMO_JOINING_BONUS.daysLeft}`} />
+      <View style={styles.metaChips}>
+        <MetaChip label="Paid" value={DEMO_JOINING_BONUS.paidSoFar} />
+        <MetaChip label="Remaining trips" value={`${remaining}`} />
+        <MetaChip label="Days left" value={`${DEMO_JOINING_BONUS.daysLeft}`} />
       </View>
 
       <Text style={styles.sectionTitle}>Milestones</Text>
@@ -80,11 +84,11 @@ export function JoiningBonusPanel() {
   );
 }
 
-function Snap({ label, value }: { label: string; value: string }) {
+function MetaChip({ label, value }: { label: string; value: string }) {
   return (
-    <View style={styles.snap}>
-      <Text style={styles.snapLabel}>{label}</Text>
-      <Text style={styles.snapValue}>{value}</Text>
+    <View style={styles.metaChip}>
+      <Text style={styles.metaChipValue}>{value}</Text>
+      <Text style={styles.metaChipLabel}>{label}</Text>
     </View>
   );
 }
@@ -103,9 +107,9 @@ function MilestoneRow({
       style={[styles.milestone, showDivider && styles.rowBorder]}
       testID={`bonus-milestone-${item.id}`}>
       <View style={[styles.check, item.done ? styles.checkDone : styles.checkTodo]}>
-        <Text style={[styles.checkMark, item.done && styles.checkMarkDone]}>
-          {item.done ? '✓' : ''}
-        </Text>
+        {item.done ? (
+          <MaterialCommunityIcons name="check" size={14} color={colors.onlineTitle} />
+        ) : null}
       </View>
       <View style={styles.milestoneCopy}>
         <Text style={styles.milestoneTitle}>{item.title}</Text>
@@ -126,61 +130,73 @@ function MilestoneRow({
 const styles = StyleSheet.create({
   root: { gap: space.md },
   hero: {
-    backgroundColor: colors.ink,
+    backgroundColor: colors.white,
     borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.sm,
+    ...shadow.soft,
   },
   heroTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: space.md,
   },
+  heroBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
   eyebrow: {
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
-    color: 'rgba(255,255,255,0.55)',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    color: colors.textSecondary,
   },
   title: {
-    marginTop: 2,
     fontFamily: fonts.extrabold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
-    color: colors.white,
+    color: colors.ink,
   },
   statusPill: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.softYellow,
     borderRadius: radii.pill,
-    paddingHorizontal: space.md,
-    paddingVertical: 6,
+    paddingHorizontal: space.sm,
+    paddingVertical: 4,
   },
   statusText: {
     fontFamily: fonts.bold,
-    fontSize: typeScale.micro.size,
-    color: colors.ink,
+    fontSize: 10,
+    color: colors.primaryInk,
   },
   totalLabel: {
-    marginTop: space.sm,
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
-    color: 'rgba(255,255,255,0.55)',
+    color: colors.textSecondary,
   },
   totalValue: {
     fontFamily: fonts.extrabold,
-    fontSize: 34,
-    lineHeight: 40,
-    color: colors.primary,
+    fontSize: typeScale.title.size,
+    lineHeight: typeScale.title.line,
+    color: colors.ink,
   },
   heroMeta: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
-    color: 'rgba(255,255,255,0.7)',
+    color: colors.textSecondary,
   },
   progressBlock: {
-    marginTop: space.sm,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    marginTop: space.xs,
+    backgroundColor: colors.softBackground,
     borderRadius: radii.xs,
     padding: space.md,
     gap: space.sm,
@@ -193,81 +209,85 @@ const styles = StyleSheet.create({
   progressLabel: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
-    color: colors.white,
+    color: colors.ink,
   },
   progressCount: {
     fontFamily: fonts.bold,
     fontSize: typeScale.caption.size,
-    color: colors.primary,
+    color: colors.primaryInk,
   },
   track: {
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.borderSubtle,
     overflow: 'hidden',
   },
   fill: {
     height: '100%',
     backgroundColor: colors.primary,
-    borderRadius: 4,
+    borderRadius: 3,
   },
   progressHint: {
     fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: 'rgba(255,255,255,0.65)',
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
+    color: colors.textSecondary,
   },
-  snapshotRow: {
+  metaChips: {
     flexDirection: 'row',
     gap: space.sm,
   },
-  snap: {
+  metaChip: {
     flex: 1,
-    backgroundColor: colors.white,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.xs,
     borderRadius: radii.xs,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: space.md,
-    gap: 4,
+    backgroundColor: colors.softBackground,
   },
-  snapLabel: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    color: colors.textSecondary,
-  },
-  snapValue: {
+  metaChipValue: {
     fontFamily: fonts.extrabold,
-    fontSize: typeScale.label.size,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
     color: colors.ink,
   },
+  metaChipLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 12,
+    color: colors.textSecondary,
+  },
   sectionTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
     color: colors.ink,
   },
   list: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     overflow: 'hidden',
   },
   milestone: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: space.md,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    minHeight: 96,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    minHeight: 72,
   },
   rowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E6E6E6',
+    borderBottomColor: colors.borderSubtle,
   },
   check: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
@@ -277,52 +297,44 @@ const styles = StyleSheet.create({
   },
   checkTodo: {
     backgroundColor: colors.softBackground,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  checkMark: {
-    fontFamily: fonts.extrabold,
-    fontSize: 14,
-    color: 'transparent',
-  },
-  checkMarkDone: {
-    color: colors.onlineTitle,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
   milestoneCopy: {
     flex: 1,
     minWidth: 0,
-    gap: 4,
+    gap: 3,
   },
   milestoneTitle: {
     fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
+    fontSize: typeScale.caption.size,
     color: colors.ink,
   },
   milestoneDetail: {
     fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
+    fontSize: typeScale.micro.size,
     color: colors.textSecondary,
   },
   miniTrack: {
-    marginTop: 4,
-    height: 5,
-    borderRadius: 3,
+    marginTop: 2,
+    height: 4,
+    borderRadius: 2,
     backgroundColor: colors.softBackground,
     overflow: 'hidden',
   },
   miniFill: {
     height: '100%',
     backgroundColor: colors.primary,
-    borderRadius: 3,
+    borderRadius: 2,
   },
   milestoneProgress: {
     fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
+    fontSize: 10,
     color: colors.textSecondary,
   },
   milestoneReward: {
     fontFamily: fonts.extrabold,
-    fontSize: typeScale.label.size,
+    fontSize: typeScale.caption.size,
     color: colors.ink,
     marginTop: 2,
   },

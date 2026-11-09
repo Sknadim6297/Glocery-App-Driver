@@ -19,6 +19,7 @@ import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { resolvePostAuthDestination } from '@/navigation/accessGuard';
+import { blurTextInputs } from '@/utils/blurActiveElement';
 
 const OTP_LENGTH = DEMO_OTP_CODE.length;
 const RESEND_COOLDOWN_SEC = 30;
@@ -65,6 +66,7 @@ export default function OtpScreen() {
   }, [cooldown]);
 
   function goLogin() {
+    blurTextInputs(inputsRef.current);
     if (router.canGoBack()) {
       router.back();
       return;
@@ -140,6 +142,7 @@ export default function OtpScreen() {
     }
 
     navigatingRef.current = true;
+    blurTextInputs(inputsRef.current);
     const dest = resolvePostAuthDestination({ approvalStatus, dutyStatus });
     router.replace(dest as '/basic-details');
     setTimeout(() => {
@@ -214,7 +217,7 @@ export default function OtpScreen() {
             <Text style={styles.resendTitle}>
               {cooldown > 0 ? `Resend available in ${cooldown}s` : 'Didn’t get the code?'}
             </Text>
-            <View style={styles.resendRow}>
+            <View style={styles.resendStack}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Resend OTP by SMS"
@@ -228,7 +231,7 @@ export default function OtpScreen() {
                   pressed && canResend && styles.pressed,
                 ]}
                 testID="otp-resend-sms">
-                <SmsIcon color={canResend ? colors.ink : colors.textSecondary} />
+                <SmsIcon color={canResend ? colors.ink : colors.textSecondary} size={16} />
                 <Text style={[styles.resendBtnText, !canResend && styles.resendBtnTextDisabled]}>
                   Resend SMS
                 </Text>
@@ -248,7 +251,7 @@ export default function OtpScreen() {
                   pressed && canResend && styles.pressed,
                 ]}
                 testID="otp-resend-whatsapp">
-                <WhatsAppIcon color="#FFFFFF" />
+                <WhatsAppIcon color="#FFFFFF" size={16} />
                 <Text style={styles.resendWhatsAppText}>WhatsApp</Text>
               </Pressable>
             </View>
@@ -351,31 +354,31 @@ const styles = StyleSheet.create({
     color: colors.onlineTitle,
   },
   resendBlock: {
-    gap: space.sm,
+    gap: space.xs,
     marginTop: space.xs,
   },
   resendTitle: {
-    fontFamily: fonts.semibold,
+    fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
   },
-  resendRow: {
-    flexDirection: 'row',
+  resendStack: {
     gap: space.sm,
+    alignItems: 'flex-start',
   },
   resendBtn: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: radii.sm,
+    alignSelf: 'flex-start',
+    minHeight: 34,
+    borderRadius: radii.pill,
     backgroundColor: colors.white,
-    borderWidth: 1.5,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     paddingHorizontal: space.md,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.sm,
+    justifyContent: 'flex-start',
+    gap: 6,
   },
   resendBtnActive: {
     borderColor: colors.primaryDark,
@@ -392,7 +395,7 @@ const styles = StyleSheet.create({
     opacity: 0.55,
   },
   resendBtnText: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.text,
@@ -401,7 +404,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   resendWhatsAppText: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.white,

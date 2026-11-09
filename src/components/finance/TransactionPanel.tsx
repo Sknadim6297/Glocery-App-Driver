@@ -1,3 +1,4 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
@@ -10,7 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 import { useCodLedger } from '@/context/CodLedgerContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import {
@@ -94,10 +95,20 @@ export function TransactionPanel() {
   return (
     <View style={styles.root} testID="transaction-panel">
       <View style={styles.summaryCard}>
-        <Text style={styles.summaryEyebrow}>Finance ledger</Text>
-        <Text style={styles.summaryValue} testID="txn-total-count">
-          {allRows.length}
-        </Text>
+        <View style={styles.summaryTop}>
+          <View style={styles.summaryBadge}>
+            <MaterialCommunityIcons name="format-list-bulleted" size={16} color={colors.ink} />
+          </View>
+          <View style={styles.summaryCopy}>
+            <Text style={styles.summaryEyebrow}>Finance ledger</Text>
+            <Text style={styles.summaryValue} testID="txn-total-count">
+              {allRows.length}
+            </Text>
+          </View>
+          <View style={styles.summaryCountPill}>
+            <Text style={styles.summaryCountPillText}>events</Text>
+          </View>
+        </View>
         <Text style={styles.summaryHint}>
           Recorded events · completed deliveries and COD cash only. No bank sync.
         </Text>
@@ -342,26 +353,61 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   summaryCard: {
-    backgroundColor: colors.ink,
-    borderRadius: radii.lg,
-    padding: space.xl,
-    gap: space.xs,
+    backgroundColor: colors.white,
+    borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    padding: space.lg,
+    gap: space.sm,
+    ...shadow.soft,
+  },
+  summaryTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  summaryBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   summaryEyebrow: {
     fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
-    color: 'rgba(255,255,255,0.62)',
+    fontSize: typeScale.micro.size,
+    color: colors.textSecondary,
   },
   summaryValue: {
-    fontFamily: fonts.bold,
-    fontSize: 36,
-    lineHeight: 42,
-    color: colors.brightYellow,
+    fontFamily: fonts.extrabold,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
+    color: colors.ink,
+  },
+  summaryCountPill: {
+    minHeight: 28,
+    paddingHorizontal: space.sm,
+    borderRadius: radii.pill,
+    backgroundColor: colors.softYellow,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryCountPillText: {
+    fontFamily: fonts.semibold,
+    fontSize: 10,
+    color: colors.primaryInk,
   },
   summaryHint: {
-    fontFamily: fonts.medium,
+    fontFamily: fonts.regular,
     fontSize: typeScale.caption.size,
-    color: 'rgba(255,255,255,0.7)',
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
   },
   filterBlock: {
     gap: space.xs,

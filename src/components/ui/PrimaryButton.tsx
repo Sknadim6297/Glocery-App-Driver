@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, control, fonts, radii, shadow, space } from '@/constants/theme';
+import { blurActiveElement } from '@/utils/blurActiveElement';
 
 type PrimaryButtonProps = {
   label: string;
@@ -28,7 +29,11 @@ export function PrimaryButton({
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
       testID={testID}
-      onPress={onPress}
+      onPress={() => {
+        // Blur before navigate so React Navigation can hide this screen safely on web.
+        blurActiveElement();
+        onPress();
+      }}
       style={({ pressed }) => [styles.button, inactive && styles.inactive, pressed && !inactive && styles.pressed]}>
       {loading ? (
         <ActivityIndicator color={colors.text} />

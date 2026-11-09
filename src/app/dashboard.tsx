@@ -120,6 +120,7 @@ export default function DashboardScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Notifications"
+          onPress={() => router.push('/settings/notifications')}
           style={({ pressed }) => [styles.bellButton, pressed && styles.pressed]}
           testID="dashboard-notifications">
           <MaterialCommunityIcons name="bell-outline" size={22} color={colors.ink} />

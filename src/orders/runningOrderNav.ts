@@ -66,4 +66,23 @@ export function deliveryPaymentReceiptHref(orderId: string): Href {
   };
 }
 
+export function deliveryBackToStoreHref(params: {
+  orderId: string;
+  dropoff: string;
+  customerName?: string;
+  deliveredAt: string;
+  remainingRunning?: number;
+}): Href {
+  return {
+    pathname: '/delivery/back-to-store',
+    params: {
+      orderId: params.orderId,
+      dropoff: params.dropoff,
+      customerName: params.customerName ?? '',
+      deliveredAt: params.deliveredAt,
+      remaining: String(params.remainingRunning ?? 0),
+    },
+  } as Href;
+}
+
 export const RUNNING_ORDERS_HREF = '/orders/running' as const;

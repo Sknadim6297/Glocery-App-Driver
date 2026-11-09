@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { SupportPanel } from '@/components/support/SupportPanel';
 import { colors, space } from '@/constants/theme';
+import { useAppSettings } from '@/context/AppSettingsContext';
 import { useDemoDuty } from '@/context/DemoDutyContext';
 
 /** Help & Support — partner desk for duty, delivery and account guidance. */
@@ -12,9 +13,10 @@ export default function SupportScreen() {
   const { width } = useWindowDimensions();
   const compact = width < 360;
   const { assignedStore } = useDemoDuty();
+  const { copy } = useAppSettings();
 
   return (
-    <DriverScreenLayout title="Help & Support">
+    <DriverScreenLayout title={copy.support.screenTitle}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -38,7 +40,6 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: space.lg,
     paddingTop: space.md,
-    gap: space.md,
   },
   contentCompact: {
     paddingHorizontal: space.md,

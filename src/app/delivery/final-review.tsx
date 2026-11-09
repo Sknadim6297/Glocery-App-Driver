@@ -5,7 +5,6 @@ import {
   BackHandler,
   Image,
   Linking,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -46,9 +45,9 @@ import {
 } from '@/orders/mockDeliveryServices';
 import {
   deliveryActiveHref,
+  deliveryBackToStoreHref,
   deliveryPaymentHref,
   deliveryProofHref,
-  RUNNING_ORDERS_HREF,
 } from '@/orders/runningOrderNav';
 import { useScopedRunningDelivery } from '@/orders/useScopedRunningDelivery';
 
@@ -56,6 +55,14 @@ function goBackToActive(orderId?: string | null) {
   if (router.canGoBack()) router.back();
   else if (orderId) router.replace(deliveryActiveHref(orderId));
   else router.replace('/delivery/active');
+}
+
+function formatDeliveredAt(date = new Date()): string {
+  const hours = date.getHours();
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const suffix = hours >= 12 ? 'PM' : 'AM';
+  const hour12 = hours % 12 || 12;
+  return `${hour12}:${minutes} ${suffix}`;
 }
 
 function paymentMethodLabel(delivery: DemoActiveDelivery): string {
@@ -106,10 +113,6 @@ export default function FinalDeliveryReviewScreen() {
   const [confirmCall, setConfirmCall] = useState(false);
   const [callDialBusy, setCallDialBusy] = useState(false);
   const [slideEpoch, setSlideEpoch] = useState(0);
-  const [deliverySuccess, setDeliverySuccess] = useState<{
-    orderId: string;
-    remainingRunning: number;
-  } | null>(null);
 
   const locked = transitionLock || busyOrderId != null;
   const canOpenHere =
@@ -130,15 +133,11 @@ export default function FinalDeliveryReviewScreen() {
         setConfirmCall(false);
         return true;
       }
-      if (deliverySuccess) {
-        setDeliverySuccess(null);
-        return true;
-      }
       goBackToActive(orderId);
       return true;
     });
     return () => sub.remove();
-  }, [isOpen, closeDrawer, confirmCall, deliverySuccess, orderId]);
+  }, [isOpen, closeDrawer, confirmCall, orderId]);
 
   const onSlideConfirm = useCallback((): boolean => {
     if (!activeDelivery || locked) {
@@ -192,11 +191,16 @@ export default function FinalDeliveryReviewScreen() {
 
     releaseBusy();
     const remaining = Math.max(0, runningCount - 1);
-    setDeliverySuccess({
-      orderId: result.historyEntry.id,
-      remainingRunning: remaining,
-    });
     setHint(null);
+    router.replace(
+      deliveryBackToStoreHref({
+        orderId: result.historyEntry.id,
+        dropoff: activeDelivery.dropoff,
+        customerName: activeDelivery.customerName,
+        deliveredAt: formatDeliveredAt(),
+        remainingRunning: remaining,
+      }),
+    );
     return true;
   }, [activeDelivery, locked, completeDelivery, releaseBusy, runningCount]);
 
@@ -530,61 +534,6 @@ export default function FinalDeliveryReviewScreen() {
         }}
       />
 
-      <Modal
-        visible={deliverySuccess != null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setDeliverySuccess(null)}
-        statusBarTranslucent>
-        {deliverySuccess ? (
-          <View style={styles.successBackdrop} testID="delivery-success-sheet">
-            <View style={styles.successSheet} accessibilityRole="alert">
-              <Text style={styles.successTitle}>Delivered</Text>
-              <Text style={styles.successBody}>
-                #{deliverySuccess.orderId} marked delivered. History and earnings updated for this
-                order only. You remain on duty.
-              </Text>
-              {deliverySuccess.remainingRunning > 0 ? (
-                <Text style={styles.successNote} testID="delivery-success-remaining">
-                  {deliverySuccess.remainingRunning} other running order
-                  {deliverySuccess.remainingRunning === 1 ? '' : 's'} still active — select from
-                  Running Orders to continue.
-                </Text>
-              ) : null}
-              <ActionButton
-                label="Waiting for New Assignments"
-                variant="primary"
-                onPress={() => {
-                  setDeliverySuccess(null);
-                  router.replace('/orders/new');
-                }}
-                testID="delivery-success-waiting"
-                style={styles.successBtn}
-              />
-              <ActionButton
-                label="Running Orders"
-                variant="secondary"
-                onPress={() => {
-                  setDeliverySuccess(null);
-                  router.replace(RUNNING_ORDERS_HREF);
-                }}
-                testID="delivery-success-running"
-                style={styles.successBtn}
-              />
-              <ActionButton
-                label="Delivery History"
-                variant="secondary"
-                onPress={() => {
-                  setDeliverySuccess(null);
-                  router.replace('/orders/history');
-                }}
-                testID="delivery-success-history"
-                style={styles.successBtn}
-              />
-            </View>
-          </View>
-        ) : null}
-      </Modal>
     </DriverScreenLayout>
   );
 }
@@ -826,38 +775,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     paddingHorizontal: space.lg,
     paddingTop: space.md,
-  },
-  successBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(11, 18, 32, 0.55)',
-    justifyContent: 'flex-end',
-    padding: space.lg,
-  },
-  successSheet: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: space.xl,
-    gap: space.md,
-    ...shadow.card,
-  },
-  successTitle: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.title.size,
-    color: colors.ink,
-  },
-  successBody: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
-    color: colors.textSecondary,
-  },
-  successNote: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
-    color: colors.textSecondary,
-  },
-  successBtn: {
-    width: '100%',
   },
   pressed: {
     opacity: 0.88,

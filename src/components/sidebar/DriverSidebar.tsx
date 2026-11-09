@@ -56,7 +56,7 @@ export function DriverSidebar() {
     resetDutySession,
     assignedStore,
   } = useDemoDuty();
-  const { runningCount, onDutyCheckOut, refresh } = useDemoOrders();
+  const { runningCount, onDutyCheckOut } = useDemoOrders();
   const {
     hasOutstandingCod,
     requireSettledCodBeforeCheckout,
@@ -110,15 +110,6 @@ export function DriverSidebar() {
     if (item.isLogout || !item.href) {
       closeDrawer();
       setLogoutVisible(true);
-      return;
-    }
-
-    if (item.isRefreshAction) {
-      closeDrawer();
-      refresh(isCheckedIn);
-      if (getActiveMenuItemId(pathname) !== item.id) {
-        router.push(item.href);
-      }
       return;
     }
 

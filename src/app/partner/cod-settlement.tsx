@@ -1,3 +1,4 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useMemo, useState } from 'react';
 import {
   Modal,
@@ -10,7 +11,7 @@ import {
 
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { ActionButton } from '@/components/ui/ActionButton';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 import { useCodLedger } from '@/context/CodLedgerContext';
 import {
   collectionStatusLabel,
@@ -97,8 +98,15 @@ export default function CodSettlementScreen() {
         ) : null}
 
         <View style={styles.cashHero} testID="cod-cash-hero">
-          <Text style={styles.cashHeroLabel}>Cash in hand</Text>
-          <Text style={styles.cashHeroValue}>{cashInHandLabel}</Text>
+          <View style={styles.cashHeroTop}>
+            <View style={styles.cashHeroBadge}>
+              <MaterialCommunityIcons name="cash-register" size={16} color={colors.ink} />
+            </View>
+            <View style={styles.cashHeroCopy}>
+              <Text style={styles.cashHeroLabel}>Cash in hand</Text>
+              <Text style={styles.cashHeroValue}>{cashInHandLabel}</Text>
+            </View>
+          </View>
           <Text style={styles.cashHeroHint}>Owed to store · not driver earnings</Text>
         </View>
         <View style={styles.summaryGrid}>
@@ -319,28 +327,47 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   cashHero: {
-    backgroundColor: colors.ink,
-    borderRadius: radii.lg,
-    paddingHorizontal: space.xl,
-    paddingVertical: space.xl,
-    gap: 4,
+    backgroundColor: colors.white,
+    borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    padding: space.lg,
+    gap: space.sm,
+    ...shadow.soft,
+  },
+  cashHeroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  cashHeroBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cashHeroCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   cashHeroLabel: {
     fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
-    color: 'rgba(255,255,255,0.7)',
+    fontSize: typeScale.micro.size,
+    color: colors.textSecondary,
   },
   cashHeroValue: {
-    fontFamily: fonts.bold,
-    fontSize: 36,
-    lineHeight: 42,
-    color: colors.brightYellow,
+    fontFamily: fonts.extrabold,
+    fontSize: typeScale.title.size,
+    lineHeight: typeScale.title.line,
+    color: colors.ink,
   },
   cashHeroHint: {
     fontFamily: fonts.regular,
     fontSize: typeScale.micro.size,
-    color: 'rgba(255,255,255,0.55)',
-    marginTop: 4,
+    color: colors.textSecondary,
   },
   link: {
     fontFamily: fonts.semibold,

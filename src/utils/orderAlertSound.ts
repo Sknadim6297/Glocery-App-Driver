@@ -6,6 +6,11 @@ const orderAlertSound = require('../../assets/sounds/order-alert.wav');
 let player: AudioPlayer | null = null;
 let audioModeReady = false;
 
+export type OrderAlertPlaybackOptions = {
+  sound?: boolean;
+  vibration?: boolean;
+};
+
 async function ensureAudioMode() {
   if (audioModeReady) return;
   await setAudioModeAsync({
@@ -32,13 +37,22 @@ function releasePlayer() {
 }
 
 /** Plays the local incoming-order chime. Falls back to vibration only on failure. */
-export async function playIncomingOrderAlert(): Promise<void> {
-  try {
-    // One short vibration per newly presented order — never a repeating pattern.
-    Vibration.vibrate(180);
-  } catch {
-    // Vibration may be unavailable on some devices/emulators.
+export async function playIncomingOrderAlert(
+  options: OrderAlertPlaybackOptions = {},
+): Promise<void> {
+  const playSound = options.sound !== false;
+  const playVibration = options.vibration !== false;
+
+  if (playVibration) {
+    try {
+      // One short vibration per newly presented order — never a repeating pattern.
+      Vibration.vibrate(180);
+    } catch {
+      // Vibration may be unavailable on some devices/emulators.
+    }
   }
+
+  if (!playSound) return;
 
   try {
     await ensureAudioMode();

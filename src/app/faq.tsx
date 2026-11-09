@@ -3,18 +3,19 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
-import { SUPPORT_FAQS } from '@/constants/supportDemo';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { useAppSettings } from '@/context/AppSettingsContext';
 
-/** FAQs & Guidelines — shared partner guidance content. */
+/** FAQs & Guidelines — localized partner guidance content. */
 export default function FaqScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 360;
-  const [openId, setOpenId] = useState<string | null>(SUPPORT_FAQS[0]?.id ?? null);
+  const { copy } = useAppSettings();
+  const [openId, setOpenId] = useState<string | null>(copy.faqs[0]?.id ?? null);
 
   return (
-    <DriverScreenLayout title="FAQs & Guidelines">
+    <DriverScreenLayout title={copy.faq.screenTitle}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -25,19 +26,31 @@ export default function FaqScreen() {
         showsVerticalScrollIndicator={false}
         testID="faq-screen">
         <View style={styles.intro}>
-          <Text style={styles.introTitle}>Partner guidelines</Text>
-          <Text style={styles.introBody}>
-            Clear answers for check-in, deliveries, COD completion and payouts.
-          </Text>
+          <Text style={styles.introTitle}>{copy.faq.introTitle}</Text>
+          <Text style={styles.introBody}>{copy.faq.introBody}</Text>
         </View>
 
+        <Text style={styles.sectionTitle}>{copy.faq.guidelinesTitle}</Text>
         <View style={styles.list}>
-          {SUPPORT_FAQS.map((item, index) => {
+          {copy.guidelines.map((item, index) => (
+            <View
+              key={item.id}
+              style={[styles.guideline, index < copy.guidelines.length - 1 && styles.border]}
+              testID={`faq-guideline-${item.id}`}>
+              <Text style={styles.guidelineTitle}>{item.title}</Text>
+              <Text style={styles.guidelineBody}>{item.body}</Text>
+            </View>
+          ))}
+        </View>
+
+        <Text style={styles.sectionTitle}>{copy.faq.questionsTitle}</Text>
+        <View style={styles.list}>
+          {copy.faqs.map((item, index) => {
             const open = openId === item.id;
             return (
               <View
                 key={item.id}
-                style={[styles.item, index < SUPPORT_FAQS.length - 1 && styles.border]}>
+                style={[styles.item, index < copy.faqs.length - 1 && styles.border]}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ expanded: open }}
@@ -91,12 +104,36 @@ const styles = StyleSheet.create({
     lineHeight: typeScale.body.line,
     color: colors.textSecondary,
   },
+  sectionTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
+    color: colors.ink,
+    marginTop: space.xs,
+  },
   list: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     overflow: 'hidden',
+  },
+  guideline: {
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    gap: space.xs,
+  },
+  guidelineTitle: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
+    color: colors.ink,
+  },
+  guidelineBody: {
+    fontFamily: fonts.regular,
+    fontSize: typeScale.body.size,
+    lineHeight: typeScale.body.line,
+    color: colors.textSecondary,
   },
   item: {
     paddingHorizontal: space.lg,

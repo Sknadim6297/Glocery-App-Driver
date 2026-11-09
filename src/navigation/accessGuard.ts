@@ -14,6 +14,7 @@ export const OPERATIONAL_PATHS = [
   '/delivery/payment-receipt',
   '/delivery/proof-of-delivery',
   '/delivery/final-review',
+  '/delivery/back-to-store',
   '/earnings',
   '/attendance',
   '/payouts',
@@ -38,8 +39,6 @@ export const CHECKED_OUT_ALLOWED_PATHS = [
   '/partner/cod-settlement',
   '/partner/transactions',
   '/partner/invoice',
-  '/partner/force-refresh',
-  '/partner/sync-status',
 ] as const;
 
 export const ONBOARDING_PATHS = [
@@ -75,6 +74,7 @@ export function isOnboardingPath(pathname: string | null | undefined): boolean {
 
 export function isCheckedOutAllowedPath(pathname: string | null | undefined): boolean {
   const path = normalizePathname(pathname);
+  if (path === '/settings' || path.startsWith('/settings/')) return true;
   return (CHECKED_OUT_ALLOWED_PATHS as readonly string[]).includes(path);
 }
 
@@ -117,7 +117,15 @@ export function resolveAccessRedirect(ctx: AccessContext): string | null {
     ctx.approvalStatus === 'rejected' ||
     ctx.approvalStatus === 'suspended'
   ) {
-    if (path === '/approval/status' || path === '/support' || path === '/faq') return null;
+    if (
+      path === '/approval/status' ||
+      path === '/support' ||
+      path === '/faq' ||
+      path === '/settings' ||
+      path.startsWith('/settings/')
+    ) {
+      return null;
+    }
     if (path === '/welcome' || path === '/login' || path === '/otp') return '/approval/status';
     if (isOnboardingPath(path)) return '/approval/status';
     if (isOperationalPath(path) || path === '/duty/check-in' || isCheckedOutAllowedPath(path)) {

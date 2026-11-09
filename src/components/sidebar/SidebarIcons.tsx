@@ -27,8 +27,6 @@ const ICON_MAP: Record<DriverMenuIcon, Glyph> = {
   cod: 'cash',
   transactions: 'swap-horizontal',
   invoice: 'file-document-outline',
-  refresh: 'refresh',
-  sync: 'sync',
   support: 'help-circle-outline',
   settings: 'cog-outline',
   duty: 'record-circle-outline',
