@@ -26,6 +26,7 @@ import {
   confirmProofPhotos,
   createInitialDemoOrders,
   ensurePieceReviewDraft,
+  markDeliveryOtpVerified,
   reportDeliveryIssue,
   setPieceRejectionReason,
   setPieceReviewItemQty,
@@ -253,6 +254,8 @@ describe('Payment workflow upgrade — bill + payment gates', () => {
 
     state = addProofPhoto(state, orderId, 'file://proof.jpg').next;
     state = confirmProofPhotos(state, orderId).next;
+    assert.equal(evaluateDeliveryCompletionReadiness(state.runningById[orderId]!).ok, false);
+    state = markDeliveryOtpVerified(state, orderId).next;
     const ready = evaluateDeliveryCompletionReadiness(state.runningById[orderId]!);
     assert.equal(ready.ok, true);
   });
@@ -340,8 +343,7 @@ describe('Payment workflow upgrade — bill + payment gates', () => {
     assert.ok(state.runningById[orderId]?.returnFlow);
   });
 
-  it('20. no Delivery OTP required in payment screens or completion readiness', () => {
-    const readiness = evaluateDeliveryCompletionReadiness;
+  it('20. payment screens stay OTP-free; completion readiness requires delivery OTP', () => {
     const screenSources = [
       '../../app/delivery/payment.tsx',
       '../../app/delivery/scan-pay.tsx',
@@ -352,8 +354,8 @@ describe('Payment workflow upgrade — bill + payment gates', () => {
       assert.equal(/\botp\b/i.test(source), false, rel);
     }
     const completion = readFileSync(join(__dirname, '../deliveryCompletion.ts'), 'utf8');
-    assert.match(completion, /OTP is (intentionally )?NOT|never required/i);
-    assert.equal(typeof readiness, 'function');
+    assert.match(completion, /Delivery OTP is required|delivery_otp_required/i);
+    assert.equal(typeof evaluateDeliveryCompletionReadiness, 'function');
     assert.equal(deliveryPaymentHref('X').pathname, '/delivery/payment');
     assert.equal(deliveryScanPayHref('X').pathname, '/delivery/scan-pay');
   });

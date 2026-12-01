@@ -91,6 +91,7 @@ function withProofReady(state: DemoOrdersSnapshot, orderId: string): DemoOrdersS
         },
         proofPhotoConfirmed: true,
         previewProofUploaded: true,
+        deliveryOtpVerified: true,
       },
     },
   });

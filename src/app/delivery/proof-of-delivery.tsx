@@ -4,6 +4,7 @@ import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
+  type AppStateStatus,
   BackHandler,
   Image,
   Linking,
@@ -95,7 +96,7 @@ export default function ProofOfDeliveryScreen() {
   }, []);
 
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (next) => {
+    const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
       setAppActive(next === 'active');
     });
     return () => sub.remove();
@@ -233,21 +234,25 @@ export default function ProofOfDeliveryScreen() {
   }, [activeDelivery, locked, canContinue]);
 
   const onConfirm = useCallback(() => {
-    if (!activeDelivery || locked) return;
-    const result = confirmProofPhotos(activeDelivery.id);
-    setConfirmOpen(false);
-    if (!result.ok) {
-      setHint({
-        tone: 'err',
-        text:
-          result.reason === 'min_photos'
-            ? `Add at least ${MIN_PROOF_PHOTOS} photo before confirming.`
-            : 'Could not confirm proof photos.',
-      });
-      return;
-    }
-    releaseBusy();
-    router.replace(deliveryFinalReviewHref(activeDelivery.id));
+    void (async () => {
+      if (!activeDelivery || locked) return;
+      const result = await Promise.resolve(confirmProofPhotos(activeDelivery.id));
+      setConfirmOpen(false);
+      if (!result.ok) {
+        setHint({
+          tone: 'err',
+          text:
+            result.reason === 'min_photos'
+              ? `Add at least ${MIN_PROOF_PHOTOS} photo before confirming.`
+              : result.reason === 'api_failed'
+                ? result.message ?? 'Server rejected proof upload.'
+                : 'Could not confirm proof photos.',
+        });
+        return;
+      }
+      releaseBusy();
+      router.replace(deliveryFinalReviewHref(activeDelivery.id));
+    })();
   }, [activeDelivery, locked, confirmProofPhotos, releaseBusy]);
 
   if (staleExplicitId || !activeDelivery) {
@@ -592,7 +597,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
   },
   retakeBanner: {
-    position: 'absolute',
+    position: 'absolute' as const,
     left: space.md,
     right: space.md,
     top: space.md,
@@ -684,7 +689,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.softBackground,
   },
   thumbIndex: {
-    position: 'absolute',
+    position: 'absolute' as const,
     left: 4,
     bottom: 2,
     fontFamily: fonts.bold,
@@ -692,14 +697,14 @@ const styles = StyleSheet.create({
     color: colors.white,
   },
   thumbDelete: {
-    position: 'absolute',
+    position: 'absolute' as const,
     top: 2,
     right: 2,
     width: 18,
     height: 18,
     borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     backgroundColor: 'rgba(11,18,32,0.7)',
   },
   shutterRow: {

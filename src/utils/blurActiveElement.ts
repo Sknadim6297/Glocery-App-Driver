@@ -21,7 +21,7 @@ export function blurActiveElement() {
 }
 
 /** Blur a list of input refs (OTP boxes, etc.) then the active DOM node. */
-export function blurTextInputs(inputs: Array<Blurable | null | undefined>) {
+export function blurTextInputs(inputs: (Blurable | null | undefined)[]) {
   for (const input of inputs) {
     input?.blur?.();
   }

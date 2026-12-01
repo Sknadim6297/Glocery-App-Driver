@@ -2,7 +2,7 @@
  * Authoritative delivery-completion readiness checks (local demo).
  * UI may mirror these messages; the reducer must re-validate.
  *
- * Delivery OTP is intentionally NOT part of this gate set.
+ * Delivery OTP is required before completion (live verify or local bypass/demo mark).
  */
 
 import type { DemoActiveDelivery } from '@/constants/dashboardDemo';
@@ -21,6 +21,7 @@ export type CompletionBlockerCode =
   | 'piece_review_required'
   | 'payment_required'
   | 'proof_required'
+  | 'delivery_otp_required'
   | 'no_accepted_items'
   | 'pricing_unresolved'
   | 'return_pending'
@@ -58,8 +59,7 @@ function hasValidProofPhoto(delivery: DemoActiveDelivery): boolean {
 
 /**
  * Structural gates for opening / attempting Slide to Delivered.
- * Order: pickup → item review → payment → product photos → slide.
- * Delivery OTP is never required.
+ * Order: pickup → item review → payment → product photos → delivery OTP → slide.
  */
 export function evaluateDeliveryCompletionReadiness(
   delivery: DemoActiveDelivery | null | undefined,
@@ -117,6 +117,13 @@ export function evaluateDeliveryCompletionReadiness(
     blockers.push({
       code: 'proof_required',
       message: 'Confirm at least one proof-of-delivery photo.',
+    });
+  }
+
+  if (!delivery.deliveryOtpVerified) {
+    blockers.push({
+      code: 'delivery_otp_required',
+      message: 'Verify the customer delivery OTP before completing.',
     });
   }
 

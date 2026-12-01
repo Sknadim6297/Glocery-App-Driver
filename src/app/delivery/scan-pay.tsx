@@ -70,24 +70,30 @@ export default function DeliveryScanPayScreen() {
   const pricingBlocked = !collectDisplay.verifiedPayable;
 
   const onSimulateSuccess = useCallback(() => {
-    if (!activeDelivery || locked || pricingBlocked) return;
-    setStatus('success');
-    setHint(null);
-    const result = confirmCustomerPayment(activeDelivery.id, {
-      paymentMode: 'demo_scan_pay',
-      demoScanPayConfirmed: true,
-    });
-    if (!result.ok) {
-      setStatus('pending');
-      setHint(
-        result.reason === 'pricing_unresolved'
-          ? 'Pricing unavailable — contact support'
-          : 'Unable to record demo payment success.',
+    void (async () => {
+      if (!activeDelivery || locked || pricingBlocked) return;
+      setStatus('success');
+      setHint(null);
+      const result = await Promise.resolve(
+        confirmCustomerPayment(activeDelivery.id, {
+          paymentMode: 'demo_scan_pay',
+          demoScanPayConfirmed: true,
+        }),
       );
-      return;
-    }
-    releaseBusy();
-    router.replace(deliveryPaymentReceiptHref(activeDelivery.id));
+      if (!result.ok) {
+        setStatus('pending');
+        setHint(
+          result.reason === 'pricing_unresolved'
+            ? 'Pricing unavailable — contact support'
+            : result.reason === 'payment_mode_required'
+              ? result.message ?? 'Demo Scan & Pay is unavailable while live payment is on.'
+              : 'Unable to record demo payment success.',
+        );
+        return;
+      }
+      releaseBusy();
+      router.replace(deliveryPaymentReceiptHref(activeDelivery.id));
+    })();
   }, [activeDelivery, locked, pricingBlocked, confirmCustomerPayment, releaseBusy]);
 
   const onSimulateFailure = useCallback(() => {

@@ -4,18 +4,35 @@ import { router } from 'expo-router';
 import { OnboardingShell } from '@/components/onboarding/OnboardingShell';
 import { FormInput } from '@/components/ui/FormInput';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
+import { useRegistrationDraft } from '@/context/RegistrationDraftContext';
 
 /**
  * Address Details — onboarding step 2.
  */
 export default function AddressDetailsScreen() {
-  const [houseNumber, setHouseNumber] = useState('');
-  const [buildingName, setBuildingName] = useState('');
-  const [landmark, setLandmark] = useState('');
-  const [city, setCity] = useState('');
-  const [stateName, setStateName] = useState('');
+  const { draft, setAddressDetails } = useRegistrationDraft();
+  const [houseNumber, setHouseNumber] = useState(draft.houseNumber);
+  const [buildingName, setBuildingName] = useState(draft.buildingName);
+  const [landmark, setLandmark] = useState(draft.landmark);
+  const [city, setCity] = useState(draft.city);
+  const [stateName, setStateName] = useState(draft.state);
+  const [pincode, setPincode] = useState(draft.pincode);
+  const [touched, setTouched] = useState(false);
+
+  const pinError =
+    touched && !/^\d{6}$/.test(pincode.trim()) ? 'Enter a valid 6-digit pincode.' : null;
 
   function onContinue() {
+    setTouched(true);
+    if (!/^\d{6}$/.test(pincode.trim())) return;
+    setAddressDetails({
+      houseNumber,
+      buildingName,
+      landmark,
+      city,
+      state: stateName,
+      pincode: pincode.trim(),
+    });
     router.push('/onboarding/documents');
   }
 
@@ -68,6 +85,17 @@ export default function AddressDetailsScreen() {
         autoCapitalize="words"
         autoCorrect={false}
         testID="address-state"
+      />
+      <FormInput
+        label="Pincode"
+        value={pincode}
+        onChangeText={setPincode}
+        placeholder="6-digit pincode"
+        keyboardType="number-pad"
+        autoCapitalize="none"
+        autoCorrect={false}
+        error={pinError}
+        testID="address-pincode"
       />
 
       <PrimaryButton

@@ -189,26 +189,30 @@ export default function PieceReviewScreen() {
   }, [activeDelivery, locked, items]);
 
   const onConfirm = useCallback(() => {
-    if (!activeDelivery || locked) return;
-    const result = confirmPieceReview(activeDelivery.id);
-    setConfirmOpen(false);
-    if (!result.ok) {
-      setHint(
-        result.message ??
-          (result.reason === 'rejection_reason_required'
-            ? 'Select a rejection reason for each rejected item.'
-            : 'Could not confirm quantities. Check each item and try again.'),
-      );
-      return;
-    }
-    releaseBusy();
-    const snapshot = result.next.runningById[activeDelivery.id]?.billSnapshot;
-    if (snapshot?.status === 'all_rejected') {
-      setHint('All items rejected. Use Undelivered / Return — successful delivery is blocked.');
-      goBackToActive(activeDelivery.id);
-      return;
-    }
-    router.replace(deliveryPaymentHref(activeDelivery.id));
+    void (async () => {
+      if (!activeDelivery || locked) return;
+      const result = await Promise.resolve(confirmPieceReview(activeDelivery.id));
+      setConfirmOpen(false);
+      if (!result.ok) {
+        setHint(
+          result.message ??
+            (result.reason === 'rejection_reason_required'
+              ? 'Select a rejection reason for each rejected item.'
+              : result.reason === 'api_failed'
+                ? 'Server rejected the piece review.'
+                : 'Could not confirm quantities. Check each item and try again.'),
+        );
+        return;
+      }
+      releaseBusy();
+      const snapshot = result.next.runningById[activeDelivery.id]?.billSnapshot;
+      if (snapshot?.status === 'all_rejected') {
+        setHint('All items rejected. Use Undelivered / Return — successful delivery is blocked.');
+        goBackToActive(activeDelivery.id);
+        return;
+      }
+      router.replace(deliveryPaymentHref(activeDelivery.id));
+    })();
   }, [activeDelivery, locked, confirmPieceReview, releaseBusy]);
 
   if (staleExplicitId || !activeDelivery) {

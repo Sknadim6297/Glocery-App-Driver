@@ -12,7 +12,7 @@ type StoreHandoverModalProps = {
   issueReason: string;
   busy?: boolean;
   onCancel: () => void;
-  onConfirm: () => boolean | void;
+  onConfirm: () => boolean | void | Promise<boolean | void>;
 };
 
 export function StoreHandoverModal({

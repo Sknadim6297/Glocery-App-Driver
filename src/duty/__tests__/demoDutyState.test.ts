@@ -227,14 +227,15 @@ describe('Auth vs approval vs duty', () => {
     state = resetDutyOnSignOut(clearDutyBusy(checkedIn.next));
     assert.equal(state.dutyStatus, 'checked_out');
     assert.equal(state.checkInTime, null);
-    assert.equal(state.approvalStatus, 'approved');
+    // Full wipe — next login must not inherit prior approval.
+    assert.equal(state.approvalStatus, 'unregistered');
 
     assert.equal(
       resolvePostAuthDestination({
         approvalStatus: state.approvalStatus,
         dutyStatus: state.dutyStatus,
       }),
-      '/duty/check-in',
+      '/basic-details',
     );
     assert.equal(
       isOperationalAccessAllowed({

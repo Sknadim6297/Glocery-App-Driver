@@ -1,0 +1,1259 @@
+openapi: 3.0.3
+info:
+  title: Mayapur Bazaar Driver App — Mandatory API Contract
+  version: 1.0.0-proposed
+  description: |
+    PROPOSED OpenAPI for Driver App mandatory backend APIs.
+    Status: NO existing driver HTTP endpoints were found in Glocery-App-Driver.
+    Live verification: UNVERIFIED.
+    Base host aligns with customer app default https://api.supertrading.online.
+    Response envelope aligns with customer Status/Message convention.
+    All paths under /api/driver/v1 are PROPOSED — not confirmed on the live Help page.
+  contact:
+    name: Driver App audit handover
+servers:
+  - url: https://api.supertrading.online
+    description: PROPOSED shared API host (customer app default)
+tags:
+  - name: Auth
+  - name: Profile
+  - name: Registration
+  - name: Duty
+  - name: Orders
+  - name: Delivery
+  - name: COD
+  - name: Location
+  - name: Devices
+  - name: Finance
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: PROPOSED driver access token from verify-otp
+  parameters:
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: string
+        example: ACR148902
+  headers:
+    IdempotencyKey:
+      description: Required on accept and complete
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    StatusEnvelope:
+      type: object
+      required: [Status, Message]
+      properties:
+        Status:
+          type: string
+          enum: [Success, Failed]
+        Message:
+          type: string
+    ErrorBody:
+      allOf:
+        - $ref: '#/components/schemas/StatusEnvelope'
+        - type: object
+          properties:
+            ErrorCode:
+              type: string
+              example: ORDER_NOT_ASSIGNED
+    ApprovalStatus:
+      type: string
+      enum: [unregistered, pending_approval, approved, rejected, suspended]
+    DutyStatus:
+      type: string
+      enum: [checked_in, checked_out]
+    DeliveryStage:
+      type: string
+      enum: [accepted, arrived_pickup, picked_up, en_route, arrived_customer, delivered]
+    PaymentType:
+      type: string
+      enum: [COD, Prepaid]
+    CustomerPaymentMode:
+      type: string
+      enum: [cash, prepaid]
+    BillSnapshot:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [no_adjustment, resolved, unresolved, all_rejected]
+        originalCollectAmount:
+          type: string
+        originalSubtotalPaise:
+          type: integer
+        acceptedSubtotalPaise:
+          type: integer
+        adjustmentPaise:
+          type: integer
+        finalPayablePaise:
+          type: integer
+        unresolvedReasons:
+          type: array
+          items:
+            type: string
+        hasRejections:
+          type: boolean
+        prepaidReconciliationNeeded:
+          type: boolean
+    OrderLineItem:
+      type: object
+      required: [id, name, qty, consentedQty]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        qty:
+          type: integer
+          minimum: 0
+        consentedQty:
+          type: integer
+          minimum: 0
+        unit:
+          type: string
+        unitPricePaise:
+          type: integer
+        category:
+          type: string
+        imageUrl:
+          type: string
+          format: uri
+    DriverSummary:
+      type: object
+      properties:
+        driverId:
+          type: string
+        mobile:
+          type: string
+        displayName:
+          type: string
+        approvalStatus:
+          $ref: '#/components/schemas/ApprovalStatus'
+        dutyStatus:
+          $ref: '#/components/schemas/DutyStatus'
+    AssignmentOrder:
+      type: object
+      properties:
+        orderId:
+          type: string
+        pickup:
+          type: string
+        pickupAddress:
+          type: string
+        dropoff:
+          type: string
+        distanceKm:
+          type: number
+        etaMinutes:
+          type: integer
+        payment:
+          $ref: '#/components/schemas/PaymentType'
+        itemCount:
+          type: integer
+        itemsSummary:
+          type: string
+        collectAmountPaise:
+          type: integer
+        driverPayoutPaise:
+          type: integer
+        status:
+          type: string
+          enum: [Available, Pending, Assigned]
+        storeAssigned:
+          type: boolean
+        assignedAt:
+          type: string
+          format: date-time
+        offerDeadlineAt:
+          type: string
+          format: date-time
+          nullable: true
+paths:
+  /api/driver/v1/auth/send-otp:
+    post:
+      tags: [Auth]
+      operationId: drvSendOtp
+      summary: PROPOSED — Send driver login OTP
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mobile]
+              properties:
+                mobile:
+                  type: string
+                  pattern: '^[0-9]{10}$'
+                countryCode:
+                  type: string
+                  default: '+91'
+            example:
+              mobile: '9830112201'
+              countryCode: '+91'
+      responses:
+        '200':
+          description: OTP dispatched (never returns OTP code)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StatusEnvelope'
+                  - type: object
+                    properties:
+                      otpExpiresInSeconds:
+                        type: integer
+                      resendAvailableInSeconds:
+                        type: integer
+        '400':
+          description: Invalid mobile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/auth/verify-otp:
+    post:
+      tags: [Auth]
+      operationId: drvVerifyOtp
+      summary: PROPOSED — Verify OTP and issue tokens
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mobile, otp]
+              properties:
+                mobile:
+                  type: string
+                otp:
+                  type: string
+            example:
+              mobile: '9830112201'
+              otp: '482913'
+      responses:
+        '200':
+          description: Session created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StatusEnvelope'
+                  - type: object
+                    properties:
+                      accessToken:
+                        type: string
+                      refreshToken:
+                        type: string
+                      expiresInSeconds:
+                        type: integer
+                      driver:
+                        $ref: '#/components/schemas/DriverSummary'
+        '400':
+          description: Invalid OTP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: Suspended driver
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: drvLogout
+      summary: PROPOSED — Revoke session
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/me:
+    get:
+      tags: [Profile]
+      operationId: drvGetMe
+      summary: PROPOSED — Current driver profile, approval, duty
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StatusEnvelope'
+                  - type: object
+                    properties:
+                      driver:
+                        allOf:
+                          - $ref: '#/components/schemas/DriverSummary'
+                          - type: object
+                            properties:
+                              assignedStore:
+                                type: object
+                                properties:
+                                  storeId:
+                                    type: string
+                                  name:
+                                    type: string
+                                  address:
+                                    type: string
+                              vehicle:
+                                type: object
+                                properties:
+                                  type:
+                                    type: string
+                                  registrationNumber:
+                                    type: string
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/registration:
+    post:
+      tags: [Registration]
+      operationId: drvSubmitRegistration
+      summary: PROPOSED — Submit driver registration profile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, address, vehicleType]
+              properties:
+                fullName:
+                  type: string
+                dateOfBirth:
+                  type: string
+                  format: date
+                gender:
+                  type: string
+                address:
+                  type: object
+                  properties:
+                    line1:
+                      type: string
+                    line2:
+                      type: string
+                    city:
+                      type: string
+                    state:
+                      type: string
+                    pincode:
+                      type: string
+                vehicleType:
+                  type: string
+                vehicleRegistrationNumber:
+                  type: string
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StatusEnvelope'
+                  - type: object
+                    properties:
+                      approvalStatus:
+                        $ref: '#/components/schemas/ApprovalStatus'
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/registration/documents:
+    post:
+      tags: [Registration]
+      operationId: drvUploadDocument
+      summary: PROPOSED — Upload KYC / vehicle / profile document
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [documentType, file]
+              properties:
+                documentType:
+                  type: string
+                file:
+                  type: string
+                  format: binary
+                vehicleType:
+                  type: string
+      responses:
+        '200':
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+        '400':
+          description: Invalid file
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/approval/status:
+    get:
+      tags: [Registration]
+      operationId: drvApprovalStatus
+      summary: PROPOSED — Read approval status
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StatusEnvelope'
+                  - type: object
+                    properties:
+                      approvalStatus:
+                        $ref: '#/components/schemas/ApprovalStatus'
+                      reason:
+                        type: string
+                        nullable: true
+                      updatedAt:
+                        type: string
+                        format: date-time
+
+  /api/driver/v1/duty/check-in:
+    post:
+      tags: [Duty]
+      operationId: drvCheckIn
+      summary: PROPOSED — Start duty shift
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [storeId]
+              properties:
+                storeId:
+                  type: string
+                lat:
+                  type: number
+                lng:
+                  type: number
+                accuracyMeters:
+                  type: number
+                clientCheckedInAt:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Checked in
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StatusEnvelope'
+                  - type: object
+                    properties:
+                      dutyStatus:
+                        $ref: '#/components/schemas/DutyStatus'
+                      shiftId:
+                        type: string
+                      checkedInAt:
+                        type: string
+                        format: date-time
+        '403':
+          description: Not approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Business rule (already in / geofence)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/duty/check-out:
+    post:
+      tags: [Duty]
+      operationId: drvCheckOut
+      summary: PROPOSED — End duty shift
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shiftId:
+                  type: string
+                lat:
+                  type: number
+                lng:
+                  type: number
+      responses:
+        '200':
+          description: Checked out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+        '422':
+          description: Active deliveries or unsettled COD
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/duty/attendance:
+    get:
+      tags: [Duty]
+      operationId: drvAttendance
+      summary: PROPOSED P1 — Shift attendance calendar
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: month
+          in: query
+          schema:
+            type: string
+            example: '2026-11'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+
+  /api/driver/v1/orders/assignments:
+    get:
+      tags: [Orders]
+      operationId: drvListAssignments
+      summary: PROPOSED — Driver assignment / offer feed
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StatusEnvelope'
+                  - type: object
+                    properties:
+                      orders:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AssignmentOrder'
+
+  /api/driver/v1/orders/history:
+    get:
+      tags: [Orders]
+      operationId: drvOrderHistory
+      summary: PROPOSED — Delivery history
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+
+  /api/driver/v1/orders/{orderId}:
+    get:
+      tags: [Orders]
+      operationId: drvGetOrder
+      summary: PROPOSED — Order details for assigned driver
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+        '403':
+          description: Not assigned to this driver
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/orders/{orderId}/accept:
+    post:
+      tags: [Orders]
+      operationId: drvAcceptOrder
+      summary: PROPOSED — Accept assigned/offer order
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                checkedIn:
+                  type: boolean
+                clientAcceptedAt:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+        '409':
+          description: Already taken / conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/orders/{orderId}/reject:
+    post:
+      tags: [Orders]
+      operationId: drvRejectOrder
+      summary: PROPOSED — Reject offer
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+        '422':
+          description: Store-assigned decline forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/orders/{orderId}/stage:
+    post:
+      tags: [Delivery]
+      operationId: drvAdvanceStage
+      summary: PROPOSED — Advance delivery stage (not complete)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [toStage]
+              properties:
+                toStage:
+                  $ref: '#/components/schemas/DeliveryStage'
+                lat:
+                  type: number
+                lng:
+                  type: number
+                clientEventAt:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Stage updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+        '422':
+          description: Illegal transition / pickup unverified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/orders/{orderId}/pickup/verify:
+    post:
+      tags: [Delivery]
+      operationId: drvPickupVerify
+      summary: PROPOSED — Server-side bag QR / box code verification
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                methodHint:
+                  type: string
+                  enum: [qr, box_code, unknown]
+            example:
+              code: MB-PICKUP-ACR148902
+              methodHint: qr
+      responses:
+        '200':
+          description: Verified
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StatusEnvelope'
+                  - type: object
+                    properties:
+                      method:
+                        type: string
+                        enum: [qr, box_code]
+                      pickupVerified:
+                        type: boolean
+                      verifiedAt:
+                        type: string
+                        format: date-time
+        '422':
+          description: unknown_payload / wrong_order / already_verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/orders/{orderId}/piece-review:
+    post:
+      tags: [Delivery]
+      operationId: drvPieceReview
+      summary: PROPOSED — Confirm item quantities; server returns bill
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, consentedQty]
+                    properties:
+                      id:
+                        type: string
+                      consentedQty:
+                        type: integer
+                      rejection:
+                        type: object
+                        properties:
+                          reason:
+                            type: string
+                          notes:
+                            type: string
+      responses:
+        '200':
+          description: Saved with server billSnapshot
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StatusEnvelope'
+                  - type: object
+                    properties:
+                      billSnapshot:
+                        $ref: '#/components/schemas/BillSnapshot'
+                      pieceReviewConfirmed:
+                        type: boolean
+
+  /api/driver/v1/orders/{orderId}/payment/confirm:
+    post:
+      tags: [Delivery]
+      operationId: drvPaymentConfirm
+      summary: PROPOSED — Confirm customer payment (server amounts)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, amountPaise]
+              properties:
+                mode:
+                  $ref: '#/components/schemas/CustomerPaymentMode'
+                amountPaise:
+                  type: integer
+                  minimum: 0
+      responses:
+        '200':
+          description: Payment recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+        '422':
+          description: AMOUNT_MISMATCH / pricing unresolved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/orders/{orderId}/proof:
+    post:
+      tags: [Delivery]
+      operationId: drvUploadProof
+      summary: PROPOSED — Upload 1–3 proof-of-delivery photos
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photos]
+              properties:
+                photos:
+                  type: array
+                  minItems: 1
+                  maxItems: 3
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '200':
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+
+  /api/driver/v1/orders/{orderId}/complete:
+    post:
+      tags: [Delivery]
+      operationId: drvCompleteDelivery
+      summary: PROPOSED — Complete delivery (idempotent)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                clientCompletedAt:
+                  type: string
+                  format: date-time
+                lat:
+                  type: number
+                lng:
+                  type: number
+      responses:
+        '200':
+          description: Delivered (or idempotent replay)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StatusEnvelope'
+                  - type: object
+                    properties:
+                      stage:
+                        $ref: '#/components/schemas/DeliveryStage'
+                      completedAt:
+                        type: string
+                        format: date-time
+                      codCollectionId:
+                        type: string
+                        nullable: true
+        '422':
+          description: Completion blockers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/orders/{orderId}/issues:
+    post:
+      tags: [Delivery]
+      operationId: drvReportIssue
+      summary: PROPOSED — Report failed delivery / issue
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, action]
+              properties:
+                reason:
+                  type: string
+                notes:
+                  type: string
+                action:
+                  type: string
+                  enum: [retry, return, escalate]
+      responses:
+        '200':
+          description: Issue recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+
+  /api/driver/v1/orders/{orderId}/return:
+    post:
+      tags: [Delivery]
+      operationId: drvReturnAction
+      summary: PROPOSED — Start/advance return-to-store
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                  enum: [start, advance]
+                toStage:
+                  type: string
+      responses:
+        '200':
+          description: Return updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+
+  /api/driver/v1/orders/{orderId}/return/complete:
+    post:
+      tags: [Delivery]
+      operationId: drvReturnComplete
+      summary: PROPOSED P1 — Complete store handover
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [handoverConfirmed]
+              properties:
+                handoverConfirmed:
+                  type: boolean
+                handoverCode:
+                  type: string
+      responses:
+        '200':
+          description: Return completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+
+  /api/driver/v1/earnings/summary:
+    get:
+      tags: [Finance]
+      operationId: drvEarningsSummary
+      summary: PROPOSED — Earnings summary (not COD collect)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [today, week, month]
+            default: today
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+
+  /api/driver/v1/cod/ledger:
+    get:
+      tags: [COD]
+      operationId: drvCodLedger
+      summary: PROPOSED — COD ledger snapshot
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+
+  /api/driver/v1/cod/settlements:
+    get:
+      tags: [COD]
+      operationId: drvListCodSettlements
+      summary: PROPOSED P1 — List COD settlements
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+    post:
+      tags: [COD]
+      operationId: drvCreateCodSettlement
+      summary: PROPOSED — Submit COD handover batch
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [storeId, collectionIds]
+              properties:
+                storeId:
+                  type: string
+                collectionIds:
+                  type: array
+                  items:
+                    type: string
+                idempotencyKey:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Handover submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+        '422':
+          description: Invalid batch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /api/driver/v1/location/heartbeat:
+    post:
+      tags: [Location]
+      operationId: drvLocationHeartbeat
+      summary: PROPOSED — Driver GPS heartbeat
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lat, lng, recordedAt]
+              properties:
+                lat:
+                  type: number
+                lng:
+                  type: number
+                accuracyMeters:
+                  type: number
+                heading:
+                  type: number
+                speedMps:
+                  type: number
+                orderId:
+                  type: string
+                recordedAt:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+
+  /api/driver/v1/devices/push-token:
+    post:
+      tags: [Devices]
+      operationId: drvRegisterPushToken
+      summary: PROPOSED — Register FCM/APNs token
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [platform, token]
+              properties:
+                platform:
+                  type: string
+                  enum: [android, ios]
+                token:
+                  type: string
+                deviceId:
+                  type: string
+      responses:
+        '200':
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'
+
+  /api/driver/v1/finance/transactions:
+    get:
+      tags: [Finance]
+      operationId: drvFinanceTransactions
+      summary: PROPOSED P1 — Transaction list
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEnvelope'

@@ -292,6 +292,11 @@ export type DemoActiveDelivery = {
   proofPhotoConfirmed?: boolean;
   /** DEVELOPMENT-ONLY — proof photo recorded for completion gate (local preview). */
   previewProofUploaded?: boolean;
+  /**
+   * True after customer delivery OTP verified (live API or local bypass/demo).
+   * Required before Slide to Delivered.
+   */
+  deliveryOtpVerified?: boolean;
   /** Latest reported delivery issue for this active order (if any). */
   issue?: DeliveryIssueRecord | null;
   /** Active return-to-store workflow — keeps the delivery slot occupied. */

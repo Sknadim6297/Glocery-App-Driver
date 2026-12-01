@@ -1,8 +1,17 @@
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { fetchDriverMe } from '@/api/auth/driverAuthClient';
+import {
+  inferApprovalStatus,
+  inferDutyStatus,
+  mapDriverMeProfile,
+} from '@/api/auth/driverProfile';
+import { captureContractShape } from '@/api/auth/saveContractShape';
+import { isLiveDriverAuthEnabled } from '@/api/mode';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { APPROVAL_STATUS_LABELS } from '@/constants/dutyDemo';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
@@ -12,19 +21,59 @@ import { resolveAccessRedirect } from '@/navigation/accessGuard';
 
 /**
  * Application approval status — pending / rejected / suspended.
- * Includes explicitly labeled preview admin simulation controls.
+ * Live auth: refresh from GET /me; preview admin simulation is demo-only.
  */
 export default function ApprovalStatusScreen() {
   const insets = useSafeAreaInsets();
   const { session, signOut } = useDemoSession();
+  const liveAuth = isLiveDriverAuthEnabled();
   const {
     approvalStatus,
     dutyStatus,
     assignedStore,
+    applyLiveProfileStatuses,
     simulateAdminApprovalPreview,
     simulateAdminRejectionPreview,
     simulateAdminSuspensionPreview,
   } = useDemoDuty();
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNote, setRefreshNote] = useState<string | null>(null);
+
+  const refreshFromBackend = useCallback(async () => {
+    if (!liveAuth) return;
+    setRefreshing(true);
+    setRefreshNote(null);
+    try {
+      const me = await fetchDriverMe();
+      captureContractShape({
+        endpoint: 'GET /api/driver/v1/me',
+        httpStatus: me.status,
+        success: me.ok,
+        body: me.body,
+        notes: ['approval-status refresh'],
+      });
+      if (!me.ok) {
+        setRefreshNote(me.message ?? 'Unable to refresh approval status.');
+        return;
+      }
+      const profile = mapDriverMeProfile(me.body);
+      applyLiveProfileStatuses({
+        approvalStatus: inferApprovalStatus(profile),
+        dutyStatus: inferDutyStatus(profile),
+      });
+      setRefreshNote(
+        `Server: ApprovalStatus=${profile.approvalStatus ?? '—'}, RegistrationStatus=${profile.registrationStatus ?? '—'}`,
+      );
+    } finally {
+      setRefreshing(false);
+    }
+  }, [applyLiveProfileStatuses, liveAuth]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshFromBackend();
+    }, [refreshFromBackend]),
+  );
 
   const gate = resolveAccessRedirect({
     signedIn: session.signedIn,
@@ -100,7 +149,27 @@ export default function ApprovalStatusScreen() {
           <Text style={styles.cardStore}>{assignedStore.name}</Text>
         </View>
 
-        {approvalStatus === 'pending_approval' ? (
+        {liveAuth ? (
+          <View style={styles.devCard} testID="approval-live-refresh">
+            <Text style={styles.devBadge}>Live status</Text>
+            <Text style={styles.devTitle}>Refresh from server</Text>
+            <Text style={styles.devBody}>
+              Approval and registration status come from GET /me. Preview approve controls are
+              disabled while live auth is on.
+            </Text>
+            {refreshNote ? <Text style={styles.devBody}>{refreshNote}</Text> : null}
+            <ActionButton
+              label={refreshing ? 'Refreshing…' : 'Refresh approval status'}
+              onPress={() => {
+                void refreshFromBackend();
+              }}
+              accessibilityLabel="Refresh approval status"
+              testID="refresh-approval-status"
+            />
+          </View>
+        ) : null}
+
+        {!liveAuth && approvalStatus === 'pending_approval' ? (
           <View style={styles.devCard} testID="approval-dev-tools">
             <Text style={styles.devBadge}>Preview tools</Text>
             <Text style={styles.devTitle}>Ready when approved</Text>
@@ -130,7 +199,7 @@ export default function ApprovalStatusScreen() {
           </View>
         ) : null}
 
-        {(approvalStatus === 'rejected' || approvalStatus === 'suspended') && (
+        {!liveAuth && (approvalStatus === 'rejected' || approvalStatus === 'suspended') ? (
           <View style={styles.devCard}>
             <Text style={styles.devBadge}>Preview tools</Text>
             <Text style={styles.devTitle}>Need help?</Text>
@@ -144,7 +213,7 @@ export default function ApprovalStatusScreen() {
               testID="simulate-admin-approval-recover"
             />
           </View>
-        )}
+        ) : null}
 
         <ActionButton
           label="Help & Support"
@@ -158,8 +227,10 @@ export default function ApprovalStatusScreen() {
           accessibilityRole="button"
           accessibilityLabel="Sign out"
           onPress={() => {
-            signOut();
-            router.replace('/welcome');
+            void (async () => {
+              await signOut();
+              router.replace('/login');
+            })();
           }}
           style={({ pressed }) => [styles.signOut, pressed && styles.pressed]}
           testID="approval-sign-out">

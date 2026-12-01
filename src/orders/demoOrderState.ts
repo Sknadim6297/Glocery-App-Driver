@@ -176,7 +176,8 @@ export type AcceptResult =
         | 'missing'
         | 'already_accepted'
         | 'active_exists'
-        | 'expired';
+        | 'expired'
+        | 'api_failed';
       next: DemoOrdersSnapshot;
     };
 
@@ -188,7 +189,7 @@ export type DeclineResult =
   | { ok: true; next: DemoOrdersSnapshot }
   | {
       ok: false;
-      reason: 'busy' | 'missing' | 'already_accepted';
+      reason: 'busy' | 'missing' | 'already_accepted' | 'api_failed';
       next: DemoOrdersSnapshot;
     };
 
@@ -202,7 +203,8 @@ export type AdvanceResult =
         | 'terminal'
         | 'invalid'
         | 'pickup_unverified'
-        | 'wrong_order';
+        | 'wrong_order'
+        | 'api_failed';
       next: DemoOrdersSnapshot;
     };
 
@@ -251,8 +253,11 @@ export type CompleteResult =
         | 'demo_payment_not_confirmed'
         | 'payment_required'
         | 'wrong_order'
-        | 'no_accepted_items';
+        | 'no_accepted_items'
+        | 'delivery_otp_required'
+        | 'api_failed';
       next: DemoOrdersSnapshot;
+      message?: string;
     };
 
 export type PaymentConfirmResult =
@@ -272,8 +277,26 @@ export type PaymentConfirmResult =
         | 'cod_not_confirmed'
         | 'demo_payment_not_confirmed'
         | 'payment_mode_required'
-        | 'no_accepted_items';
+        | 'no_accepted_items'
+        | 'api_failed';
       next: DemoOrdersSnapshot;
+      message?: string;
+    };
+
+export type DeliveryOtpResult =
+  | { ok: true; next: DemoOrdersSnapshot }
+  | {
+      ok: false;
+      reason:
+        | 'busy'
+        | 'missing_delivery'
+        | 'wrong_order'
+        | 'not_at_customer'
+        | 'already_verified'
+        | 'invalid_otp'
+        | 'api_failed';
+      next: DemoOrdersSnapshot;
+      message?: string;
     };
 
 export type VerifyBagResult =
@@ -281,7 +304,7 @@ export type VerifyBagResult =
       ok: true;
       next: DemoOrdersSnapshot;
       method: import('@/orders/mockDeliveryServices').PickupVerifyMethod;
-      simulation: 'qr_preview';
+      simulation: 'qr_preview' | 'live_api';
     }
   | {
       ok: false;
@@ -292,9 +315,11 @@ export type VerifyBagResult =
         | 'unknown_payload'
         | 'incomplete_code'
         | 'already_verified'
-        | 'not_at_pickup';
+        | 'not_at_pickup'
+        | 'api_failed';
       next: DemoOrdersSnapshot;
-      simulation: 'qr_preview';
+      simulation: 'qr_preview' | 'live_api';
+      message?: string;
     };
 
 export type PieceReviewResult =
@@ -310,7 +335,9 @@ export type PieceReviewResult =
         | 'invalid_qty'
         | 'incomplete_draft'
         | 'rejection_reason_required'
-        | 'rejection_notes_required';
+        | 'rejection_notes_required'
+        | 'missing_items'
+        | 'api_failed';
       next: DemoOrdersSnapshot;
       message?: string;
     };
@@ -330,8 +357,10 @@ export type ProofPhotoResult =
         | 'min_photos'
         | 'unknown_photo'
         | 'invalid_uri'
-        | 'already_confirmed';
+        | 'already_confirmed'
+        | 'api_failed';
       next: DemoOrdersSnapshot;
+      message?: string;
     };
 
 export type RecordProofResult =
@@ -355,7 +384,8 @@ export type ReportIssueResult =
         | 'invalid_reason'
         | 'notes_required'
         | 'duplicate'
-        | 'return_in_progress';
+        | 'return_in_progress'
+        | 'api_failed';
       next: DemoOrdersSnapshot;
       message?: string;
     };
@@ -372,16 +402,32 @@ export type StartReturnResult =
   | { ok: true; next: DemoOrdersSnapshot }
   | {
       ok: false;
-      reason: 'empty' | 'busy' | 'wrong_order' | 'no_issue' | 'not_allowed' | 'already_returning';
+      reason:
+        | 'empty'
+        | 'busy'
+        | 'wrong_order'
+        | 'no_issue'
+        | 'not_allowed'
+        | 'already_returning'
+        | 'api_failed';
       next: DemoOrdersSnapshot;
+      message?: string;
     };
 
 export type AdvanceReturnResult =
   | { ok: true; next: DemoOrdersSnapshot; stage: ReturnStageLike }
   | {
       ok: false;
-      reason: 'empty' | 'busy' | 'wrong_order' | 'no_return' | 'invalid' | 'handover_required';
+      reason:
+        | 'empty'
+        | 'busy'
+        | 'wrong_order'
+        | 'no_return'
+        | 'invalid'
+        | 'handover_required'
+        | 'api_failed';
       next: DemoOrdersSnapshot;
+      message?: string;
     };
 
 export type CompleteReturnResult =
@@ -393,8 +439,16 @@ export type CompleteReturnResult =
     }
   | {
       ok: false;
-      reason: 'empty' | 'busy' | 'wrong_order' | 'no_return' | 'handover_required' | 'not_ready';
+      reason:
+        | 'empty'
+        | 'busy'
+        | 'wrong_order'
+        | 'no_return'
+        | 'handover_required'
+        | 'not_ready'
+        | 'api_failed';
       next: DemoOrdersSnapshot;
+      message?: string;
     };
 
 export type EscalateIssueResult =
@@ -746,6 +800,83 @@ export function canAdvanceDeliveryStage(stage: DeliveryStage): boolean {
 }
 
 /**
+ * Resolve the next stage the UI would apply for an order without mutating state.
+ * Mirrors advanceDeliveryStage gates so live stage POSTs send the same toStage.
+ */
+export function peekNextDeliveryStageForOrder(
+  state: DemoOrdersSnapshot,
+  orderId?: string,
+):
+  | { ok: true; orderId: string; toStage: DeliveryStage }
+  | { ok: false; reason: Extract<AdvanceResult, { ok: false }>['reason'] } {
+  const targetId = resolveMutationOrderId(state, orderId);
+  if (!targetId) {
+    return { ok: false, reason: 'empty' };
+  }
+  const active = getRunningDelivery(state, targetId);
+  if (!active) {
+    return { ok: false, reason: orderId ? 'wrong_order' : 'empty' };
+  }
+  if (state.transitionLock || state.busyOrderId != null) {
+    return { ok: false, reason: 'busy' };
+  }
+  if (active.returnFlow) {
+    return { ok: false, reason: 'invalid' };
+  }
+  if (active.stage === 'delivered') {
+    return { ok: false, reason: 'terminal' };
+  }
+
+  let nextStage = getNextDeliveryStage(active.stage);
+  if (!nextStage) {
+    return { ok: false, reason: 'invalid' };
+  }
+
+  if (active.stage === 'accepted' && isPickupVerifiedPreview(active)) {
+    nextStage = 'picked_up';
+  }
+
+  if (
+    nextStage === 'picked_up' &&
+    !isPickupVerifiedPreview(active)
+  ) {
+    return { ok: false, reason: 'pickup_unverified' };
+  }
+
+  // Stage API must never complete delivery — local complete path stays separate.
+  if (nextStage === 'delivered') {
+    return { ok: false, reason: 'invalid' };
+  }
+
+  return { ok: true, orderId: targetId, toStage: nextStage };
+}
+
+/** Merge mapped live detail fields into a running delivery (present fields only). */
+export function mergeRunningDeliveryPatch(
+  state: DemoOrdersSnapshot,
+  orderId: string,
+  patch: Partial<DemoActiveDelivery>,
+): DemoOrdersSnapshot {
+  const current = state.runningById[orderId];
+  if (!current) return state;
+  const nextDelivery: DemoActiveDelivery = { ...current };
+  for (const [key, value] of Object.entries(patch) as [
+    keyof DemoActiveDelivery,
+    DemoActiveDelivery[keyof DemoActiveDelivery],
+  ][]) {
+    if (value === undefined) continue;
+    (nextDelivery as Record<string, unknown>)[key as string] = value;
+  }
+  return syncSnapshotDerivedFields({
+    ...state,
+    runningById: {
+      ...state.runningById,
+      [orderId]: nextDelivery,
+    },
+  });
+}
+
+/**
  * Accept a store-assigned order into the running collection.
  * Unlimited distinct running orders — duplicate ids rejected.
  * Does not clear unrelated available offers (feed refresh may still suppress — Step 2B).
@@ -1085,6 +1216,9 @@ export function completeActiveDelivery(
     }
     if (code === 'proof_required') {
       return { ok: false, reason: 'proof_required', next: state };
+    }
+    if (code === 'delivery_otp_required') {
+      return { ok: false, reason: 'delivery_otp_required', next: state };
     }
     if (code === 'no_accepted_items') {
       return { ok: false, reason: 'all_items_rejected', next: state };
@@ -2206,6 +2340,56 @@ export function confirmProofPhotos(
 }
 
 /**
+ * Mark delivery OTP verified after live Success (or local bypass/demo).
+ * Does not invent OTP values — caller supplies verification outcome only.
+ */
+export function markDeliveryOtpVerified(
+  state: DemoOrdersSnapshot,
+  orderId: string,
+): DeliveryOtpResult {
+  if (state.transitionLock || state.busyOrderId != null) {
+    return { ok: false, reason: 'busy', next: state };
+  }
+  const active = getRunningDelivery(state, orderId);
+  if (!active) {
+    return {
+      ok: false,
+      reason: state.runningOrderIds.length ? 'wrong_order' : 'missing_delivery',
+      next: state,
+    };
+  }
+  if (active.stage !== 'arrived_customer') {
+    return { ok: false, reason: 'not_at_customer', next: state };
+  }
+  if (active.deliveryOtpVerified) {
+    return { ok: false, reason: 'already_verified', next: state };
+  }
+  return {
+    ok: true,
+    next: upsertRunningDelivery(state, {
+      ...active,
+      deliveryOtpVerified: true,
+    }),
+  };
+}
+
+/**
+ * Local/demo delivery OTP gate — accepts 4–8 digit codes only (no server check).
+ * Used when live approved auth is off / onboarding bypass.
+ */
+export function verifyDeliveryOtpLocally(
+  state: DemoOrdersSnapshot,
+  orderId: string,
+  otp: string,
+): DeliveryOtpResult {
+  const digits = otp.replace(/\s/g, '');
+  if (!/^\d{4,8}$/.test(digits)) {
+    return { ok: false, reason: 'invalid_otp', next: state, message: 'Enter the 4–8 digit delivery OTP.' };
+  }
+  return markDeliveryOtpVerified(state, orderId);
+}
+
+/**
  * DEVELOPMENT-ONLY — record pickup verification (order QR scan only) on a running delivery.
  * Bound to orderId — rejects cross-order codes.
  */
@@ -2232,6 +2416,39 @@ export function verifyActiveDeliveryBag(
     ok: true,
     method: simulated.method,
     simulation: 'qr_preview',
+    next: upsertRunningDelivery(state, {
+      ...active,
+      previewPickupVerified: true,
+    }),
+  };
+}
+
+/**
+ * Mark pickup verified after live POST /pickup/verify Success.
+ * Does not re-check the QR/box against local fixtures (server is authoritative).
+ */
+export function markPickupVerifiedAfterServer(
+  state: DemoOrdersSnapshot,
+  orderId: string,
+  method: import('@/orders/mockDeliveryServices').PickupVerifyMethod = 'qr',
+): VerifyBagResult {
+  if (state.transitionLock || state.busyOrderId != null) {
+    return { ok: false, reason: 'busy', next: state, simulation: 'live_api' };
+  }
+  const active = getRunningDelivery(state, orderId);
+  if (!active) {
+    return { ok: false, reason: 'missing_delivery', next: state, simulation: 'live_api' };
+  }
+  if (active.stage !== 'arrived_pickup' && active.stage !== 'accepted') {
+    return { ok: false, reason: 'not_at_pickup', next: state, simulation: 'live_api' };
+  }
+  if (active.previewPickupVerified) {
+    return { ok: false, reason: 'already_verified', next: state, simulation: 'live_api' };
+  }
+  return {
+    ok: true,
+    method,
+    simulation: 'live_api',
     next: upsertRunningDelivery(state, {
       ...active,
       previewPickupVerified: true,
@@ -2392,6 +2609,12 @@ export function advanceToCustomerHandoffReady(
     return { ok: false, next: confirmedPhotos.next, reason: confirmedPhotos.reason };
   }
   next = confirmedPhotos.next;
+
+  const otp = markDeliveryOtpVerified(next, targetId);
+  if (!otp.ok) {
+    return { ok: false, next: otp.next, reason: otp.reason };
+  }
+  next = otp.next;
 
   const delivery = getRunningDelivery(next, targetId);
   if (!delivery || !canOpenCompleteDelivery(delivery)) {

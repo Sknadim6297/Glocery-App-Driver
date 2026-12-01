@@ -71,25 +71,31 @@ export default function DeliveryPaymentScreen() {
   const isCod = activeDelivery?.payment === 'COD';
 
   const onCashConfirm = useCallback(() => {
-    if (!activeDelivery || locked || pricingBlocked) return;
-    if (!cashConfirmed) {
-      setHint('Confirm cash received before continuing.');
-      return;
-    }
-    const result = confirmCustomerPayment(activeDelivery.id, {
-      paymentMode: 'cash',
-      cashCollectedConfirmed: true,
-    });
-    if (!result.ok) {
-      setHint(
-        result.reason === 'pricing_unresolved'
-          ? 'Pricing unavailable — contact support'
-          : 'Unable to confirm cash payment.',
+    void (async () => {
+      if (!activeDelivery || locked || pricingBlocked) return;
+      if (!cashConfirmed) {
+        setHint('Confirm cash received before continuing.');
+        return;
+      }
+      const result = await Promise.resolve(
+        confirmCustomerPayment(activeDelivery.id, {
+          paymentMode: 'cash',
+          cashCollectedConfirmed: true,
+        }),
       );
-      return;
-    }
-    releaseBusy();
-    router.replace(deliveryPaymentReceiptHref(activeDelivery.id));
+      if (!result.ok) {
+        setHint(
+          result.reason === 'pricing_unresolved'
+            ? 'Pricing unavailable — contact support'
+            : result.reason === 'api_failed'
+              ? result.message ?? 'Server rejected cash payment confirm.'
+              : 'Unable to confirm cash payment.',
+        );
+        return;
+      }
+      releaseBusy();
+      router.replace(deliveryPaymentReceiptHref(activeDelivery.id));
+    })();
   }, [
     activeDelivery,
     locked,
@@ -105,18 +111,24 @@ export default function DeliveryPaymentScreen() {
   }, [activeDelivery, locked, pricingBlocked]);
 
   const onPrepaid = useCallback(() => {
-    if (!activeDelivery || locked || pricingBlocked) return;
-    const result = confirmCustomerPayment(activeDelivery.id, { paymentMode: 'prepaid' });
-    if (!result.ok) {
-      setHint(
-        result.reason === 'pricing_unresolved'
-          ? 'Pricing unavailable — contact support'
-          : 'Unable to acknowledge prepaid payment.',
+    void (async () => {
+      if (!activeDelivery || locked || pricingBlocked) return;
+      const result = await Promise.resolve(
+        confirmCustomerPayment(activeDelivery.id, { paymentMode: 'prepaid' }),
       );
-      return;
-    }
-    releaseBusy();
-    router.replace(deliveryPaymentReceiptHref(activeDelivery.id));
+      if (!result.ok) {
+        setHint(
+          result.reason === 'pricing_unresolved'
+            ? 'Pricing unavailable — contact support'
+            : result.reason === 'api_failed'
+              ? result.message ?? 'Server rejected prepaid acknowledgement.'
+              : 'Unable to acknowledge prepaid payment.',
+        );
+        return;
+      }
+      releaseBusy();
+      router.replace(deliveryPaymentReceiptHref(activeDelivery.id));
+    })();
   }, [activeDelivery, locked, pricingBlocked, confirmCustomerPayment, releaseBusy]);
 
   if (staleExplicitId || !activeDelivery) {

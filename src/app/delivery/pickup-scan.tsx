@@ -92,17 +92,25 @@ export default function PickupScanScreen() {
 
   const applyVerifyCode = useCallback(
     (code: string, successLabel: string) => {
-      if (!activeDelivery || locked || !canScanHere || verified) return;
-      const result = verifyBagPreview(activeDelivery.id, code);
-      if (!result.ok) {
-        setFeedback({ tone: 'err', text: qrVerifyFailureMessage(result.reason) });
-        return;
-      }
-      releaseBusy();
-      setFeedback({
-        tone: 'ok',
-        text: successLabel,
-      });
+      void (async () => {
+        if (!activeDelivery || locked || !canScanHere || verified) return;
+        const result = await Promise.resolve(verifyBagPreview(activeDelivery.id, code));
+        if (!result.ok) {
+          setFeedback({
+            tone: 'err',
+            text:
+              result.reason === 'api_failed'
+                ? result.message ?? 'Pickup verification was rejected by the server.'
+                : qrVerifyFailureMessage(result.reason),
+          });
+          return;
+        }
+        releaseBusy();
+        setFeedback({
+          tone: 'ok',
+          text: successLabel,
+        });
+      })();
     },
     [activeDelivery, locked, canScanHere, verified, verifyBagPreview, releaseBusy],
   );
@@ -469,7 +477,7 @@ const styles = StyleSheet.create({
   },
   cameraWrap: {
     height: 260,
-    position: 'relative',
+    position: 'relative' as const,
   },
   cameraPlaceholder: {
     minHeight: 260,

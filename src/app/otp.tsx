@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   KeyboardAvoidingView,
@@ -11,9 +11,28 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  fetchDriverMe,
+  sendDriverOtp,
+  verifyDriverOtp,
+} from '@/api/auth/driverAuthClient';
+import {
+  inferApprovalStatus,
+  inferDutyStatus,
+  mapDriverMeProfile,
+  type DriverProfileSnapshot,
+} from '@/api/auth/driverProfile';
+import { captureContractShape } from '@/api/auth/saveContractShape';
+import {
+  armDriverTokenRefreshGate,
+  clearDriverAuthSession,
+  persistDriverSessionFromVerifyBody,
+} from '@/api/auth/sessionBootstrap';
+import { isLiveDriverAuthEnabled } from '@/api/mode';
 import { SmsIcon, WhatsAppIcon } from '@/components/icons/ChannelIcons';
 import { AppScreenHeader } from '@/components/ui/AppScreenHeader';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
+import type { ApprovalStatus, DutyStatus } from '@/constants/dutyDemo';
 import { DEMO_OTP_CODE } from '@/constants/preview';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoDuty } from '@/context/DemoDutyContext';
@@ -21,8 +40,10 @@ import { useDemoSession } from '@/context/DemoSessionContext';
 import { resolvePostAuthDestination } from '@/navigation/accessGuard';
 import { blurTextInputs } from '@/utils/blurActiveElement';
 
-const OTP_LENGTH = DEMO_OTP_CODE.length;
-const RESEND_COOLDOWN_SEC = 30;
+/** Live OTP length follows customer-app convention (6). Demo keeps preview length. */
+const LIVE_OTP_LENGTH = 6;
+const DEMO_OTP_LENGTH = DEMO_OTP_CODE.length;
+const DEFAULT_RESEND_COOLDOWN_SEC = 30;
 type OtpInputRef = ComponentRef<typeof TextInput>;
 type ResendChannel = 'sms' | 'whatsapp';
 
@@ -37,25 +58,49 @@ function formatDisplayPhone(nationalNumber: string): string {
   return '+91 ··········';
 }
 
+function destinationFromProfile(
+  profile: DriverProfileSnapshot,
+  fallbackApproval: ApprovalStatus,
+  fallbackDuty: DutyStatus,
+): string {
+  const approval = inferApprovalStatus(profile) ?? fallbackApproval;
+  const duty = inferDutyStatus(profile) ?? fallbackDuty;
+  return resolvePostAuthDestination({
+    approvalStatus: approval,
+    dutyStatus: duty,
+    registrationComplete: profile.registrationComplete,
+    documentsComplete: profile.documentsComplete,
+  });
+}
+
 /**
  * OTP Verification — cream surface, digit boxes, SMS / WhatsApp resend.
  */
 export default function OtpScreen() {
   const insets = useSafeAreaInsets();
-  const { nationalNumber, signInWithDemoOtp } = useDemoSession();
-  const { approvalStatus, dutyStatus } = useDemoDuty();
+  const params = useLocalSearchParams<{ resendIn?: string; expiresIn?: string }>();
+  const { nationalNumber, session, signInWithDemoOtp, signInLiveVerified } = useDemoSession();
+  const { approvalStatus, dutyStatus, applyLiveProfileStatuses } = useDemoDuty();
+  const liveAuth = isLiveDriverAuthEnabled();
+  const OTP_LENGTH = liveAuth ? LIVE_OTP_LENGTH : DEMO_OTP_LENGTH;
+  const initialCooldown = Number(params.resendIn);
   const [digits, setDigits] = useState<string[]>(() => Array.from({ length: OTP_LENGTH }, () => ''));
   const [error, setError] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [resendNote, setResendNote] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(0);
+  const [cooldown, setCooldown] = useState(() =>
+    Number.isFinite(initialCooldown) && initialCooldown > 0 ? Math.floor(initialCooldown) : 0,
+  );
   const [lastChannel, setLastChannel] = useState<ResendChannel | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingDest, setPendingDest] = useState<string | null>(null);
   const inputsRef = useRef<(OtpInputRef | null)[]>([]);
   const navigatingRef = useRef(false);
+  const lastVerifyBodyRef = useRef<unknown>(null);
 
   const otp = digits.join('');
   const ready = otp.length === OTP_LENGTH;
-  const canResend = cooldown <= 0 && !submitting;
+  const canResend = cooldown <= 0 && !submitting && !pendingDest;
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -64,6 +109,20 @@ export default function OtpScreen() {
     }, 1000);
     return () => clearInterval(tick);
   }, [cooldown]);
+
+  // Navigate only after signed-in session state has flushed (avoids guard races).
+  useEffect(() => {
+    if (!pendingDest || !session.signedIn || navigatingRef.current) return;
+    navigatingRef.current = true;
+    blurTextInputs(inputsRef.current);
+    router.replace(pendingDest as '/basic-details');
+    const timer = setTimeout(() => {
+      navigatingRef.current = false;
+      setSubmitting(false);
+      setPendingDest(null);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [pendingDest, session.signedIn]);
 
   function goLogin() {
     blurTextInputs(inputsRef.current);
@@ -77,6 +136,7 @@ export default function OtpScreen() {
   function updateDigit(index: number, value: string) {
     const cleaned = value.replace(/\D/g, '');
     setError(null);
+    setProfileError(null);
 
     if (cleaned.length > 1) {
       const next = Array.from({ length: OTP_LENGTH }, () => '');
@@ -113,12 +173,27 @@ export default function OtpScreen() {
     inputsRef.current[index - 1]?.focus();
   }
 
-  function onResend(channel: ResendChannel) {
+  async function onResend(channel: ResendChannel) {
     if (!canResend) return;
     setError(null);
+    setProfileError(null);
     setDigits(Array.from({ length: OTP_LENGTH }, () => ''));
     setLastChannel(channel);
-    setCooldown(RESEND_COOLDOWN_SEC);
+
+    if (liveAuth) {
+      const result = await sendDriverOtp(nationalNumber);
+      if (!result.ok) {
+        setError(result.message ?? 'Unable to resend OTP.');
+        return;
+      }
+      const wait = result.data?.resendAvailableInSeconds ?? DEFAULT_RESEND_COOLDOWN_SEC;
+      setCooldown(wait);
+      setResendNote(`OTP resent to ${formatDisplayPhone(nationalNumber)}.`);
+      requestAnimationFrame(() => inputsRef.current[0]?.focus());
+      return;
+    }
+
+    setCooldown(DEFAULT_RESEND_COOLDOWN_SEC);
     setResendNote(
       channel === 'sms'
         ? `OTP resent by SMS to ${formatDisplayPhone(nationalNumber)}.`
@@ -127,13 +202,178 @@ export default function OtpScreen() {
     requestAnimationFrame(() => inputsRef.current[0]?.focus());
   }
 
-  function onContinue() {
-    if (submitting || navigatingRef.current) return;
+  function applyProfileAndNavigate(profile: DriverProfileSnapshot, phone: string) {
+    const inferredApproval = inferApprovalStatus(profile);
+    const inferredDuty = inferDutyStatus(profile);
+    applyLiveProfileStatuses({
+      approvalStatus: inferredApproval,
+      dutyStatus: inferredDuty,
+    });
+    const dest = destinationFromProfile(profile, 'unregistered', 'checked_out');
+    signInLiveVerified(phone || profile.mobile || nationalNumber);
+    setPendingDest(dest);
 
-    const code = ready ? otp : DEMO_OTP_CODE;
+    // Navigate immediately — basic-details / approval do not require waiting on /me.
+    // pendingDest effect remains as a safety net if this replace is interrupted.
+    if (!navigatingRef.current) {
+      navigatingRef.current = true;
+      blurTextInputs(inputsRef.current);
+      router.replace(dest as '/basic-details');
+      setTimeout(() => {
+        navigatingRef.current = false;
+        setSubmitting(false);
+        setPendingDest(null);
+      }, 500);
+    }
+  }
+
+  async function completeLiveLogin(verifyBody: unknown) {
+    const verifyProfile = mapDriverMeProfile(verifyBody);
+    captureContractShape({
+      endpoint: 'POST /api/driver/v1/auth/verify-otp',
+      httpStatus: 200,
+      success: true,
+      body: verifyBody,
+      notes: [
+        `driverId=${verifyProfile.driverId ?? 'none'}`,
+        `approvalStatus=${verifyProfile.approvalStatus ?? 'none'}`,
+        `dutyStatus=${verifyProfile.dutyStatus ?? 'none'}`,
+      ],
+    });
+
+    await armDriverTokenRefreshGate(true);
+
+    // Navigate from confirmed verify.driver first (do not block on /me).
+    if (verifyProfile.driverId || verifyProfile.approvalStatus) {
+      setProfileError(null);
+      applyProfileAndNavigate(verifyProfile, nationalNumber);
+    }
+
+    // Best-effort enrich; only re-route if /me returns a clearer status.
+    try {
+      const me = await fetchDriverMe();
+      captureContractShape({
+        endpoint: 'GET /api/driver/v1/me',
+        httpStatus: me.status,
+        success: me.ok,
+        body: me.body,
+        notes: ['post-verify'],
+      });
+      if (!me.ok) {
+        if (!(verifyProfile.driverId || verifyProfile.approvalStatus)) {
+          setSubmitting(false);
+          setProfileError(
+            me.message ??
+              'Signed in, but driver profile could not be loaded. Tap Retry profile.',
+          );
+        }
+        return;
+      }
+      let profile = mapDriverMeProfile(me.body);
+      if (!profile.driverId && verifyProfile.driverId) {
+        profile = { ...profile, driverId: verifyProfile.driverId };
+      }
+      if (!profile.approvalStatus && verifyProfile.approvalStatus) {
+        profile = { ...profile, approvalStatus: verifyProfile.approvalStatus };
+      }
+      if (!profile.dutyStatus && verifyProfile.dutyStatus) {
+        profile = { ...profile, dutyStatus: verifyProfile.dutyStatus };
+      }
+      const nextDest = destinationFromProfile(profile, 'unregistered', 'checked_out');
+      const currentDest = destinationFromProfile(verifyProfile, 'unregistered', 'checked_out');
+      if (nextDest !== currentDest) {
+        applyLiveProfileStatuses({
+          approvalStatus: inferApprovalStatus(profile),
+          dutyStatus: inferDutyStatus(profile),
+        });
+        router.replace(nextDest as '/basic-details');
+      }
+    } catch {
+      if (!(verifyProfile.driverId || verifyProfile.approvalStatus)) {
+        setSubmitting(false);
+        setProfileError('Signed in, but driver profile could not be loaded. Tap Retry profile.');
+      }
+    }
+  }
+
+  async function onRetryProfile() {
+    if (submitting || navigatingRef.current) return;
+    setSubmitting(true);
+    setProfileError(null);
+    const me = await fetchDriverMe();
+    captureContractShape({
+      endpoint: 'GET /api/driver/v1/me',
+      httpStatus: me.status,
+      success: me.ok,
+      body: me.body,
+      notes: ['retry-profile'],
+    });
+    if (me.ok) {
+      applyProfileAndNavigate(mapDriverMeProfile(me.body), nationalNumber);
+      return;
+    }
+    if (lastVerifyBodyRef.current) {
+      const verifyProfile = mapDriverMeProfile(lastVerifyBodyRef.current);
+      if (verifyProfile.driverId || verifyProfile.approvalStatus) {
+        applyProfileAndNavigate(verifyProfile, nationalNumber);
+        return;
+      }
+    }
+    setSubmitting(false);
+    setProfileError(me.message ?? 'Unable to load driver profile.');
+  }
+
+  async function onContinue() {
+    if (submitting || navigatingRef.current || pendingDest) return;
+
     setSubmitting(true);
     setError(null);
+    setProfileError(null);
 
+    if (liveAuth) {
+      if (!ready) {
+        setError(`Enter the ${OTP_LENGTH}-digit OTP.`);
+        setSubmitting(false);
+        return;
+      }
+      const verified = await verifyDriverOtp(nationalNumber, otp);
+      captureContractShape({
+        endpoint: 'POST /api/driver/v1/auth/verify-otp',
+        httpStatus: verified.status,
+        success: verified.ok,
+        body: verified.body,
+        notes: ['manual OTP entry'],
+      });
+      if (!verified.ok) {
+        // Do not surface success-looking Message ("Verified") as a stuck state without tokens.
+        setError(
+          verified.errorCode
+            ? `${verified.message ?? 'OTP verification failed.'} (${verified.errorCode})`
+            : (verified.message ?? 'OTP verification failed.'),
+        );
+        setSubmitting(false);
+        return;
+      }
+
+      const persisted = await persistDriverSessionFromVerifyBody(verified.body);
+      if (!persisted.ok) {
+        await clearDriverAuthSession();
+        setError(persisted.message);
+        setSubmitting(false);
+        return;
+      }
+
+      lastVerifyBodyRef.current = verified.body;
+      try {
+        await completeLiveLogin(verified.body);
+      } catch {
+        setSubmitting(false);
+        setProfileError('Unable to finish login. Tap Retry profile.');
+      }
+      return;
+    }
+
+    const code = ready ? otp : DEMO_OTP_CODE;
     const result = signInWithDemoOtp(code);
     if (!result.ok) {
       setError(result.message);
@@ -141,15 +381,14 @@ export default function OtpScreen() {
       return;
     }
 
-    navigatingRef.current = true;
-    blurTextInputs(inputsRef.current);
-    const dest = resolvePostAuthDestination({ approvalStatus, dutyStatus });
-    router.replace(dest as '/basic-details');
-    setTimeout(() => {
-      navigatingRef.current = false;
-      setSubmitting(false);
-    }, 500);
+    setPendingDest(resolvePostAuthDestination({ approvalStatus, dutyStatus }));
   }
+
+  const continueLabel = pendingDest
+    ? 'Opening…'
+    : submitting
+      ? 'Checking profile…'
+      : 'Continue';
 
   return (
     <View style={styles.screen}>
@@ -190,6 +429,7 @@ export default function OtpScreen() {
                 maxLength={index === 0 ? OTP_LENGTH : 1}
                 selectTextOnFocus
                 textContentType={index === 0 ? 'oneTimeCode' : undefined}
+                editable={!submitting && !pendingDest}
                 style={[
                   styles.otpBox,
                   digit ? styles.otpBoxFilled : null,
@@ -205,6 +445,10 @@ export default function OtpScreen() {
             <Text accessibilityRole="alert" style={styles.error}>
               {error}
             </Text>
+          ) : profileError ? (
+            <Text accessibilityRole="alert" style={styles.profileWarn}>
+              {profileError}
+            </Text>
           ) : resendNote ? (
             <Text accessibilityLiveRegion="polite" style={styles.resendNote}>
               {resendNote}
@@ -212,6 +456,19 @@ export default function OtpScreen() {
           ) : (
             <Text style={styles.helper}>Enter the {OTP_LENGTH}-digit code from SMS or WhatsApp.</Text>
           )}
+
+          {profileError && !pendingDest ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading driver profile"
+              onPress={() => {
+                void onRetryProfile();
+              }}
+              style={({ pressed }) => [styles.retryLink, pressed && styles.pressed]}
+              testID="otp-retry-profile">
+              <Text style={styles.retryLinkText}>Retry profile</Text>
+            </Pressable>
+          ) : null}
 
           <View style={styles.resendBlock}>
             <Text style={styles.resendTitle}>
@@ -223,7 +480,9 @@ export default function OtpScreen() {
                 accessibilityLabel="Resend OTP by SMS"
                 accessibilityState={{ disabled: !canResend }}
                 disabled={!canResend}
-                onPress={() => onResend('sms')}
+                onPress={() => {
+                  void onResend('sms');
+                }}
                 style={({ pressed }) => [
                   styles.resendBtn,
                   lastChannel === 'sms' && styles.resendBtnActive,
@@ -242,7 +501,9 @@ export default function OtpScreen() {
                 accessibilityLabel="Send OTP on WhatsApp"
                 accessibilityState={{ disabled: !canResend }}
                 disabled={!canResend}
-                onPress={() => onResend('whatsapp')}
+                onPress={() => {
+                  void onResend('whatsapp');
+                }}
                 style={({ pressed }) => [
                   styles.resendBtn,
                   styles.resendWhatsApp,
@@ -258,9 +519,12 @@ export default function OtpScreen() {
           </View>
 
           <PrimaryButton
-            label="Continue"
-            onPress={onContinue}
-            loading={submitting}
+            label={continueLabel}
+            onPress={() => {
+              void onContinue();
+            }}
+            loading={submitting || !!pendingDest}
+            disabled={!!pendingDest}
             accessibilityLabel="Continue"
             testID="otp-verify"
           />
@@ -340,6 +604,21 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.danger,
+  },
+  profileWarn: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
+  },
+  retryLink: {
+    alignSelf: 'flex-start',
+  },
+  retryLinkText: {
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.primaryInk,
   },
   helper: {
     fontFamily: fonts.regular,

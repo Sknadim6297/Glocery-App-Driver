@@ -1,5 +1,27 @@
+import { isDriverOnboardingBypassEnabled } from '@/api/mode';
 import type { ApprovalStatus, DutyStatus } from '@/constants/dutyDemo';
 import { normalizePathname } from '@/navigation/driverMenu';
+
+/** Routing for approved drivers based on duty status. */
+function resolveApprovedDutyRedirect(ctx: {
+  dutyStatus: DutyStatus;
+  pathname: string;
+}): string | null {
+  const path = ctx.pathname;
+  if (ctx.dutyStatus === 'checked_out') {
+    if (isOperationalPath(path)) return '/duty/check-in';
+    if (path === '/duty/check-in' || isCheckedOutAllowedPath(path)) return null;
+    if (path === '/approval/status') return '/duty/check-in';
+    if (path === '/welcome' || path === '/login' || path === '/otp') return '/duty/check-in';
+    if (isOnboardingPath(path)) return '/duty/check-in';
+    return null;
+  }
+  if (path === '/duty/check-in') return '/dashboard';
+  if (path === '/approval/status') return '/dashboard';
+  if (path === '/welcome' || path === '/login' || path === '/otp') return '/dashboard';
+  if (isOnboardingPath(path)) return '/dashboard';
+  return null;
+}
 
 export const OPERATIONAL_PATHS = [
   '/dashboard',
@@ -60,6 +82,8 @@ export type AccessContext = {
   approvalStatus: ApprovalStatus;
   dutyStatus: DutyStatus;
   pathname: string | null | undefined;
+  /** Test override; defaults to `isDriverOnboardingBypassEnabled()`. */
+  onboardingBypass?: boolean;
 };
 
 export function isOperationalPath(pathname: string | null | undefined): boolean {
@@ -102,6 +126,11 @@ export function resolveAccessRedirect(ctx: AccessContext): string | null {
     return null;
   }
 
+  const bypass = ctx.onboardingBypass ?? isDriverOnboardingBypassEnabled();
+  if (bypass) {
+    return resolveApprovedDutyRedirect({ dutyStatus: ctx.dutyStatus, pathname: path });
+  }
+
   // Authenticated
   if (ctx.approvalStatus === 'unregistered') {
     if (isOnboardingPath(path) || path === '/otp' || path === '/login') return null;
@@ -135,29 +164,24 @@ export function resolveAccessRedirect(ctx: AccessContext): string | null {
   }
 
   // approved
-  if (ctx.dutyStatus === 'checked_out') {
-    if (isOperationalPath(path)) return '/duty/check-in';
-    if (path === '/duty/check-in' || isCheckedOutAllowedPath(path)) return null;
-    if (path === '/approval/status') return '/duty/check-in';
-    if (path === '/welcome' || path === '/login' || path === '/otp') return '/duty/check-in';
-    if (isOnboardingPath(path)) return '/duty/check-in';
-    return null;
-  }
-
-  // approved + checked_in
-  if (path === '/duty/check-in') return '/dashboard';
-  if (path === '/approval/status') return '/dashboard';
-  if (path === '/welcome' || path === '/login' || path === '/otp') return '/dashboard';
-  if (isOnboardingPath(path)) return '/dashboard';
-  return null;
+  return resolveApprovedDutyRedirect({ dutyStatus: ctx.dutyStatus, pathname: path });
 }
 
 /** Entry destination after successful OTP / cold start when signed in. */
 export function resolvePostAuthDestination(ctx: {
   approvalStatus: ApprovalStatus;
   dutyStatus: DutyStatus;
+  /** When known from verify-otp /me — never invent. */
+  registrationComplete?: boolean | null;
+  documentsComplete?: boolean | null;
+  /** Test override; defaults to `isDriverOnboardingBypassEnabled()`. */
+  onboardingBypass?: boolean;
 }): string {
-  if (ctx.approvalStatus === 'unregistered') return '/basic-details';
+  const bypass = ctx.onboardingBypass ?? isDriverOnboardingBypassEnabled();
+  if (bypass) {
+    return ctx.dutyStatus === 'checked_in' ? '/dashboard' : '/duty/check-in';
+  }
+
   if (
     ctx.approvalStatus === 'pending_approval' ||
     ctx.approvalStatus === 'rejected' ||
@@ -165,6 +189,16 @@ export function resolvePostAuthDestination(ctx: {
   ) {
     return '/approval/status';
   }
+
+  if (ctx.approvalStatus === 'unregistered') {
+    // Resume docs when registration profile exists but documents are incomplete.
+    if (ctx.registrationComplete === true && ctx.documentsComplete === false) {
+      return '/onboarding/documents';
+    }
+    return '/basic-details';
+  }
+
+  // approved
   if (ctx.dutyStatus === 'checked_in') return '/dashboard';
   return '/duty/check-in';
 }

@@ -22,6 +22,7 @@ import {
   confirmProofPhotos,
   createInitialDemoOrders,
   ensurePieceReviewDraft,
+  markDeliveryOtpVerified,
   setPieceRejectionReason,
   setPieceReviewItemQty,
 } from '../demoOrderState';
@@ -56,6 +57,7 @@ function walkToFinalReady(orderIndex = 0) {
   const paid = walkToPaid(orderIndex);
   let state = addProofPhoto(paid.state, paid.orderId, 'file://proof-a.jpg').next;
   state = confirmProofPhotos(state, paid.orderId).next;
+  state = markDeliveryOtpVerified(state, paid.orderId).next;
   return { state: clearBusyOrder(state), orderId: paid.orderId };
 }
 
@@ -169,7 +171,7 @@ describe('Final Delivery Review', () => {
     assert.equal(listProofPhotos(state.runningById[b]!).length, 0);
   });
 
-  it('direct final-review screen cannot bypass gates; no OTP; uses existing SlideToConfirm', () => {
+  it('direct final-review screen cannot bypass gates; requires delivery OTP; uses SlideToConfirm', () => {
     const source = readFileSync(join(__dirname, '../../app/delivery/final-review.tsx'), 'utf8');
     assert.match(source, /SlideToConfirm/);
     assert.match(source, /completeDelivery/);
@@ -177,11 +179,8 @@ describe('Final Delivery Review', () => {
     assert.match(source, /canOpenFinalDeliveryReview/);
     assert.match(source, /deliveryPaymentHref/);
     assert.match(source, /deliveryProofHref/);
-    assert.match(source, /No Delivery OTP/);
-    assert.equal(
-      /\bdeliveryOtp\b|\botpRequired\b|\botpVerified\b|\brequireOtp\b|otp_required/i.test(source),
-      false,
-    );
+    assert.match(source, /verifyDeliveryOtp/);
+    assert.match(source, /delivery_otp_required|Delivery OTP is mandatory/i);
     assert.match(source, /Slide to Delivered/);
 
     const proofSource = readFileSync(
@@ -248,7 +247,7 @@ describe('Final Delivery Review', () => {
     const source = readFileSync(join(__dirname, '../../app/delivery/final-review.tsx'), 'utf8');
     assert.match(source, /BackHandler/);
     assert.match(source, /goBackToActive/);
-    assert.match(source, /No Delivery OTP/);
+    assert.match(source, /verifyDeliveryOtp/);
 
     // Failed/return still lives on active — not removed by this feature.
     const activeSource = readFileSync(join(__dirname, '../../app/delivery/active.tsx'), 'utf8');

@@ -12,7 +12,7 @@ type PickupConfirmModalProps = {
   pickupVerified?: boolean;
   busy?: boolean;
   onCancel: () => void;
-  onConfirm: () => boolean | void;
+  onConfirm: () => boolean | void | Promise<boolean | void>;
 };
 
 export function PickupConfirmModal({

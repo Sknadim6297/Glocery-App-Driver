@@ -54,9 +54,8 @@ export default function NewOrdersScreen() {
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    refresh(isCheckedIn);
     setDutyHint(false);
-    requestAnimationFrame(() => setRefreshing(false));
+    void Promise.resolve(refresh(isCheckedIn)).finally(() => setRefreshing(false));
   }, [refresh, isCheckedIn]);
 
   const onOpenRequest = useCallback(() => {

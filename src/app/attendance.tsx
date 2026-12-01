@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { captureContractShape } from '@/api/auth/saveContractShape';
+import { fetchDriverAttendance } from '@/api/auth/dutyClient';
+import { isLiveDriverAuthEnabled } from '@/api/mode';
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { DUTY_STATUS_LABELS } from '@/constants/dutyDemo';
 import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
@@ -68,6 +71,7 @@ export default function AttendanceScreen() {
     shiftHistory,
   } = useDemoDuty();
   const { activeDelivery } = useDemoOrders();
+  const liveAuth = isLiveDriverAuthEnabled();
 
   const [now, setNow] = useState(() => new Date());
   const [monthCursor, setMonthCursor] = useState(() => {
@@ -75,6 +79,34 @@ export default function AttendanceScreen() {
     return { year: d.getFullYear(), monthIndex: d.getMonth() };
   });
   const [selectedDateKey, setSelectedDateKey] = useState(() => toDateKey(new Date()));
+  const [apiNote, setApiNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!liveAuth) return;
+    let cancelled = false;
+    const month = `${monthCursor.year}-${String(monthCursor.monthIndex + 1).padStart(2, '0')}`;
+    void (async () => {
+      const result = await fetchDriverAttendance(month);
+      if (cancelled) return;
+      captureContractShape({
+        endpoint: 'GET /api/driver/v1/duty/attendance',
+        httpStatus: result.status,
+        success: result.ok,
+        body: result.body,
+        notes: [`month=${month}`],
+      });
+      if (result.ok) {
+        setApiNote('Live attendance response received (display still uses local shift history until shape is mapped).');
+        return;
+      }
+      setApiNote(
+        `Attendance API unavailable (${result.message ?? result.errorCode ?? result.status}). Local shift list is session-only — not confirmed server attendance.`,
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [liveAuth, monthCursor.year, monthCursor.monthIndex]);
 
   useEffect(() => {
     if (!isCheckedIn) return;
@@ -159,6 +191,11 @@ export default function AttendanceScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         testID="attendance-screen">
+        {apiNote ? (
+          <Text style={styles.apiNote} testID="attendance-api-note">
+            {apiNote}
+          </Text>
+        ) : null}
         <View style={[styles.card, styles.todayCard]} testID="attendance-today-shift">
           <Text style={styles.cardEyebrow}>Today&apos;s shift</Text>
           <Text style={styles.cardTitle}>{assignedStore.name}</Text>
@@ -394,6 +431,12 @@ const styles = StyleSheet.create({
     padding: space.lg,
     gap: space.md,
     paddingBottom: space.xxl,
+  },
+  apiNote: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
   },
   card: {
     backgroundColor: colors.white,

@@ -136,23 +136,16 @@ describe('Phase 7 — Slide to Delivered + completion integrity', () => {
     assert.equal(done.codCollectionEvent, undefined);
   });
 
-  it('4. completion without OTP (no OTP gate in readiness or reducer)', () => {
+  it('4. completion requires delivery OTP in readiness and succeeds after handoff helper', () => {
     const readinessSource = readFileSync(
       join(__dirname, '../deliveryCompletion.ts'),
       'utf8',
     );
-    const reducerSource = readFileSync(join(__dirname, '../demoOrderState.ts'), 'utf8');
-    const completeSlice = reducerSource.slice(
-      reducerSource.indexOf('export function completeActiveDelivery'),
-      reducerSource.indexOf('export function reportDeliveryIssue'),
-    );
-    // Comments may mention OTP exclusion; assert no OTP *requirement* codes/fields.
-    const otpRequirement =
-      /\bdeliveryOtp\b|\botpRequired\b|\botpVerified\b|\brequireOtp\b|otp_required|otp_missing|otp_invalid/i;
-    assert.equal(otpRequirement.test(readinessSource), false);
-    assert.equal(otpRequirement.test(completeSlice), false);
+    assert.match(readinessSource, /delivery_otp_required/);
+    assert.match(readinessSource, /deliveryOtpVerified/);
 
     const { state, orderId } = withHandoffReady(0);
+    assert.equal(state.runningById[orderId]?.deliveryOtpVerified, true);
     const done = completeActiveDelivery(state, '8:03 PM', {
       orderId,
       paymentMode: 'prepaid',

@@ -197,10 +197,11 @@ export const DRIVER_MENU_ITEMS: readonly DriverMenuItem[] = [
   {
     id: 'settings',
     label: 'Settings',
-    href: '/settings/' as Href,
+    // Canonical path matches PROTECTED_DRIVER_PATHS + normalizePathname (no trailing slash).
+    href: '/settings',
     icon: 'settings',
     section: 'menu',
-    matchPaths: ['/settings', '/settings/', '/settings/index', '/settings/notifications', '/settings/language'],
+    matchPaths: ['/settings', '/settings/index', '/settings/notifications', '/settings/language'],
   },
   {
     id: 'duty-action',
@@ -297,7 +298,11 @@ export function normalizePathname(pathname: string | null | undefined): string {
 
 export function isProtectedDriverPath(pathname: string | null | undefined): boolean {
   const path = normalizePathname(pathname);
-  return (PROTECTED_DRIVER_PATHS as readonly string[]).includes(path);
+  if ((PROTECTED_DRIVER_PATHS as readonly string[]).includes(path)) {
+    return true;
+  }
+  // Nested settings routes (e.g. /settings/notifications) stay protected.
+  return path === '/settings' || path.startsWith('/settings/');
 }
 
 export function getActiveMenuItemId(pathname: string | null | undefined): string | null {

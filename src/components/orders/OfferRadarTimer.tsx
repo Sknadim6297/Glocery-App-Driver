@@ -77,12 +77,12 @@ const styles = StyleSheet.create({
     opacity: 1,
   },
   radar: {
-    width: '100%',
+    width: '100%' as const,
     height: 6,
     borderRadius: radii.pill,
     backgroundColor: colors.borderSubtle,
-    overflow: 'hidden',
-    position: 'relative',
+    overflow: 'hidden' as const,
+    position: 'relative' as const,
   },
   radarRing: {
     ...StyleSheet.absoluteFill,

@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { sendDriverOtp } from '@/api/auth/driverAuthClient';
+import { isLiveDriverAuthEnabled } from '@/api/mode';
 import { FormInput } from '@/components/ui/FormInput';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
@@ -33,10 +35,13 @@ export default function LoginScreen() {
   const compact = width < 360;
   const { nationalNumber, setNationalNumber } = useDemoSession();
   const [touched, setTouched] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const navigatingRef = useRef(false);
+  const liveAuth = isLiveDriverAuthEnabled();
 
   const ready = isValidIndiaMobile(nationalNumber);
-  const error = touched ? getIndiaMobileError(nationalNumber) : null;
+  const error = submitError ?? (touched ? getIndiaMobileError(nationalNumber) : null);
   const heroHeight = Math.max(Math.round(height * (compact ? 0.42 : 0.46)), 240);
 
   function goWelcome() {
@@ -45,14 +50,39 @@ export default function LoginScreen() {
   }
 
   function onChangeMobile(next: string) {
+    setSubmitError(null);
     setNationalNumber(sanitizeIndiaMobile(next));
   }
 
-  function onSendOtp() {
-    if (navigatingRef.current) return;
+  async function onSendOtp() {
+    if (navigatingRef.current || submitting) return;
 
     setTouched(true);
+    setSubmitError(null);
     if (!isValidIndiaMobile(nationalNumber)) return;
+
+    if (liveAuth) {
+      setSubmitting(true);
+      const result = await sendDriverOtp(nationalNumber);
+      setSubmitting(false);
+      if (!result.ok) {
+        setSubmitError(result.message ?? 'Unable to send OTP. Please try again.');
+        return;
+      }
+      navigatingRef.current = true;
+      blurActiveElement();
+      router.push({
+        pathname: '/otp',
+        params: {
+          resendIn: String(result.data?.resendAvailableInSeconds ?? 30),
+          expiresIn: String(result.data?.otpExpiresInSeconds ?? 300),
+        },
+      });
+      setTimeout(() => {
+        navigatingRef.current = false;
+      }, 600);
+      return;
+    }
 
     navigatingRef.current = true;
     blurActiveElement();
@@ -138,7 +168,9 @@ export default function LoginScreen() {
               maxLength={10}
               placeholder="10-digit mobile number"
               returnKeyType="done"
-              onSubmitEditing={onSendOtp}
+              onSubmitEditing={() => {
+                void onSendOtp();
+              }}
               error={error}
               testID="login-mobile-input"
               left={<Text style={styles.codeText}>+91</Text>}
@@ -146,8 +178,11 @@ export default function LoginScreen() {
 
             <PrimaryButton
               label="Send OTP"
-              onPress={onSendOtp}
+              onPress={() => {
+                void onSendOtp();
+              }}
               disabled={!ready}
+              loading={submitting}
               accessibilityLabel="Send OTP"
               testID="login-get-otp"
             />

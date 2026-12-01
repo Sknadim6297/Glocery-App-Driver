@@ -156,6 +156,7 @@ export default function ActiveDeliveryScreen() {
   }, [isOpen, closeDrawer, confirmPickup, confirmIssue, confirmHandover]);
 
   const onPrimaryAction = useCallback(() => {
+    void (async () => {
     if (!activeDelivery || locked) return;
 
     if (activeDelivery.returnFlow) {
@@ -164,9 +165,13 @@ export default function ActiveDeliveryScreen() {
         setConfirmHandover(true);
         return;
       }
-      const result = advanceReturn(activeDelivery.id);
+      const result = await Promise.resolve(advanceReturn(activeDelivery.id));
       if (!result.ok) {
-        setActionHint('Unable to update return status right now.');
+        setActionHint(
+          result.reason === 'api_failed'
+            ? result.message ?? 'Server rejected the return update.'
+            : 'Unable to update return status right now.',
+        );
         return;
       }
       releaseBusy();
@@ -178,9 +183,13 @@ export default function ActiveDeliveryScreen() {
       activeDelivery.issue &&
       getIssuePolicy(activeDelivery.issue.reason).returnRequired
     ) {
-      const started = startReturn(activeDelivery.id);
+      const started = await Promise.resolve(startReturn(activeDelivery.id));
       if (!started.ok) {
-        setActionHint('Unable to start return to store right now.');
+        setActionHint(
+          started.reason === 'api_failed'
+            ? started.message ?? 'Server rejected return start.'
+            : 'Unable to start return to store right now.',
+        );
         return;
       }
       releaseBusy();
@@ -225,12 +234,14 @@ export default function ActiveDeliveryScreen() {
       return;
     }
 
-    const result = advanceStage(activeDelivery.id);
+    const result = await Promise.resolve(advanceStage(activeDelivery.id));
     if (!result.ok) {
       setActionHint(
         result.reason === 'wrong_order'
           ? 'This order is no longer running.'
-          : 'Unable to update delivery status right now.',
+          : result.reason === 'api_failed'
+            ? 'Server rejected the stage update.'
+            : 'Unable to update delivery status right now.',
       );
       return;
     }
@@ -240,6 +251,7 @@ export default function ActiveDeliveryScreen() {
       return;
     }
     setActionHint(null);
+    })();
   }, [
     activeDelivery,
     locked,
@@ -250,7 +262,7 @@ export default function ActiveDeliveryScreen() {
     releaseBusy,
   ]);
 
-  const onConfirmPickup = useCallback((): boolean => {
+  const onConfirmPickup = useCallback(async (): Promise<boolean> => {
     if (
       !activeDelivery ||
       locked ||
@@ -264,7 +276,7 @@ export default function ActiveDeliveryScreen() {
       router.push(deliveryPickupScanHref(activeDelivery.id));
       return false;
     }
-    const result = advanceStage(activeDelivery.id);
+    const result = await Promise.resolve(advanceStage(activeDelivery.id));
     if (!result.ok) {
       if (result.reason === 'pickup_unverified') {
         setActionHint('Scan the order pickup QR before confirming pickup.');
@@ -275,7 +287,9 @@ export default function ActiveDeliveryScreen() {
       setActionHint(
         result.reason === 'wrong_order'
           ? 'This order is no longer running.'
-          : 'Unable to confirm pickup right now.',
+          : result.reason === 'api_failed'
+            ? 'Server rejected pickup confirmation.'
+            : 'Unable to confirm pickup right now.',
       );
       return false;
     }
@@ -291,27 +305,34 @@ export default function ActiveDeliveryScreen() {
       notes: string;
       codCashRecorded?: boolean;
     }) => {
-      if (!activeDelivery || locked) return;
-      const result = reportIssue({
-        orderId: activeDelivery.id,
-        reason: payload.reason,
-        notes: payload.notes,
-        codCashRecorded: payload.codCashRecorded,
-      });
-      setConfirmIssue(false);
-      if (!result.ok) {
-        if (result.reason === 'duplicate') {
-          setActionHint('An issue is already recorded for this order.');
-        } else if (result.reason === 'notes_required') {
-          setActionHint(result.message ?? 'Add notes for this issue type.');
-        } else {
-          setActionHint('Unable to report issue right now.');
+      void (async () => {
+        if (!activeDelivery || locked) return;
+        const result = await Promise.resolve(
+          reportIssue({
+            orderId: activeDelivery.id,
+            reason: payload.reason,
+            notes: payload.notes,
+            codCashRecorded: payload.codCashRecorded,
+          }),
+        );
+        setConfirmIssue(false);
+        if (!result.ok) {
+          if (result.reason === 'duplicate') {
+            setActionHint('An issue is already recorded for this order.');
+          } else if (result.reason === 'notes_required') {
+            setActionHint(result.message ?? 'Add notes for this issue type.');
+          } else if (result.reason === 'api_failed') {
+            setActionHint(result.message ?? 'Server rejected the issue report.');
+          } else {
+            setActionHint('Unable to report issue right now.');
+          }
+          return;
         }
-        return;
-      }
-      setActionHint('Issue recorded. Follow the next steps shown below.');
+        releaseBusy();
+        setActionHint('Issue recorded. Follow the next steps shown below.');
+      })();
     },
-    [activeDelivery, locked, reportIssue],
+    [activeDelivery, locked, reportIssue, releaseBusy],
   );
 
   const onRetryDelivery = useCallback(() => {
@@ -329,14 +350,20 @@ export default function ActiveDeliveryScreen() {
   }, [activeDelivery, locked, retryDelivery]);
 
   const onStartReturn = useCallback(() => {
-    if (!activeDelivery || locked) return;
-    const result = startReturn(activeDelivery.id);
-    if (!result.ok) {
-      setActionHint('Unable to start return to store right now.');
-      return;
-    }
-    releaseBusy();
-    setActionHint('Return initiated. Follow the return steps to the store.');
+    void (async () => {
+      if (!activeDelivery || locked) return;
+      const result = await Promise.resolve(startReturn(activeDelivery.id));
+      if (!result.ok) {
+        setActionHint(
+          result.reason === 'api_failed'
+            ? result.message ?? 'Server rejected return start.'
+            : 'Unable to start return to store right now.',
+        );
+        return;
+      }
+      releaseBusy();
+      setActionHint('Return initiated. Follow the return steps to the store.');
+    })();
   }, [activeDelivery, locked, startReturn, releaseBusy]);
 
   const onEscalate = useCallback(() => {
@@ -349,14 +376,16 @@ export default function ActiveDeliveryScreen() {
     router.push('/support');
   }, [activeDelivery, locked, escalateIssue]);
 
-  const onConfirmHandover = useCallback((): boolean => {
+  const onConfirmHandover = useCallback(async (): Promise<boolean> => {
     if (!activeDelivery || locked) return false;
-    const result = completeReturn(activeDelivery.id, true);
+    const result = await Promise.resolve(completeReturn(activeDelivery.id, true));
     if (!result.ok) {
       setActionHint(
         result.reason === 'handover_required'
           ? 'Store handover confirmation is required.'
-          : 'Unable to complete return right now.',
+          : result.reason === 'api_failed'
+            ? result.message ?? 'Server rejected return completion.'
+            : 'Unable to complete return right now.',
       );
       return false;
     }
@@ -369,17 +398,19 @@ export default function ActiveDeliveryScreen() {
   const stickyUsesSlide =
     primaryCtaLabel === 'Start Delivery' || primaryCtaLabel === 'Reached Customer';
 
-  const onStickySlideConfirm = useCallback((): boolean => {
+  const onStickySlideConfirm = useCallback(async (): Promise<boolean> => {
     if (!activeDelivery || locked) return false;
     if (activeDelivery.stage !== 'picked_up' && activeDelivery.stage !== 'en_route') {
       return false;
     }
-    const result = advanceStage(activeDelivery.id);
+    const result = await Promise.resolve(advanceStage(activeDelivery.id));
     if (!result.ok) {
       setActionHint(
         result.reason === 'wrong_order'
           ? 'This order is no longer running.'
-          : 'Unable to update delivery status right now.',
+          : result.reason === 'api_failed'
+            ? 'Server rejected the stage update.'
+            : 'Unable to update delivery status right now.',
       );
       return false;
     }

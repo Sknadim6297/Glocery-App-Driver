@@ -11,6 +11,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { DriverAuthBootstrap } from '@/components/auth/DriverAuthBootstrap';
 import { colors, fonts } from '@/constants/theme';
 import { AppSettingsProvider } from '@/context/AppSettingsContext';
 import { CodLedgerProvider } from '@/context/CodLedgerContext';
@@ -20,6 +21,9 @@ import { DemoSessionProvider } from '@/context/DemoSessionContext';
 import { DriverDrawerProvider } from '@/context/DriverDrawerContext';
 import { IncomingOrderAlertProvider } from '@/context/IncomingOrderAlertContext';
 import { RegistrationDocumentsProvider } from '@/context/RegistrationDocumentsContext';
+import { RegistrationDraftProvider } from '@/context/RegistrationDraftContext';
+import { DriverLocationController } from '@/components/realtime/DriverLocationController';
+import { DriverPushController } from '@/components/realtime/DriverPushController';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -60,11 +64,15 @@ export default function RootLayout() {
           <AppSettingsProvider>
             <DemoSessionProvider>
               <DemoDutyProvider>
+                <DriverAuthBootstrap>
                 <CodLedgerProvider>
+                  <RegistrationDraftProvider>
                   <RegistrationDocumentsProvider>
                     <DemoOrdersProvider>
                       <DriverDrawerProvider>
                         <IncomingOrderAlertProvider>
+                          <DriverLocationController />
+                          <DriverPushController />
                           {loaded || error ? (
                             <Stack
                               screenOptions={{
@@ -120,7 +128,9 @@ export default function RootLayout() {
                       </DriverDrawerProvider>
                     </DemoOrdersProvider>
                   </RegistrationDocumentsProvider>
+                  </RegistrationDraftProvider>
                 </CodLedgerProvider>
+                </DriverAuthBootstrap>
               </DemoDutyProvider>
             </DemoSessionProvider>
           </AppSettingsProvider>

@@ -13,7 +13,6 @@ describe('Modal slide gesture roots (Android)', () => {
     '../../components/driver/PieceReviewConfirmModal.tsx',
     '../../components/driver/ProofPhotoConfirmModal.tsx',
     '../../components/driver/StoreHandoverModal.tsx',
-    '../../components/driver/CompleteDeliveryModal.tsx',
   ] as const;
 
   for (const relative of files) {

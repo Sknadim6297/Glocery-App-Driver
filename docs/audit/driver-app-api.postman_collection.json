@@ -1,0 +1,421 @@
+{
+  "info": {
+    "name": "Mayapur Bazaar Driver App — Mandatory APIs (PROPOSED)",
+    "description": "Importable Postman collection for PROPOSED /api/driver/v1 contracts. No live driver endpoints were verified in Glocery-App-Driver. Set collection variables before use. Do not put real production secrets in shared exports.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://api.supertrading.online" },
+    { "key": "accessToken", "value": "" },
+    { "key": "mobile", "value": "9830112201" },
+    { "key": "otp", "value": "" },
+    { "key": "orderId", "value": "ACR148902" },
+    { "key": "storeId", "value": "store-mayapur-hub-01" },
+    { "key": "shiftId", "value": "" },
+    { "key": "idempotencyKey", "value": "{{$guid}}" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "DRV-API-001 Send OTP",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mobile\": \"{{mobile}}\",\n  \"countryCode\": \"+91\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/auth/send-otp",
+            "description": "PROPOSED. Never returns OTP in body."
+          },
+          "response": [
+            {
+              "name": "Success example",
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"Status\": \"Success\",\n  \"Message\": \"OTP sent\",\n  \"otpExpiresInSeconds\": 300,\n  \"resendAvailableInSeconds\": 30\n}"
+            }
+          ]
+        },
+        {
+          "name": "DRV-API-002 Verify OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "try {",
+                  "  const j = pm.response.json();",
+                  "  if (j.accessToken) pm.collectionVariables.set('accessToken', j.accessToken);",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mobile\": \"{{mobile}}\",\n  \"otp\": \"{{otp}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/auth/verify-otp"
+          },
+          "response": [
+            {
+              "name": "Success example",
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"Status\": \"Success\",\n  \"Message\": \"Verified\",\n  \"accessToken\": \"<jwt>\",\n  \"refreshToken\": \"<opaque>\",\n  \"expiresInSeconds\": 86400,\n  \"driver\": {\n    \"driverId\": \"drv_1001\",\n    \"mobile\": \"9830112201\",\n    \"displayName\": \"Rahul Sen\",\n    \"approvalStatus\": \"approved\",\n    \"dutyStatus\": \"checked_out\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "DRV-API-003 Logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/api/driver/v1/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Profile & Registration",
+      "item": [
+        {
+          "name": "DRV-API-004 GET me",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/driver/v1/me"
+          }
+        },
+        {
+          "name": "DRV-API-005 Registration",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Rahul Sen\",\n  \"dateOfBirth\": \"1995-04-12\",\n  \"gender\": \"male\",\n  \"address\": {\n    \"line1\": \"House 12, Gouranga Road\",\n    \"line2\": \"\",\n    \"city\": \"Mayapur\",\n    \"state\": \"West Bengal\",\n    \"pincode\": \"741313\"\n  },\n  \"vehicleType\": \"bike\",\n  \"vehicleRegistrationNumber\": \"WB52AB1234\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/registration"
+          }
+        },
+        {
+          "name": "DRV-API-006 Upload document",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "documentType", "value": "dl", "type": "text" },
+                { "key": "file", "type": "file", "src": [] }
+              ]
+            },
+            "url": "{{baseUrl}}/api/driver/v1/registration/documents"
+          }
+        },
+        {
+          "name": "DRV-API-007 Approval status",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/driver/v1/approval/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Duty",
+      "item": [
+        {
+          "name": "DRV-API-008 Check-in",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"storeId\": \"{{storeId}}\",\n  \"lat\": 23.4241,\n  \"lng\": 88.388,\n  \"accuracyMeters\": 12.5,\n  \"clientCheckedInAt\": \"2026-11-27T09:00:00Z\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/duty/check-in"
+          }
+        },
+        {
+          "name": "DRV-API-009 Check-out",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shiftId\": \"{{shiftId}}\",\n  \"lat\": 23.4241,\n  \"lng\": 88.388\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/duty/check-out"
+          }
+        },
+        {
+          "name": "DRV-API-028 Attendance (P1)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/driver/v1/duty/attendance?month=2026-11"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Orders & Delivery",
+      "item": [
+        {
+          "name": "DRV-API-010 Assignments",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/driver/v1/orders/assignments"
+          }
+        },
+        {
+          "name": "DRV-API-011 Order details",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}"
+          }
+        },
+        {
+          "name": "DRV-API-012 Accept",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkedIn\": true,\n  \"clientAcceptedAt\": \"2026-11-27T09:06:00Z\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}/accept"
+          }
+        },
+        {
+          "name": "DRV-API-013 Reject",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"too_far\",\n  \"notes\": \"\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}/reject"
+          }
+        },
+        {
+          "name": "DRV-API-014 Advance stage",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"toStage\": \"en_route\",\n  \"lat\": 23.43,\n  \"lng\": 88.39,\n  \"clientEventAt\": \"2026-11-27T09:20:00Z\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}/stage"
+          }
+        },
+        {
+          "name": "DRV-API-015 Pickup verify",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"MB-PICKUP-{{orderId}}\",\n  \"methodHint\": \"qr\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}/pickup/verify"
+          },
+          "response": [
+            {
+              "name": "Success example",
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"Status\": \"Success\",\n  \"Message\": \"Pickup verified\",\n  \"method\": \"qr\",\n  \"pickupVerified\": true,\n  \"verifiedAt\": \"2026-11-27T09:12:00Z\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "DRV-API-016 Piece review",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"id\": \"i902-1\",\n      \"consentedQty\": 1,\n      \"rejection\": { \"reason\": \"damaged_item\", \"notes\": \"Torn pack\" }\n    },\n    { \"id\": \"i902-2\", \"consentedQty\": 2 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}/piece-review"
+          }
+        },
+        {
+          "name": "DRV-API-017 Payment confirm",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"cash\",\n  \"amountPaise\": 38000\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}/payment/confirm"
+          }
+        },
+        {
+          "name": "DRV-API-018 Proof upload",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "photos", "type": "file", "src": [] }
+              ]
+            },
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}/proof"
+          }
+        },
+        {
+          "name": "DRV-API-019 Complete",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientCompletedAt\": \"2026-11-27T09:45:00Z\",\n  \"lat\": 23.44,\n  \"lng\": 88.4\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}/complete"
+          }
+        },
+        {
+          "name": "DRV-API-020 Report issue",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"customer_unavailable\",\n  \"notes\": \"No answer after 2 calls\",\n  \"action\": \"retry\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}/issues"
+          }
+        },
+        {
+          "name": "DRV-API-021 Start return",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"start\",\n  \"toStage\": \"return_initiated\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}/return"
+          }
+        },
+        {
+          "name": "DRV-API-030 Return complete (P1)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"handoverConfirmed\": true,\n  \"handoverCode\": \"7391\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/orders/{{orderId}}/return/complete"
+          }
+        },
+        {
+          "name": "DRV-API-022 History",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/driver/v1/orders/history?from=2026-11-01&to=2026-11-27&limit=50"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Finance & COD",
+      "item": [
+        {
+          "name": "DRV-API-023 Earnings summary",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/driver/v1/earnings/summary?period=today"
+          }
+        },
+        {
+          "name": "DRV-API-025 COD ledger",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/driver/v1/cod/ledger"
+          }
+        },
+        {
+          "name": "DRV-API-024 Create COD settlement",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"storeId\": \"{{storeId}}\",\n  \"collectionIds\": [\"cod_551\", \"cod_552\"],\n  \"idempotencyKey\": \"{{idempotencyKey}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/cod/settlements"
+          }
+        },
+        {
+          "name": "DRV-API-029 List COD settlements (P1)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/driver/v1/cod/settlements"
+          }
+        },
+        {
+          "name": "DRV-API-031 Transactions (P1)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/driver/v1/finance/transactions?limit=50"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Location & Devices",
+      "item": [
+        {
+          "name": "DRV-API-026 Location heartbeat",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lat\": 23.4301,\n  \"lng\": 88.3912,\n  \"accuracyMeters\": 8,\n  \"heading\": 120,\n  \"speedMps\": 4.2,\n  \"orderId\": \"{{orderId}}\",\n  \"recordedAt\": \"2026-11-27T09:25:00Z\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/location/heartbeat"
+          }
+        },
+        {
+          "name": "DRV-API-027 Push token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"platform\": \"android\",\n  \"token\": \"<fcm-token>\",\n  \"deviceId\": \"optional-stable-id\"\n}"
+            },
+            "url": "{{baseUrl}}/api/driver/v1/devices/push-token"
+          }
+        }
+      ]
+    }
+  ]
+}

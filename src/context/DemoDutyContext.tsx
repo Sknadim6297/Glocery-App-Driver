@@ -2,12 +2,15 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type Context,
   type ReactNode,
 } from 'react';
 
+import { isDriverOnboardingBypassEnabled } from '@/api/mode';
+import { addSessionTeardownListener } from '@/api/session/sessionTeardown';
 import type { ApprovalStatus, DemoAssignedStore, DutyStatus } from '@/constants/dutyDemo';
 import {
   checkInDemoDuty,
@@ -37,7 +40,19 @@ type DemoDutyContextValue = {
   dutyBusy: boolean;
   isCheckedIn: boolean;
   isApproved: boolean;
-  submitRegistration: () => void;
+  /**
+   * Demo-only local transition to pending_approval.
+   * Live auth must call applyLiveProfileStatuses from GET /me instead.
+   */
+  submitRegistration: () => DemoDutySnapshot;
+  /**
+   * Apply confirmed mapped statuses from GET /me.
+   * Backend values always win — never preserve a local pending over draft/unregistered.
+   */
+  applyLiveProfileStatuses: (input: {
+    approvalStatus: ApprovalStatus | null;
+    dutyStatus: DutyStatus | null;
+  }) => void;
   simulateAdminApprovalPreview: () => void;
   simulateAdminRejectionPreview: () => void;
   simulateAdminSuspensionPreview: () => void;
@@ -79,9 +94,28 @@ function formatNowLabel(): string {
 export function DemoDutyProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DemoDutySnapshot>(() => createInitialDemoDuty());
 
-  const submitRegistration = useCallback(() => {
-    setState((prev) => submitDemoRegistration(prev));
+  const submitRegistration = useCallback((): DemoDutySnapshot => {
+    let next = createInitialDemoDuty();
+    setState((prev) => {
+      next = submitDemoRegistration(prev);
+      return next;
+    });
+    return next;
   }, []);
+
+  const applyLiveProfileStatuses = useCallback(
+    (input: {
+      approvalStatus: ApprovalStatus | null;
+      dutyStatus: DutyStatus | null;
+    }) => {
+      setState((prev) => ({
+        ...prev,
+        approvalStatus: input.approvalStatus ?? prev.approvalStatus,
+        dutyStatus: input.dutyStatus ?? prev.dutyStatus,
+      }));
+    },
+    [],
+  );
 
   const simulateAdminApprovalPreview = useCallback(() => {
     setState((prev) => simulateAdminApproval(prev));
@@ -102,11 +136,13 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
       next: createInitialDemoDuty(),
     };
     const checkedInAt = new Date().toISOString();
+    const allowUnapprovedUi = isDriverOnboardingBypassEnabled();
     setState((prev) => {
       result = checkInDemoDuty(prev, {
         slideProgress,
         timeLabel: timeLabel ?? formatNowLabel(),
         checkedInAt,
+        allowUnapprovedUi,
       });
       return result.next;
     });
@@ -153,6 +189,10 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
     setState((prev) => resetDutyOnSignOut(prev));
   }, []);
 
+  useEffect(() => addSessionTeardownListener(() => {
+    setState((prev) => resetDutyOnSignOut(prev));
+  }), []);
+
   const value = useMemo<DemoDutyContextValue>(
     () => ({
       approvalStatus: state.approvalStatus,
@@ -167,6 +207,7 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
       isCheckedIn: state.dutyStatus === 'checked_in',
       isApproved: state.approvalStatus === 'approved',
       submitRegistration,
+      applyLiveProfileStatuses,
       simulateAdminApprovalPreview,
       simulateAdminRejectionPreview,
       simulateAdminSuspensionPreview,
@@ -178,6 +219,7 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
     [
       state,
       submitRegistration,
+      applyLiveProfileStatuses,
       simulateAdminApprovalPreview,
       simulateAdminRejectionPreview,
       simulateAdminSuspensionPreview,

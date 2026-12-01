@@ -148,9 +148,15 @@ export function simulateAdminSuspension(state: DemoDutySnapshot): DemoDutySnapsh
 
 export function checkInDemoDuty(
   state: DemoDutySnapshot,
-  options: { slideProgress: number; timeLabel: string; checkedInAt?: string },
+  options: {
+    slideProgress: number;
+    timeLabel: string;
+    checkedInAt?: string;
+    /** Dev onboarding bypass — local UI duty only; does not claim backend approval. */
+    allowUnapprovedUi?: boolean;
+  },
 ): CheckInResult {
-  if (!canCheckIn(state.approvalStatus)) {
+  if (!options.allowUnapprovedUi && !canCheckIn(state.approvalStatus)) {
     return { ok: false, reason: 'not_approved', next: state };
   }
   if (state.dutyStatus === 'checked_in') {
@@ -247,17 +253,12 @@ export function clearDutyBusy(state: DemoDutySnapshot): DemoDutySnapshot {
   return { ...state, dutyBusy: false };
 }
 
-/** Logout / session end — never silently keep an open verified shift. History preserved. */
-export function resetDutyOnSignOut(state: DemoDutySnapshot): DemoDutySnapshot {
-  return {
-    ...state,
-    dutyStatus: 'checked_out',
-    checkInTime: null,
-    checkOutTime: null,
-    checkInAt: null,
-    checkOutAt: null,
-    dutyBusy: false,
-  };
+/**
+ * Logout / session end — full local duty wipe so the next login cannot see
+ * the previous driver's approval, store, or shift history.
+ */
+export function resetDutyOnSignOut(_state: DemoDutySnapshot): DemoDutySnapshot {
+  return createInitialDemoDuty();
 }
 
 export function formatDutyDuration(checkInTime: string | null, nowLabel?: string): string {

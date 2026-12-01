@@ -11,6 +11,8 @@ import {
 } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
+import { isDriverOnboardingBypassEnabled } from '@/api/mode';
+import { addSessionTeardownListener } from '@/api/session/sessionTeardown';
 import { INCOMING_ORDER_ALERT_MS } from '@/constants/incomingOrderAlert';
 import { useAppSettings } from '@/context/AppSettingsContext';
 import { useDemoDuty } from '@/context/DemoDutyContext';
@@ -34,15 +36,20 @@ type IncomingOrderAlertContextValue = {
   triggerTestIncomingOrder: () => void;
   /** Re-present the first available pending order (no details). */
   openNextPendingRequest: () => boolean;
+  /**
+   * Push / remote assignment hint — refresh assignments then open request screen.
+   * Never invents an order when the id is absent from the live/local queue.
+   */
+  handleRemoteIncomingOrder: (orderId?: string | null) => Promise<boolean>;
   activeRequestOrderId: string | null;
   requestPresentationKey: number;
   requestBusy: boolean;
   canAcceptRequest: boolean;
   canRejectRequest: boolean;
   /** Full-swipe Accept — returns false to snap the slider back. */
-  confirmAcceptRequest: (orderId: string) => boolean;
+  confirmAcceptRequest: (orderId: string) => boolean | Promise<boolean>;
   /** Full-swipe Reject — returns false to snap the slider back. */
-  confirmRejectRequest: (orderId: string) => boolean;
+  confirmRejectRequest: (orderId: string) => boolean | Promise<boolean>;
   /** Hardware back / dismiss without accepting or declining. */
   dismissRequestWithoutAction: () => void;
 };
@@ -82,7 +89,11 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     decline,
     expire,
     releaseBusy,
+    refresh,
   } = useDemoOrders();
+  const dutyGateOk =
+    isCheckedIn &&
+    (approvalStatus === 'approved' || isDriverOnboardingBypassEnabled());
 
   const [queue, setQueue] = useState<string[]>([]);
   const [current, setCurrent] = useState<IncomingAlertOrder | null>(null);
@@ -96,9 +107,16 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   const navigatingRef = useRef(false);
   const queueRef = useRef<string[]>([]);
   const currentRef = useRef<IncomingAlertOrder | null>(null);
+  const availableRef = useRef(available);
+  /** After push refresh: specific order id, or `'next'` for first pending. */
+  const pendingRemoteRef = useRef<string | 'next' | null>(null);
   const navModeRef = useRef<'push' | 'replace'>('push');
   const lastRoutedIdRef = useRef<string | null>(null);
   const exitInFlightRef = useRef(false);
+
+  useEffect(() => {
+    availableRef.current = available;
+  }, [available]);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -119,8 +137,15 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     navigatingRef.current = false;
     lastRoutedIdRef.current = null;
     exitInFlightRef.current = false;
+    pendingRemoteRef.current = null;
+    knownIdsRef.current = new Set();
+    wasCheckedInRef.current = false;
     void stopIncomingOrderAlert();
   }, []);
+
+  useEffect(() => addSessionTeardownListener(() => {
+    resetAlertSession();
+  }), [resetAlertSession]);
 
   const lookupSharedOrder = useCallback(
     (orderId: string): IncomingAlertOrder | null => {
@@ -282,7 +307,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   useEffect(() => {
     const resolved = resolveAutomaticIncomingEnqueue({
       isCheckedIn,
-      isApproved: approvalStatus === 'approved',
+      isApproved: dutyGateOk,
       available,
       knownIds: knownIdsRef.current,
       wasCheckedIn: wasCheckedInRef.current,
@@ -307,10 +332,10 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       queueRef.current = next;
       return next;
     });
-  }, [available, isCheckedIn, approvalStatus, resetAlertSession]);
+  }, [available, isCheckedIn, dutyGateOk, resetAlertSession]);
 
   useEffect(() => {
-    if (!isCheckedIn || approvalStatus !== 'approved') return;
+    if (!dutyGateOk) return;
     // Respect Settings → Notifications → New order alerts for automatic popups.
     if (!notifications.newOrders) return;
     if (sheetVisible || current != null) return;
@@ -338,8 +363,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     queue,
     sheetVisible,
     current,
-    isCheckedIn,
-    approvalStatus,
+    dutyGateOk,
     notifications.newOrders,
     lookupSharedOrder,
     presentOrder,
@@ -363,16 +387,56 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   }, []);
 
   const openNextPendingRequest = useCallback((): boolean => {
-    if (!isCheckedIn || approvalStatus !== 'approved') return false;
+    if (!dutyGateOk) return false;
     if (sheetVisible && current) return true;
     const next = available.find((order) => !isPopupOnlyOrder({ ...order, popupOnly: false }));
     if (!next) return false;
     presentOrder({ ...next, popupOnly: false }, sheetVisible ? 'replace' : 'push');
     return true;
-  }, [available, approvalStatus, current, isCheckedIn, presentOrder, sheetVisible]);
+  }, [available, current, dutyGateOk, presentOrder, sheetVisible]);
+
+  const handleRemoteIncomingOrder = useCallback(
+    async (orderId?: string | null): Promise<boolean> => {
+      if (!dutyGateOk) return false;
+      const targetId = typeof orderId === 'string' && orderId.trim() ? orderId.trim() : null;
+      pendingRemoteRef.current = targetId ?? 'next';
+      await Promise.resolve(refresh(true));
+      return true;
+    },
+    [dutyGateOk, refresh],
+  );
+
+  useEffect(() => {
+    if (!dutyGateOk) {
+      pendingRemoteRef.current = null;
+    }
+  }, [dutyGateOk]);
+
+  // Present after assignments refresh commits (avoids stale available snapshot).
+  useEffect(() => {
+    const pending = pendingRemoteRef.current;
+    if (!pending || !dutyGateOk) return;
+
+    if (pending !== 'next') {
+      const match = available.find((order) => order.id === pending);
+      if (match && !isPopupOnlyOrder({ ...match, popupOnly: false })) {
+        pendingRemoteRef.current = null;
+        presentOrder({ ...match, popupOnly: false }, sheetVisible ? 'replace' : 'push');
+        return;
+      }
+      // Keep pending until a later refresh includes the id — never fabricate.
+      return;
+    }
+
+    pendingRemoteRef.current = null;
+    if (sheetVisible && currentRef.current) return;
+    const next = available.find((order) => !isPopupOnlyOrder({ ...order, popupOnly: false }));
+    if (!next) return;
+    presentOrder({ ...next, popupOnly: false }, sheetVisible ? 'replace' : 'push');
+  }, [available, dutyGateOk, presentOrder, sheetVisible]);
 
   const triggerTestIncomingOrder = useCallback(() => {
-    if (!isCheckedIn || approvalStatus !== 'approved') return;
+    if (!dutyGateOk) return;
 
     const testOrder = resolveTestIncomingOrder(available);
 
@@ -402,12 +466,12 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     });
     knownIdsRef.current.add(testOrder.id);
     presentOrder(refreshed, sheetVisible ? 'replace' : 'push');
-  }, [available, isCheckedIn, approvalStatus, sheetVisible, presentOrder]);
+  }, [available, dutyGateOk, sheetVisible, presentOrder]);
 
   const confirmAcceptRequest = useCallback(
-    (orderId: string): boolean => {
+    async (orderId: string): Promise<boolean> => {
       if (actionLocked) return false;
-      if (!isCheckedIn || approvalStatus !== 'approved') return false;
+      if (!dutyGateOk) return false;
 
       const card = current;
       if (!card || card.id !== orderId) return false;
@@ -421,7 +485,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       setActionLocked(true);
       void stopIncomingOrderAlert();
 
-      const result = accept(orderId, true);
+      const result = await Promise.resolve(accept(orderId, true));
       if (!result.ok) {
         setActionLocked(false);
         if (result.reason === 'expired') {
@@ -448,19 +512,18 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     [
       accept,
       actionLocked,
-      approvalStatus,
       available,
       current,
       deadlineAt,
+      dutyGateOk,
       handleOfferExpired,
-      isCheckedIn,
       releaseBusy,
       resetAlertSession,
     ],
   );
 
   const confirmRejectRequest = useCallback(
-    (orderId: string): boolean => {
+    async (orderId: string): Promise<boolean> => {
       if (actionLocked) return false;
       const card = current;
       if (!card || card.id !== orderId) return false;
@@ -469,7 +532,12 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
 
       setActionLocked(true);
       void stopIncomingOrderAlert();
-      decline(orderId);
+
+      const result = await Promise.resolve(decline(orderId));
+      if (!result.ok) {
+        setActionLocked(false);
+        return false;
+      }
 
       setQueue((prev) => {
         const next = prev.filter((id) => id !== orderId);
@@ -499,8 +567,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   }, [actionLocked, advanceQueue, runAfterExit]);
 
   const canAcceptShared =
-    isCheckedIn &&
-    approvalStatus === 'approved' &&
+    dutyGateOk &&
     busyOrderId == null &&
     current != null &&
     !isPopupOnlyOrder(current) &&
@@ -516,6 +583,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     () => ({
       triggerTestIncomingOrder,
       openNextPendingRequest,
+      handleRemoteIncomingOrder,
       activeRequestOrderId: current?.id ?? null,
       requestPresentationKey: presentationKey,
       requestBusy: busyOrderId != null || actionLocked,
@@ -528,6 +596,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     [
       triggerTestIncomingOrder,
       openNextPendingRequest,
+      handleRemoteIncomingOrder,
       current?.id,
       presentationKey,
       busyOrderId,
@@ -541,9 +610,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   );
 
   return (
-    <IncomingOrderAlertContext.Provider value={value}>
-      {children}
-    </IncomingOrderAlertContext.Provider>
+    <IncomingOrderAlertContext.Provider value={value}>{children}</IncomingOrderAlertContext.Provider>
   );
 }
 

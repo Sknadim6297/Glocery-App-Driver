@@ -98,6 +98,9 @@ describe('drawer helpers', () => {
   it('detects protected driver paths', () => {
     assert.equal(isProtectedDriverPath('/dashboard'), true);
     assert.equal(isProtectedDriverPath('/partner/invoice'), true);
+    assert.equal(isProtectedDriverPath('/settings'), true);
+    assert.equal(isProtectedDriverPath('/settings/'), true);
+    assert.equal(isProtectedDriverPath('/settings/notifications'), true);
     assert.equal(isProtectedDriverPath('/welcome'), false);
     assert.equal(isProtectedDriverPath('/onboarding/documents'), false);
   });

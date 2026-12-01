@@ -99,10 +99,10 @@ export function SlideToConfirm({
 
   useEffect(() => {
     let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled: boolean) => {
       if (mounted) setReduceMotion(Boolean(enabled));
     });
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled: boolean) => {
       setReduceMotion(Boolean(enabled));
     });
     return () => {

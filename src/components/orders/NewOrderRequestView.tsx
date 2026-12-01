@@ -16,8 +16,8 @@ type NewOrderRequestViewProps = {
   busy?: boolean;
   canAccept?: boolean;
   canReject?: boolean;
-  onAccept: () => boolean | void;
-  onReject: () => boolean | void;
+  onAccept: () => boolean | void | Promise<boolean | void>;
+  onReject: () => boolean | void | Promise<boolean | void>;
 };
 
 /**

@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -86,8 +87,8 @@ function collectedLabel(delivery: DemoActiveDelivery): string {
 }
 
 /**
- * Final Delivery Review — payment + photo proof summary, then Slide to Delivered.
- * Reuses the existing completeDelivery reducer. No Delivery OTP.
+ * Final Delivery Review — payment + photo proof + delivery OTP, then Slide to Delivered.
+ * Reuses the existing completeDelivery reducer. Delivery OTP is mandatory before complete.
  */
 export default function FinalDeliveryReviewScreen() {
   const insets = useSafeAreaInsets();
@@ -101,6 +102,7 @@ export default function FinalDeliveryReviewScreen() {
     recordContactAttempt,
     releaseBusy,
     runningCount,
+    verifyDeliveryOtp,
   } = useDemoOrders();
   const {
     delivery: activeDelivery,
@@ -113,8 +115,10 @@ export default function FinalDeliveryReviewScreen() {
   const [confirmCall, setConfirmCall] = useState(false);
   const [callDialBusy, setCallDialBusy] = useState(false);
   const [slideEpoch, setSlideEpoch] = useState(0);
+  const [otpInput, setOtpInput] = useState('');
+  const [otpBusy, setOtpBusy] = useState(false);
 
-  const locked = transitionLock || busyOrderId != null;
+  const locked = transitionLock || busyOrderId != null || otpBusy;
   const canOpenHere =
     activeDelivery != null && canOpenFinalDeliveryReview(activeDelivery);
   const readiness =
@@ -122,6 +126,40 @@ export default function FinalDeliveryReviewScreen() {
       ? evaluateDeliveryCompletionReadiness(activeDelivery, { busy: locked })
       : { ok: false as const, blockers: [] };
   const slideEnabled = readiness.ok && !locked;
+  const otpVerified = activeDelivery?.deliveryOtpVerified === true;
+
+  const onVerifyOtp = useCallback(() => {
+    void (async () => {
+      if (!activeDelivery || locked || otpVerified) return;
+      setOtpBusy(true);
+      setHint(null);
+      try {
+        const result = await Promise.resolve(
+          verifyDeliveryOtp(activeDelivery.id, otpInput),
+        );
+        if (!result.ok) {
+          setHint(
+            result.message ??
+              (result.reason === 'api_failed'
+                ? 'Server rejected the delivery OTP.'
+                : 'Could not verify delivery OTP.'),
+          );
+          return;
+        }
+        releaseBusy();
+        setOtpInput('');
+      } finally {
+        setOtpBusy(false);
+      }
+    })();
+  }, [
+    activeDelivery,
+    locked,
+    otpVerified,
+    otpInput,
+    verifyDeliveryOtp,
+    releaseBusy,
+  ]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -139,7 +177,7 @@ export default function FinalDeliveryReviewScreen() {
     return () => sub.remove();
   }, [isOpen, closeDrawer, confirmCall, orderId]);
 
-  const onSlideConfirm = useCallback((): boolean => {
+  const onSlideConfirm = useCallback(async (): Promise<boolean> => {
     if (!activeDelivery || locked) {
       setSlideEpoch((value) => value + 1);
       return false;
@@ -157,13 +195,15 @@ export default function FinalDeliveryReviewScreen() {
     }
 
     const record = activeDelivery.customerPaymentRecord;
-    const result = completeDelivery(undefined, {
-      orderId: activeDelivery.id,
-      paymentMode: record.mode,
-      cashCollectedConfirmed: record.writesCodLedger && record.mode === 'cash',
-      demoScanPayConfirmed:
-        record.mode === 'demo_scan_pay' && record.demoScanPayStatus === 'simulated_success',
-    });
+    const result = await Promise.resolve(
+      completeDelivery(undefined, {
+        orderId: activeDelivery.id,
+        paymentMode: record.mode,
+        cashCollectedConfirmed: record.writesCodLedger && record.mode === 'cash',
+        demoScanPayConfirmed:
+          record.mode === 'demo_scan_pay' && record.demoScanPayStatus === 'simulated_success',
+      }),
+    );
 
     if (!result.ok) {
       const message =
@@ -171,19 +211,23 @@ export default function FinalDeliveryReviewScreen() {
           ? 'Confirm proof of delivery photos before completing.'
           : result.reason === 'payment_required'
             ? 'Confirm customer payment before completing delivery.'
-            : result.reason === 'already_completed'
-              ? 'This delivery was already completed.'
-              : result.reason === 'pricing_unresolved'
-                ? 'Amount pending calculation — cannot confirm an unverified COD total.'
-                : result.reason === 'all_items_rejected'
-                  ? 'All items were rejected. Use Undelivered / Return.'
-                  : result.reason === 'cod_not_confirmed'
-                    ? 'Confirm cash collected before completing a COD delivery.'
-                    : result.reason === 'demo_payment_not_confirmed'
-                      ? 'Simulate Demo Payment success before completing — QR alone is not paid.'
-                      : result.reason === 'wrong_order'
-                        ? 'This order is no longer running.'
-                        : 'Unable to complete delivery right now.';
+            : result.reason === 'delivery_otp_required'
+              ? 'Verify the customer delivery OTP before completing.'
+              : result.reason === 'already_completed'
+                ? 'This delivery was already completed.'
+                : result.reason === 'pricing_unresolved'
+                  ? 'Amount pending calculation — cannot confirm an unverified COD total.'
+                  : result.reason === 'all_items_rejected'
+                    ? 'All items were rejected. Use Undelivered / Return.'
+                    : result.reason === 'cod_not_confirmed'
+                      ? 'Confirm cash collected before completing a COD delivery.'
+                      : result.reason === 'demo_payment_not_confirmed'
+                        ? 'Simulate Demo Payment success before completing — QR alone is not paid.'
+                        : result.reason === 'api_failed'
+                          ? result.message ?? 'Server rejected delivery completion.'
+                          : result.reason === 'wrong_order'
+                            ? 'This order is no longer running.'
+                            : 'Unable to complete delivery right now.';
       setHint(message);
       setSlideEpoch((value) => value + 1);
       return false;
@@ -497,6 +541,37 @@ export default function FinalDeliveryReviewScreen() {
               testID="final-review-open-photos"
             />
           </View>
+
+          <View style={styles.card} testID="final-review-otp">
+            <Text style={styles.cardTitle}>Delivery OTP</Text>
+            <Text style={styles.bodyMuted} testID="final-review-otp-status">
+              {otpVerified
+                ? 'Customer OTP verified. You can complete delivery.'
+                : 'Enter the customer OTP before sliding to Delivered.'}
+            </Text>
+            {!otpVerified ? (
+              <View style={styles.otpRow}>
+                <TextInput
+                  value={otpInput}
+                  onChangeText={(value) => setOtpInput(value.replace(/[^\d]/g, '').slice(0, 8))}
+                  keyboardType="number-pad"
+                  maxLength={8}
+                  placeholder="4–8 digit OTP"
+                  placeholderTextColor={colors.textSecondary}
+                  editable={!locked}
+                  style={styles.otpInput}
+                  testID="final-review-otp-input"
+                  accessibilityLabel="Delivery OTP"
+                />
+                <ActionButton
+                  label={otpBusy ? 'Verifying…' : 'Verify OTP'}
+                  onPress={onVerifyOtp}
+                  disabled={locked || otpInput.replace(/\s/g, '').length < 4}
+                  testID="final-review-otp-verify"
+                />
+              </View>
+            ) : null}
+          </View>
         </ScrollView>
 
         <View style={[styles.footer, { paddingBottom: footerPad }]} testID="final-review-footer">
@@ -509,7 +584,7 @@ export default function FinalDeliveryReviewScreen() {
             onConfirm={onSlideConfirm}
             statusMessage={
               slideEnabled
-                ? 'Completes this order only. No Delivery OTP.'
+                ? 'Completes this order only after delivery OTP verification.'
                 : (primaryCompletionBlockerMessage(readiness) ??
                   'Finish required steps before completing.')
             }
@@ -743,6 +818,22 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     color: colors.warning,
   },
+  otpRow: {
+    marginTop: space.md,
+    gap: space.sm,
+  },
+  otpInput: {
+    minHeight: control.input,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.sm,
+    paddingHorizontal: space.md,
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.body.size,
+    color: colors.ink,
+    backgroundColor: colors.surface,
+    letterSpacing: 2,
+  },
   photoRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -762,7 +853,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.softBackground,
   },
   photoIndex: {
-    position: 'absolute',
+    position: 'absolute' as const,
     left: 4,
     bottom: 2,
     fontFamily: fonts.bold,

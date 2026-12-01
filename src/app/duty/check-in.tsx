@@ -13,6 +13,15 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
+import { fetchDriverMe } from '@/api/auth/driverAuthClient';
+import { checkInDriverDuty } from '@/api/auth/dutyClient';
+import {
+  inferApprovalStatus,
+  inferDutyStatus,
+  mapDriverMeProfile,
+} from '@/api/auth/driverProfile';
+import { captureContractShape } from '@/api/auth/saveContractShape';
+import { isDriverOnboardingBypassEnabled, isLiveDriverAuthEnabled } from '@/api/mode';
 import { SlideToCheckIn } from '@/components/duty/SlideToCheckIn';
 import { DriverSidebar } from '@/components/sidebar/DriverSidebar';
 import { DUTY_STATUS_LABELS } from '@/constants/dutyDemo';
@@ -22,12 +31,14 @@ import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
 import { formatCheckInDateLabel } from '@/duty/checkInDisplay';
+import { readDeviceGpsFix } from '@/location/readDeviceGpsFix';
 import { resolveAccessRedirect } from '@/navigation/accessGuard';
 import { resolveSosAction } from '@/constants/driverSos';
 
 /**
  * Store duty check-in — centered delivery-partner layout.
- * Demo only: does not verify physical store presence.
+ * Live auth: POST /duty/check-in with storeId + lat/lng from confirmed Postman shape.
+ * Demo: local slide check-in only.
  */
 export default function DutyCheckInScreen() {
   const insets = useSafeAreaInsets();
@@ -35,6 +46,8 @@ export default function DutyCheckInScreen() {
   const compact = width < 360;
   const short = height < 640;
   const { session } = useDemoSession();
+  const liveAuth = isLiveDriverAuthEnabled();
+  const onboardingBypass = isDriverOnboardingBypassEnabled();
   const { openDrawer, isOpen, closeDrawer } = useDriverDrawer();
   const {
     approvalStatus,
@@ -42,6 +55,7 @@ export default function DutyCheckInScreen() {
     assignedStore,
     dutyBusy,
     checkIn,
+    applyLiveProfileStatuses,
     releaseDutyBusy,
   } = useDemoDuty();
   const { onDutyCheckIn } = useDemoOrders();
@@ -70,25 +84,144 @@ export default function DutyCheckInScreen() {
 
   const onSlideComplete = useCallback(
     (progress: number) => {
-      setErrorHint(null);
-      const result = checkIn(progress);
-      if (!result.ok) {
-        if (result.reason === 'incomplete_slide') {
-          setErrorHint('Swipe all the way to check in.');
-        } else if (result.reason === 'already_checked_in') {
-          router.replace('/dashboard');
-        } else {
-          setErrorHint('Check-in is unavailable for your account status.');
-        }
-        releaseDutyBusy();
-        return;
-      }
+      void (async () => {
+        setErrorHint(null);
 
-      onDutyCheckIn();
-      releaseDutyBusy();
-      router.replace('/dashboard');
+        if (liveAuth) {
+          if (progress < 0.98) {
+            setErrorHint('Swipe all the way to check in.');
+            releaseDutyBusy();
+            return;
+          }
+          const me = await fetchDriverMe();
+          captureContractShape({
+            endpoint: 'GET /api/driver/v1/me',
+            httpStatus: me.status,
+            success: me.ok,
+            body: me.body,
+            notes: ['pre-duty-check-in'],
+          });
+          if (!me.ok) {
+            setErrorHint(me.message ?? 'Unable to verify account before check-in.');
+            releaseDutyBusy();
+            return;
+          }
+          const profile = mapDriverMeProfile(me.body);
+          const liveApproval = inferApprovalStatus(profile);
+          applyLiveProfileStatuses({
+            approvalStatus: liveApproval,
+            dutyStatus: inferDutyStatus(profile),
+          });
+
+          const canLiveCheckIn = liveApproval === 'approved' && Boolean(profile.storeId);
+          if (!canLiveCheckIn) {
+            if (!onboardingBypass) {
+              setErrorHint(
+                liveApproval !== 'approved'
+                  ? 'Check-in requires an approved partner account.'
+                  : 'No store is assigned on your account yet.',
+              );
+              releaseDutyBusy();
+              return;
+            }
+            const local = checkIn(1);
+            if (!local.ok) {
+              setErrorHint('Unable to check in right now. Please try again.');
+              releaseDutyBusy();
+              return;
+            }
+            onDutyCheckIn();
+            releaseDutyBusy();
+            router.replace('/dashboard');
+            return;
+          }
+
+          const gps = await readDeviceGpsFix();
+          if (!gps.ok) {
+            if (onboardingBypass) {
+              const local = checkIn(1);
+              if (local.ok) {
+                onDutyCheckIn();
+                releaseDutyBusy();
+                router.replace('/dashboard');
+                return;
+              }
+            }
+            setErrorHint(gps.message);
+            releaseDutyBusy();
+            return;
+          }
+
+          const live = await checkInDriverDuty({
+            storeId: profile.storeId!,
+            lat: gps.fix.lat,
+            lng: gps.fix.lng,
+            accuracyMeters: gps.fix.accuracyMeters,
+            clientCheckedInAt: new Date().toISOString(),
+          });
+          captureContractShape({
+            endpoint: 'POST /api/driver/v1/duty/check-in',
+            httpStatus: live.status,
+            success: live.ok,
+            body: live.body,
+            notes: ['live duty check-in', 'real device GPS'],
+          });
+          if (!live.ok) {
+            if (onboardingBypass) {
+              const local = checkIn(1);
+              if (local.ok) {
+                onDutyCheckIn();
+                releaseDutyBusy();
+                router.replace('/dashboard');
+                return;
+              }
+            }
+            setErrorHint(live.message ?? 'Duty check-in was rejected by the server.');
+            releaseDutyBusy();
+            return;
+          }
+
+          const after = await fetchDriverMe();
+          if (after.ok) {
+            const next = mapDriverMeProfile(after.body);
+            applyLiveProfileStatuses({
+              approvalStatus: inferApprovalStatus(next),
+              dutyStatus: inferDutyStatus(next) ?? 'checked_in',
+            });
+          } else {
+            applyLiveProfileStatuses({
+              approvalStatus: liveApproval,
+              dutyStatus: 'checked_in',
+            });
+          }
+
+          // Keep local demo clock/history in sync for UI labels after live success.
+          checkIn(1);
+          onDutyCheckIn();
+          releaseDutyBusy();
+          router.replace('/dashboard');
+          return;
+        }
+
+        const result = checkIn(progress);
+        if (!result.ok) {
+          if (result.reason === 'incomplete_slide') {
+            setErrorHint('Swipe all the way to check in.');
+          } else if (result.reason === 'already_checked_in') {
+            router.replace('/dashboard');
+          } else {
+            setErrorHint('Check-in is unavailable for your account status.');
+          }
+          releaseDutyBusy();
+          return;
+        }
+
+        onDutyCheckIn();
+        releaseDutyBusy();
+        router.replace('/dashboard');
+      })();
     },
-    [checkIn, onDutyCheckIn, releaseDutyBusy],
+    [applyLiveProfileStatuses, checkIn, liveAuth, onDutyCheckIn, onboardingBypass, releaseDutyBusy],
   );
 
   const onSosPress = useCallback(() => {
@@ -106,7 +239,9 @@ export default function DutyCheckInScreen() {
   }
 
   const slideDisabled =
-    dutyBusy || dutyStatus === 'checked_in' || approvalStatus !== 'approved';
+    dutyBusy ||
+    dutyStatus === 'checked_in' ||
+    (approvalStatus !== 'approved' && !onboardingBypass);
 
   return (
     <View style={styles.screen} testID="duty-check-in-screen">

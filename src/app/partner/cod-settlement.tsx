@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -9,10 +9,12 @@ import {
   View,
 } from 'react-native';
 
+import { isLiveDriverAuthEnabled } from '@/api/mode';
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 import { useCodLedger } from '@/context/CodLedgerContext';
+import { useDemoDuty } from '@/context/DemoDutyContext';
 import {
   collectionStatusLabel,
   formatCodAmount,
@@ -21,9 +23,9 @@ import {
 } from '@/finance/codLedger';
 
 /**
- * COD Settlement — local cash handover workflow.
- * Customer COD collections stay separate from driver earnings.
- * Does not claim store cashier or server confirmation from the driver UI.
+ * COD Settlement — cash handover workflow.
+ * Live: POST settlements only after Success; local apply then.
+ * Does not claim store cashier confirmation from the driver UI.
  */
 export default function CodSettlementScreen() {
   const {
@@ -37,11 +39,21 @@ export default function CodSettlementScreen() {
     openDiscrepancyLabel,
     submitHandover,
     selectedTotalLabel,
+    refreshLedger,
+    liveLedgerNote,
   } = useCodLedger();
+  const { approvalStatus } = useDemoDuty();
+  const liveReady = isLiveDriverAuthEnabled() && approvalStatus === 'approved';
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [confirmVisible, setConfirmVisible] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!liveReady) return;
+    void refreshLedger({ limit: 50 });
+  }, [liveReady, refreshLedger]);
 
   const selectedTotal = useMemo(
     () => selectedTotalLabel(selectedIds),
@@ -72,17 +84,28 @@ export default function CodSettlementScreen() {
     setConfirmVisible(true);
   }
 
-  function onConfirmHandover() {
-    const result = submitHandover(selectedIds);
-    setConfirmVisible(false);
-    if (!result.ok) {
-      setHint(result.message ?? 'Unable to submit handover.');
-      return;
+  async function onConfirmHandover() {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const result = await submitHandover(selectedIds);
+      setConfirmVisible(false);
+      if (!result.ok) {
+        setHint(result.message ?? 'Unable to submit handover.');
+        return;
+      }
+      setSelectedIds([]);
+      setHint(
+        liveReady
+          ? `Handover submitted · ${formatCodAmount(result.settlement.totalPaise)}. Server Success confirmed; awaiting store cashier confirmation.`
+          : `Handover submitted · ${formatCodAmount(result.settlement.totalPaise)}. Awaiting store cashier confirmation (local state only).`,
+      );
+      if (liveReady) {
+        void refreshLedger({ limit: 50 });
+      }
+    } finally {
+      setSubmitting(false);
     }
-    setSelectedIds([]);
-    setHint(
-      `Handover submitted · ${formatCodAmount(result.settlement.totalPaise)}. Awaiting store cashier confirmation (local state only).`,
-    );
   }
 
   return (
@@ -95,6 +118,11 @@ export default function CodSettlementScreen() {
           <View style={styles.hintBanner} testID="cod-settlement-hint">
             <Text style={styles.hintText}>{hint}</Text>
           </View>
+        ) : null}
+        {liveLedgerNote ? (
+          <Text style={styles.ruleNote} testID="cod-ledger-live-note">
+            {liveLedgerNote}
+          </Text>
         ) : null}
 
         <View style={styles.cashHero} testID="cod-cash-hero">
@@ -222,10 +250,13 @@ export default function CodSettlementScreen() {
                 <Text style={styles.btnGhostText}>Cancel</Text>
               </Pressable>
               <Pressable
-                onPress={onConfirmHandover}
-                style={[styles.btn, styles.btnPrimary]}
+                onPress={() => {
+                  void onConfirmHandover();
+                }}
+                disabled={submitting}
+                style={[styles.btn, styles.btnPrimary, submitting && styles.btnDisabled]}
                 testID="cod-handover-confirm-btn">
-                <Text style={styles.primaryBtnText}>Submit</Text>
+                <Text style={styles.primaryBtnText}>{submitting ? 'Submitting…' : 'Submit'}</Text>
               </Pressable>
             </View>
           </View>

@@ -2,11 +2,13 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
 
+import { addSessionTeardownListener } from '@/api/session/sessionTeardown';
 import type {
   DocumentSlotId,
   ElectricScooterCategory,
@@ -94,6 +96,14 @@ export function RegistrationDocumentsProvider({ children }: { children: ReactNod
   const resetRegistrationDocuments = useCallback(() => {
     setSnapshot(createEmptyRegistrationDocuments());
   }, []);
+
+  useEffect(
+    () =>
+      addSessionTeardownListener(() => {
+        setSnapshot(createEmptyRegistrationDocuments());
+      }),
+    [],
+  );
 
   const value = useMemo(
     () => ({

@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -11,8 +11,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { fetchFinanceTransactions } from '@/api/auth/financeClient';
+import { mapFinanceTransactions } from '@/api/auth/mapFinancePayloads';
+import { captureContractShape } from '@/api/auth/saveContractShape';
+import { isLiveDriverAuthEnabled } from '@/api/mode';
 import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 import { useCodLedger } from '@/context/CodLedgerContext';
+import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import {
   buildFinanceTransactions,
@@ -27,6 +32,17 @@ import {
   type TransactionFilters,
   type TransactionStatusFilter,
 } from '@/finance/transactions';
+
+function isoDateDaysAgo(days: number): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+function isoToday(): string {
+  return new Date().toISOString().slice(0, 10);
+}
 
 function resolveInitialCategory(
   raw: string | string[] | undefined,
@@ -69,28 +85,78 @@ const STATUS_FILTERS: { id: TransactionStatusFilter; label: string }[] = [
 ];
 
 /**
- * Transaction history from delivery earnings + COD ledger records only.
+ * Transaction history from delivery earnings + COD ledger, with live finance feed when approved.
  */
 export function TransactionPanel() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ category?: string }>();
   const { history } = useDemoOrders();
   const { ledger } = useCodLedger();
+  const { approvalStatus } = useDemoDuty();
+  const liveReady = isLiveDriverAuthEnabled() && approvalStatus === 'approved';
   const [filters, setFilters] = useState<TransactionFilters>(() => ({
     ...EMPTY_TRANSACTION_FILTERS,
     category: resolveInitialCategory(params.category),
   }));
   const [selected, setSelected] = useState<FinanceTransaction | null>(null);
+  const [liveRows, setLiveRows] = useState<FinanceTransaction[] | null>(null);
+  const [liveNote, setLiveNote] = useState<string | null>(null);
 
-  const allRows = useMemo(
+  const localRows = useMemo(
     () => buildFinanceTransactions({ history, ledger }),
     [history, ledger],
+  );
+  // Live/auth-test: never present local mock ledger as server finance data.
+  const allRows = useMemo(
+    () => (liveReady ? (liveRows ?? []) : localRows),
+    [liveReady, liveRows, localRows],
   );
   const rows = useMemo(
     () => filterFinanceTransactions(allRows, filters),
     [allRows, filters],
   );
   const filtersActive = hasActiveTransactionFilters(filters);
+
+  const loadLive = useCallback(async () => {
+    if (!liveReady) {
+      setLiveRows(null);
+      setLiveNote(null);
+      return;
+    }
+    const result = await fetchFinanceTransactions({
+      from: isoDateDaysAgo(89),
+      to: isoToday(),
+      limit: 100,
+    });
+    captureContractShape({
+      endpoint: 'GET /api/driver/v1/finance/transactions',
+      httpStatus: result.status,
+      success: result.ok,
+      body: result.body,
+      notes: ['PROPOSED from/to/limit — unverified until Success maps rows'],
+    });
+    if (!result.ok) {
+      setLiveRows([]);
+      setLiveNote(
+        `Live finance feed unavailable (${result.message ?? result.errorCode ?? result.status}). Not showing local mock events as live data.`,
+      );
+      return;
+    }
+    const mapped = mapFinanceTransactions(result.body);
+    setLiveRows(mapped);
+    setLiveNote(
+      mapped.length > 0
+        ? `Live finance transactions loaded (${mapped.length} mapped rows).`
+        : 'Live finance Success with no mappable transaction rows (unverified/empty payload).',
+    );
+  }, [liveReady]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadLive();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadLive]);
 
   return (
     <View style={styles.root} testID="transaction-panel">
@@ -110,8 +176,15 @@ export function TransactionPanel() {
           </View>
         </View>
         <Text style={styles.summaryHint}>
-          Recorded events · completed deliveries and COD cash only. No bank sync.
+          {liveRows
+            ? 'Server finance feed · mapped fields only. No fabricated balances.'
+            : 'Recorded events · completed deliveries and COD cash only. No bank sync.'}
         </Text>
+        {liveNote ? (
+          <Text style={styles.liveNote} testID="txn-live-note">
+            {liveNote}
+          </Text>
+        ) : null}
       </View>
 
       <FilterRow
@@ -408,6 +481,12 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
+  },
+  liveNote: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
+    color: colors.primaryInk,
   },
   filterBlock: {
     gap: space.xs,

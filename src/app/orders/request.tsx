@@ -55,12 +55,12 @@ export default function NewOrderRequestScreen() {
     return () => sub.remove();
   }, [dismissRequestWithoutAction, requestBusy]);
 
-  const onAccept = useCallback((): boolean => {
+  const onAccept = useCallback((): boolean | Promise<boolean> => {
     if (!orderId || stale || awaitingSession) return false;
     return confirmAcceptRequest(orderId);
   }, [awaitingSession, confirmAcceptRequest, orderId, stale]);
 
-  const onReject = useCallback((): boolean => {
+  const onReject = useCallback((): boolean | Promise<boolean> => {
     if (!orderId || stale || awaitingSession) return false;
     return confirmRejectRequest(orderId);
   }, [awaitingSession, confirmRejectRequest, orderId, stale]);

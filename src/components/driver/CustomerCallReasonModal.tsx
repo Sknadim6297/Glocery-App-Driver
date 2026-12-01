@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
     ...shadow.fab,
   },
   hiddenOrder: {
-    position: 'absolute',
+    position: 'absolute' as const,
     width: 1,
     height: 1,
     opacity: 0,

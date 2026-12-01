@@ -16,6 +16,7 @@ import {
   confirmProofPhotos,
   createInitialDemoOrders,
   ensurePieceReviewDraft,
+  markDeliveryOtpVerified,
 } from '../demoOrderState';
 import { evaluateDeliveryCompletionReadiness } from '../deliveryCompletion';
 import {
@@ -56,6 +57,10 @@ describe('Payment-first delivery sequence', () => {
     next = confirmProofPhotos(next, orderId).next;
     delivery = next.runningById[orderId]!;
     assert.equal(getArrivedCustomerCtaLabel(delivery), 'Final Delivery Review');
+    assert.equal(canOpenCompleteDelivery(delivery), false);
+
+    next = markDeliveryOtpVerified(next, orderId).next;
+    delivery = next.runningById[orderId]!;
     assert.equal(canOpenCompleteDelivery(delivery), true);
   });
 

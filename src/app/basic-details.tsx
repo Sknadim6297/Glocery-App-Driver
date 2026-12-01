@@ -7,6 +7,7 @@ import { OnboardingShell } from '@/components/onboarding/OnboardingShell';
 import { FormInput } from '@/components/ui/FormInput';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { colors, fonts, space, typeScale } from '@/constants/theme';
+import { useRegistrationDraft } from '@/context/RegistrationDraftContext';
 
 type Gender = 'male' | 'female';
 
@@ -14,17 +15,26 @@ type Gender = 'male' | 'female';
  * Basic Details — onboarding step 1.
  */
 export default function BasicDetailsScreen() {
-  const [firstName, setFirstName] = useState('');
-  const [middleName, setMiddleName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [gender, setGender] = useState<Gender>('male');
+  const { draft, setBasicDetails } = useRegistrationDraft();
+  const [firstName, setFirstName] = useState(draft.firstName);
+  const [middleName, setMiddleName] = useState(draft.middleName);
+  const [lastName, setLastName] = useState(draft.lastName);
+  const [dateOfBirth, setDateOfBirth] = useState(draft.dateOfBirth);
+  const [gender, setGender] = useState<Gender>(draft.gender);
   const [touched, setTouched] = useState(false);
 
   const firstError = touched && firstName.trim().length === 0 ? 'Enter your first name.' : null;
   const lastError = touched && lastName.trim().length === 0 ? 'Enter your last name.' : null;
+  const dobError =
+    touched && !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth.trim())
+      ? 'Enter date of birth as YYYY-MM-DD.'
+      : null;
 
   function onContinue() {
     setTouched(true);
+    if (!firstName.trim() || !lastName.trim()) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth.trim())) return;
+    setBasicDetails({ firstName, middleName, lastName, gender, dateOfBirth: dateOfBirth.trim() });
     router.push('/address-details');
   }
 
@@ -61,6 +71,16 @@ export default function BasicDetailsScreen() {
         autoCorrect={false}
         error={lastError}
         testID="basic-last-name"
+      />
+      <FormInput
+        label="Date of birth"
+        value={dateOfBirth}
+        onChangeText={setDateOfBirth}
+        placeholder="YYYY-MM-DD"
+        autoCapitalize="none"
+        autoCorrect={false}
+        error={dobError}
+        testID="basic-date-of-birth"
       />
 
       <View style={styles.block}>

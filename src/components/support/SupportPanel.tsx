@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { router, type Href } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { SUPPORT_DESK, type SupportCategoryId } from '@/constants/supportDemo';
@@ -38,15 +38,17 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
     return copy.faqs.filter((item) => item.category === category);
   }, [category, copy.faqs]);
 
-  useEffect(() => {
-    if (faqs.length === 0) {
-      setOpenFaqId(null);
-      return;
-    }
-    if (!faqs.some((item) => item.id === openFaqId)) {
-      setOpenFaqId(faqs[0]?.id ?? null);
-    }
-  }, [faqs, openFaqId]);
+  // Keep accordion selection valid when the filtered FAQ list changes.
+  // Adjust during render (React-recommended) instead of syncing in an effect.
+  const nextOpenFaqId =
+    faqs.length === 0
+      ? null
+      : openFaqId && faqs.some((item) => item.id === openFaqId)
+        ? openFaqId
+        : (faqs[0]?.id ?? null);
+  if (nextOpenFaqId !== openFaqId) {
+    setOpenFaqId(nextOpenFaqId);
+  }
 
   async function onCallSupport() {
     setCallHint(null);
@@ -285,7 +287,7 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={copy.support.appSettings}
-        onPress={() => router.push('/settings/' as Href)}
+        onPress={() => router.push('/settings')}
         style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]}
         testID="support-settings">
         <View style={styles.linkLeft}>
