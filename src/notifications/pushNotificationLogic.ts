@@ -5,6 +5,19 @@
 
 export type PushPlatform = 'android' | 'ios' | 'web';
 
+/**
+ * Expo Go (SDK 53+) removes Android remote push from expo-notifications and
+ * throws on addPushTokenListener / channel setup. Dev clients and production builds are fine.
+ */
+export function isExpoGoRemotePushUnavailable(env: {
+  appOwnership?: string | null;
+  executionEnvironment?: string | null;
+}): boolean {
+  if (env.appOwnership === 'expo') return true;
+  if (env.executionEnvironment === 'storeClient') return true;
+  return false;
+}
+
 export type ParsedIncomingOrderPush = {
   orderId: string | null;
   isIncomingOrderHint: boolean;

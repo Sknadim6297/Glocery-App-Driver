@@ -20,7 +20,7 @@ import {
   type DeliveryStage,
   type DemoActiveDelivery,
 } from '@/constants/dashboardDemo';
-import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import {
   canRevealCustomerDeliveryDetails,
   getArrivedPickupCtaLabel,
@@ -67,7 +67,7 @@ function stageTone(stage: DeliveryStage, returning: boolean): StageTone {
     case 'arrived_customer':
       return { bg: colors.onlineWash, fg: colors.onlineTitle, icon: 'home-map-marker' };
     case 'delivered':
-      return { bg: colors.softYellow, fg: colors.primaryInk, icon: 'check-circle-outline' };
+      return { bg: colors.onlineWash, fg: colors.success, icon: 'check-circle-outline' };
     default:
       return { bg: colors.softBackground, fg: colors.textSecondary, icon: 'circle-outline' };
   }
@@ -388,18 +388,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.primary,
     borderRadius: radii.sm,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
+    minHeight: control.chip,
   },
   countBadgeText: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
-    color: colors.primaryInk,
+    color: colors.text,
   },
   list: {
     gap: space.md,
@@ -411,7 +410,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingHorizontal: space.md,
     paddingVertical: space.md,
-    ...shadow.soft,
   },
   cardHeader: {
     flexDirection: 'row',

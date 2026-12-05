@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   heading: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.text,
@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.softBackground,
   },
   statValue: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.ink,

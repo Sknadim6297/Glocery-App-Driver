@@ -3,6 +3,7 @@
  * Only maps fields present on the payload — never invents phones, items, or amounts.
  */
 
+import type { DemoOrderLineItem } from '@/constants/assignedOrderDemo';
 import type {
   DemoActiveDelivery,
   DemoPaymentType,
@@ -20,8 +21,10 @@ export type DriverOrderDetailPatch = Partial<
     | 'customerPhone'
     | 'storePhone'
     | 'payment'
+    | 'paymentStatus'
     | 'itemCount'
     | 'itemsSummary'
+    | 'items'
     | 'collectAmount'
     | 'distance'
     | 'eta'
@@ -30,6 +33,10 @@ export type DriverOrderDetailPatch = Partial<
     | 'pickupTableLabel'
     | 'pickupQrPayload'
     | 'stage'
+    | 'landmark'
+    | 'deliveryInstructions'
+    | 'dropoffLatitude'
+    | 'dropoffLongitude'
   >
 >;
 
@@ -99,6 +106,81 @@ function formatMoney(amount: number | null): string | undefined {
   }
 }
 
+function formatAddressBlock(value: unknown): string | null {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  const row = asRecord(value);
+  if (!row) return null;
+  const parts = [
+    readString(row, ['line1', 'Line1', 'addressLine1', 'AddressLine1']),
+    readString(row, ['line2', 'Line2', 'addressLine2', 'AddressLine2']),
+    readString(row, ['landmark', 'Landmark']),
+    readString(row, ['city', 'City']),
+    readString(row, ['state', 'State']),
+    readString(row, ['pincode', 'Pincode', 'pinCode', 'PinCode', 'postalCode']),
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(', ') : null;
+}
+
+function extractItemsList(row: Record<string, unknown>): unknown[] {
+  for (const key of ['items', 'Items', 'cartItems', 'CartItems', 'orderItems', 'OrderItems', 'lines', 'Lines']) {
+    if (Array.isArray(row[key])) return row[key] as unknown[];
+  }
+  return [];
+}
+
+function mapLineItem(raw: unknown, index: number): DemoOrderLineItem | null {
+  const row = asRecord(raw);
+  if (!row) return null;
+  const name = readString(row, [
+    'name',
+    'Name',
+    'productName',
+    'ProductName',
+    'title',
+    'Title',
+  ]);
+  if (!name) return null;
+  const qty =
+    readNumber(row, ['qty', 'Qty', 'quantity', 'Quantity', 'orderedQty', 'OrderedQty']) ?? 1;
+  const consented =
+    readNumber(row, ['consentedQty', 'ConsentedQty', 'acceptedQty', 'AcceptedQty']) ?? qty;
+  const unitPricePaiseDirect = readNumber(row, [
+    'unitPricePaise',
+    'UnitPricePaise',
+    'pricePaise',
+    'PricePaise',
+  ]);
+  const unitPrice =
+    readNumber(row, ['unitPrice', 'UnitPrice', 'price', 'Price', 'sellingPrice', 'SellingPrice']) ??
+    null;
+  // Prefer explicit paise fields. Rupee amounts are converted only when no paise field exists.
+  const unitPricePaise =
+    unitPricePaiseDirect != null
+      ? Math.round(unitPricePaiseDirect)
+      : unitPrice == null
+        ? undefined
+        : Math.round(unitPrice * 100);
+  const variant = readString(row, ['variant', 'Variant', 'size', 'Size']);
+  const unit = readString(row, ['unit', 'Unit']) ?? undefined;
+  return {
+    id:
+      readString(row, ['id', 'Id', 'productId', 'ProductId', 'lineId', 'LineId']) ??
+      `line-${index + 1}`,
+    name: variant ? `${name} (${variant})` : name,
+    qty,
+    consentedQty: consented,
+    category: readString(row, ['category', 'Category']) ?? 'Item',
+    unit: unit ?? variant ?? undefined,
+    imageUrl:
+      readString(row, ['imageUrl', 'ImageUrl', 'image', 'Image', 'image1', 'Image1', 'photoUrl']) ??
+      undefined,
+    unitPriceLabel:
+      formatMoney(unitPrice) ??
+      (unitPricePaise != null ? formatMoney(unitPricePaise / 100) : undefined),
+    unitPricePaise,
+  };
+}
+
 /** Returns null when the body has no usable order identity/fields. */
 export function mapDriverOrderDetailToDeliveryPatch(
   body: unknown,
@@ -115,7 +197,6 @@ export function mapDriverOrderDetailToDeliveryPatch(
     'id',
     'Id',
   ]);
-  // Detail without any mapped field is useless; id helps confirm shape but is optional for patch.
   const patch: DriverOrderDetailPatch = {};
 
   const pickup = readString(row, [
@@ -137,17 +218,40 @@ export function mapDriverOrderDetailToDeliveryPatch(
   ]);
   if (pickupAddress) patch.pickupAddress = pickupAddress;
 
-  const dropoff = readString(row, [
-    'dropoff',
-    'Dropoff',
-    'deliveryAddress',
-    'DeliveryAddress',
-    'customerAddress',
-    'CustomerAddress',
-    'address',
-    'Address',
-  ]);
+  const dropoff =
+    formatAddressBlock(row.deliveryAddress) ??
+    formatAddressBlock(row.DeliveryAddress) ??
+    formatAddressBlock(row.address) ??
+    formatAddressBlock(row.Address) ??
+    readString(row, [
+      'dropoff',
+      'Dropoff',
+      'deliveryAddress',
+      'DeliveryAddress',
+      'customerAddress',
+      'CustomerAddress',
+      'address',
+      'Address',
+    ]);
   if (dropoff) patch.dropoff = dropoff;
+
+  const landmark =
+    readString(row, ['landmark', 'Landmark']) ??
+    readString(asRecord(row.DeliveryAddress) ?? asRecord(row.deliveryAddress) ?? {}, [
+      'landmark',
+      'Landmark',
+    ]);
+  if (landmark) patch.landmark = landmark;
+
+  const deliveryInstructions = readString(row, [
+    'deliveryInstructions',
+    'DeliveryInstructions',
+    'instructions',
+    'Instructions',
+    'notes',
+    'Notes',
+  ]);
+  if (deliveryInstructions) patch.deliveryInstructions = deliveryInstructions;
 
   const customerName = readString(row, [
     'customerName',
@@ -182,21 +286,38 @@ export function mapDriverOrderDetailToDeliveryPatch(
   );
   if (payment) patch.payment = payment;
 
-  const itemCount = readNumber(row, [
-    'itemCount',
-    'ItemCount',
-    'itemsCount',
-    'ItemsCount',
+  const paymentStatus = readString(row, [
+    'paymentStatus',
+    'PaymentStatus',
+    'paymentState',
+    'PaymentState',
   ]);
-  if (itemCount != null) patch.itemCount = itemCount;
+  if (paymentStatus) patch.paymentStatus = paymentStatus;
 
-  const itemsSummary = readString(row, [
-    'itemsSummary',
-    'ItemsSummary',
-    'itemSummary',
-    'ItemSummary',
-  ]);
-  if (itemsSummary) patch.itemsSummary = itemsSummary;
+  const mappedItems = extractItemsList(row)
+    .map((item, index) => mapLineItem(item, index))
+    .filter((item): item is DemoOrderLineItem => item != null);
+  if (mappedItems.length > 0) {
+    patch.items = mappedItems;
+    patch.itemCount = mappedItems.length;
+    patch.itemsSummary = mappedItems.map((item) => item.name).join(', ');
+  } else {
+    const itemCount = readNumber(row, [
+      'itemCount',
+      'ItemCount',
+      'itemsCount',
+      'ItemsCount',
+    ]);
+    if (itemCount != null) patch.itemCount = itemCount;
+
+    const itemsSummary = readString(row, [
+      'itemsSummary',
+      'ItemsSummary',
+      'itemSummary',
+      'ItemSummary',
+    ]);
+    if (itemsSummary) patch.itemsSummary = itemsSummary;
+  }
 
   const collectAmount = formatMoney(
     readNumber(row, [
@@ -208,6 +329,8 @@ export function mapDriverOrderDetailToDeliveryPatch(
       'GrandTotal',
       'orderAmount',
       'OrderAmount',
+      'amountToCollect',
+      'AmountToCollect',
     ]),
   );
   if (collectAmount) patch.collectAmount = collectAmount;
@@ -249,6 +372,34 @@ export function mapDriverOrderDetailToDeliveryPatch(
 
   const stage = mapStage(readString(row, ['stage', 'Stage', 'deliveryStage', 'DeliveryStage']));
   if (stage) patch.stage = stage;
+
+  const lat = readNumber(row, [
+    'dropoffLatitude',
+    'DropoffLatitude',
+    'deliveryLatitude',
+    'DeliveryLatitude',
+    'latitude',
+    'Latitude',
+    'lat',
+    'Lat',
+  ]);
+  const lng = readNumber(row, [
+    'dropoffLongitude',
+    'DropoffLongitude',
+    'deliveryLongitude',
+    'DeliveryLongitude',
+    'longitude',
+    'Longitude',
+    'lng',
+    'Lng',
+  ]);
+  const addrCoords = asRecord(row.DeliveryAddress) ?? asRecord(row.deliveryAddress);
+  const nestedLat = lat ?? readNumber(addrCoords ?? {}, ['Latitude', 'latitude', 'lat', 'Lat']);
+  const nestedLng = lng ?? readNumber(addrCoords ?? {}, ['Longitude', 'longitude', 'lng', 'Lng']);
+  if (nestedLat != null && nestedLng != null) {
+    patch.dropoffLatitude = nestedLat;
+    patch.dropoffLongitude = nestedLng;
+  }
 
   if (Object.keys(patch).length === 0 && !id) return null;
   if (Object.keys(patch).length === 0) return null;

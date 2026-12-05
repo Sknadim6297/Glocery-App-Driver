@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Feather } from '@expo/vector-icons';
 import { Redirect, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
@@ -105,7 +105,7 @@ export default function DashboardScreen() {
           onPress={openDrawer}
           style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}
           testID="dashboard-menu">
-          <MaterialCommunityIcons name="menu" size={24} color={colors.ink} />
+          <Feather name="menu" size={22} color={colors.ink} />
         </Pressable>
 
         <View style={styles.greetingBlock}>
@@ -123,7 +123,7 @@ export default function DashboardScreen() {
           onPress={() => router.push('/settings/notifications')}
           style={({ pressed }) => [styles.bellButton, pressed && styles.pressed]}
           testID="dashboard-notifications">
-          <MaterialCommunityIcons name="bell-outline" size={22} color={colors.ink} />
+          <Feather name="bell" size={20} color={colors.ink} />
         </Pressable>
       </View>
 
@@ -199,7 +199,10 @@ export default function DashboardScreen() {
 
         {isCheckedIn ? (
           <View testID="dashboard-pending-slot">
-            <WaitingForOrdersCard testID="dashboard-waiting-for-orders" />
+            <WaitingForOrdersCard
+              testID="dashboard-waiting-for-orders"
+              liveNote={null}
+            />
             {available.length > 0 ? (
               <ActionButton
                 label="Open New Order Request"
@@ -277,13 +280,13 @@ const styles = StyleSheet.create({
   },
   greetingTitle: {
     fontFamily: fonts.bold,
-    fontSize: 20,
-    lineHeight: 26,
+    fontSize: typeScale.titleSm.size,
+    lineHeight: typeScale.titleSm.line,
     color: colors.text,
   },
   greetingTitleCompact: {
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
   },
   bellButton: {
     width: control.touch,
@@ -365,7 +368,7 @@ const styles = StyleSheet.create({
   },
   earningsLead: {
     flex: 1.4,
-    gap: 4,
+    gap: space.xs,
   },
   earningsLabel: {
     fontFamily: fonts.medium,
@@ -375,13 +378,13 @@ const styles = StyleSheet.create({
   },
   earningsValue: {
     fontFamily: fonts.bold,
-    fontSize: 28,
-    lineHeight: 34,
-    color: colors.primaryInk,
+    fontSize: typeScale.display.size,
+    lineHeight: typeScale.display.line,
+    color: colors.text,
   },
   earningsMetaCol: {
     flex: 1,
-    gap: 6,
+    gap: space.xs,
   },
   earningsMeta: {
     fontFamily: fonts.regular,

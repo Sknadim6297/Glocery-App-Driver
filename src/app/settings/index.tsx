@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -81,7 +82,7 @@ export default function SettingsScreen() {
                 <Text style={styles.rowLabel}>{row.label}</Text>
                 <Text style={styles.rowHint}>{row.hint}</Text>
               </View>
-              <Text style={styles.chevron}>›</Text>
+              <Feather name="chevron-right" size={18} color={colors.textSecondary} />
             </Pressable>
           ))}
         </View>
@@ -105,7 +106,7 @@ const styles = StyleSheet.create({
   list: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
     overflow: 'hidden',
   },
@@ -136,11 +137,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: typeScale.micro.size,
     lineHeight: typeScale.micro.line,
-    color: colors.textSecondary,
-  },
-  chevron: {
-    fontFamily: fonts.medium,
-    fontSize: 24,
     color: colors.textSecondary,
   },
   pressed: {

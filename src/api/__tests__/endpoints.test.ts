@@ -9,9 +9,9 @@ import {
 } from '../endpoints';
 
 describe('driver endpoint registry', () => {
-  it('contains exactly 31 confirmed Help routes', () => {
-    assert.equal(countDriverEndpoints(), 31);
-    assert.equal(DRIVER_ENDPOINT_IDS.length, 31);
+  it('contains exactly 32 registered Help routes', () => {
+    assert.equal(countDriverEndpoints(), 32);
+    assert.equal(DRIVER_ENDPOINT_IDS.length, 32);
   });
 
   it('marks every endpoint as CONTRACT_MISSING until verified', () => {
@@ -37,6 +37,10 @@ describe('driver endpoint registry', () => {
     assert.equal(
       DRIVER_ENDPOINTS['orders.deliveryVerifyOtp'].pathTemplate,
       '/api/driver/v1/orders/{orderId}/delivery/verify-otp',
+    );
+    assert.equal(
+      DRIVER_ENDPOINTS['registration.profilePicture'].pathTemplate,
+      '/api/driver/v1/registration/profile-picture',
     );
   });
 });

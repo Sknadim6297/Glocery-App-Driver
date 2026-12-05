@@ -61,7 +61,7 @@ export default function DocumentsScreen() {
     <OnboardingShell
       step={3}
       title="Vehicle & documents"
-      subtitle="Choose your delivery vehicle. Required uploads update automatically.">
+      subtitle="Choose your delivery vehicle. Required uploads update with your selection.">
       <VehicleDocumentForm
         errors={errors}
         includeProfilePhoto={false}

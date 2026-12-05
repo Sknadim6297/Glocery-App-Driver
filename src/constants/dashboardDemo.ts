@@ -79,6 +79,15 @@ export type DemoOrderRequest = {
   storePhone?: string;
   /** Customer contact for this order only — never invent or use the driver number. */
   customerPhone?: string;
+  /** Landmark / gate note when provided by live order detail. */
+  landmark?: string;
+  /** Delivery instructions when provided by live order detail. */
+  deliveryInstructions?: string;
+  /** Payment status string from live order detail (e.g. Paid / COD pending). */
+  paymentStatus?: string;
+  /** Delivery pin when backend returns coordinates — never invent. */
+  dropoffLatitude?: number;
+  dropoffLongitude?: number;
   /**
    * Absolute epoch ms when this offer expires on the driver radar.
    * Store-assigned orders omit this — they do not auto-expire.

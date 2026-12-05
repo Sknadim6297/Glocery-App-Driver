@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { ActionButton } from '@/components/ui/ActionButton';
-import { colors, control, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
 import { resolveCollectDisplayLabel } from '@/orders/billPricing';
@@ -234,10 +234,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: space.sm,
     alignItems: 'flex-start',
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.primary,
+    borderColor: colors.border,
     padding: space.md,
   },
   demoBannerText: {
@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
-    color: colors.primaryInk,
+    color: colors.textSecondary,
   },
   amountCard: {
     backgroundColor: colors.surface,
@@ -254,7 +254,6 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.xs,
-    ...shadow.card,
   },
   amountLabel: {
     fontFamily: fonts.medium,
@@ -263,8 +262,8 @@ const styles = StyleSheet.create({
   },
   amountValue: {
     fontFamily: fonts.bold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: typeScale.display.size,
+    lineHeight: typeScale.display.line,
     color: colors.ink,
   },
   orderMeta: {
@@ -280,7 +279,6 @@ const styles = StyleSheet.create({
     padding: space.xl,
     alignItems: 'center',
     gap: space.md,
-    ...shadow.card,
   },
   qrFrame: {
     width: 200,
@@ -324,14 +322,14 @@ const styles = StyleSheet.create({
     color: colors.danger,
   },
   hintBanner: {
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
     borderRadius: radii.sm,
     padding: space.md,
   },
   hintText: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
-    color: colors.primaryInk,
+    color: colors.textSecondary,
   },
   instructions: {
     fontFamily: fonts.regular,

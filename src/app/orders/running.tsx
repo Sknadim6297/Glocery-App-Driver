@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo } from 'react';
 import {
@@ -116,7 +116,7 @@ export default function RunningOrdersScreen() {
           </View>
           <View style={styles.rowAction}>
             <Text style={styles.resume}>{selected ? 'Selected' : 'Resume'}</Text>
-            <MaterialCommunityIcons name="chevron-right" size={22} color={colors.primaryInk} />
+            <Feather name="chevron-right" size={18} color={colors.primaryInk} />
           </View>
         </Pressable>
       );
@@ -144,7 +144,7 @@ export default function RunningOrdersScreen() {
         ListEmptyComponent={
           <View style={styles.emptyCard} testID="running-orders-empty">
             <View style={styles.emptyMark}>
-              <MaterialCommunityIcons name="package-variant-closed" size={28} color={colors.primaryInk} />
+              <Feather name="package" size={24} color={colors.textSecondary} />
             </View>
             <Text style={styles.emptyTitle}>No running orders</Text>
             <Text style={styles.emptyBody}>
@@ -242,15 +242,15 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontFamily: fonts.bold,
-    fontSize: typeScale.title.size,
-    lineHeight: typeScale.title.line,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
     color: colors.text,
     textAlign: 'center',
   },
   emptyBody: {
     fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
     textAlign: 'center',
   },

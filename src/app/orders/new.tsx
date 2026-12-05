@@ -1,5 +1,5 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { router } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   BackHandler,
@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
+import { OrderOfferCard } from '@/components/orders/OrderOfferCard';
 import { WaitingForOrdersCard } from '@/components/orders/WaitingForOrdersCard';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
@@ -32,10 +33,17 @@ export default function NewOrdersScreen() {
   const compact = width < 360;
   const { isOpen, closeDrawer } = useDriverDrawer();
   const { isCheckedIn } = useDemoDuty();
-  const { available, runningCount, refresh } = useDemoOrders();
+  const { available, runningCount, refresh, liveAssignmentsNote } = useDemoOrders();
   const { openNextPendingRequest } = useIncomingOrderAlert();
   const [dutyHint, setDutyHint] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isCheckedIn) return;
+      void refresh(true);
+    }, [isCheckedIn, refresh]),
+  );
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -79,9 +87,9 @@ export default function NewOrdersScreen() {
           disabled={refreshing}
           style={({ pressed }) => [styles.refreshBtn, (pressed || refreshing) && styles.pressed]}
           testID="new-orders-refresh">
-          <MaterialCommunityIcons
-            name="refresh"
-            size={22}
+          <Feather
+            name="refresh-cw"
+            size={20}
             color={refreshing ? colors.textSecondary : colors.ink}
           />
         </Pressable>
@@ -118,37 +126,68 @@ export default function NewOrdersScreen() {
           <Text style={styles.runningStripText}>
             Running orders · {runningCount}
           </Text>
-          <MaterialCommunityIcons name="chevron-right" size={20} color={colors.primaryInk} />
+          <Feather name="chevron-right" size={18} color={colors.primaryInk} />
         </Pressable>
+
+        {liveAssignmentsNote ? (
+          <Text style={styles.liveNote} testID="new-orders-live-note">
+            {liveAssignmentsNote}
+          </Text>
+        ) : null}
 
         {isCheckedIn ? (
           <View testID="new-orders-waiting-block">
-            <WaitingForOrdersCard testID="new-orders-waiting-for-orders" />
-            <Text style={styles.privacyNote} testID="new-orders-privacy-note">
-              Order details stay hidden until you accept on the New Order Request screen.
-            </Text>
-            {available.length > 0 ? (
-              <ActionButton
-                label="Open New Order Request"
-                variant="primary"
-                onPress={onOpenRequest}
-                testID="new-orders-open-request"
-                style={styles.emptyBtn}
-              />
+            {available.length === 0 ? (
+              <>
+                <WaitingForOrdersCard
+                  testID="new-orders-waiting-for-orders"
+                  liveNote={liveAssignmentsNote}
+                />
+                <Text style={styles.privacyNote} testID="new-orders-privacy-note">
+                  Customer contact and full address appear only after you accept.
+                </Text>
+                <ActionButton
+                  label="Refresh assignments"
+                  variant="secondary"
+                  onPress={onRefresh}
+                  testID="new-orders-empty-refresh"
+                  style={styles.emptyBtn}
+                />
+              </>
             ) : (
-              <ActionButton
-                label="Refresh"
-                variant="secondary"
-                onPress={onRefresh}
-                testID="new-orders-empty-refresh"
-                style={styles.emptyBtn}
-              />
+              <>
+                <Text style={styles.privacyNote} testID="new-orders-privacy-note">
+                  Assignment summary only — accept or reject on the request screen.
+                </Text>
+                {available.map((order) => (
+                  <OrderOfferCard
+                    key={order.id}
+                    order={order}
+                    showActions={false}
+                    compact
+                    testID={`new-orders-offer-${order.id}`}
+                  />
+                ))}
+                <ActionButton
+                  label="Open New Order Request"
+                  variant="primary"
+                  onPress={onOpenRequest}
+                  testID="new-orders-open-request"
+                  style={styles.emptyBtn}
+                />
+                <ActionButton
+                  label="Refresh"
+                  variant="secondary"
+                  onPress={onRefresh}
+                  testID="new-orders-refresh-list"
+                />
+              </>
             )}
           </View>
         ) : (
           <View style={styles.emptyCard} testID="new-orders-empty">
             <View style={styles.emptyMark}>
-              <MaterialCommunityIcons name="package-variant" size={28} color={colors.primaryInk} />
+              <Feather name="package" size={24} color={colors.textSecondary} />
             </View>
             <Text style={styles.emptyTitle}>Check in to receive orders</Text>
             <Text style={styles.emptyBody}>
@@ -191,6 +230,12 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.danger,
+  },
+  liveNote: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
   },
   runningStrip: {
     flexDirection: 'row',
@@ -237,10 +282,10 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   emptyMark: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.softYellow,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.softBackground,
     marginBottom: space.xs,
     alignItems: 'center',
     justifyContent: 'center',

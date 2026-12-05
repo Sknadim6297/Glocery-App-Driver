@@ -15,6 +15,13 @@ export type LocalDocumentFile = {
   sizeBytes?: number;
   status: Exclude<DocumentFileStatus, 'empty'>;
   selectedAt: string;
+  /** True when the cached/owned file is missing and must be picked again. */
+  needsReselection?: boolean;
+  /**
+   * Verified raw Base64 captured at pick time (Android Expo Go safe path).
+   * Prefer this for upload when DocumentPicker cache URIs are not FS-readable.
+   */
+  uploadBase64?: string;
 };
 
 export type RegistrationDocumentsSnapshot = {
@@ -26,6 +33,7 @@ export type RegistrationDocumentsSnapshot = {
   insuranceExpiry: string;
   brandModel: string;
   files: Partial<Record<DocumentSlotId, LocalDocumentFile | null>>;
+  profilePictureUploaded?: boolean;
   submittedAt: string | null;
 };
 
@@ -52,6 +60,7 @@ export function createEmptyRegistrationDocuments(): RegistrationDocumentsSnapsho
     insuranceExpiry: '',
     brandModel: '',
     files: {},
+    profilePictureUploaded: false,
     submittedAt: null,
   };
 }

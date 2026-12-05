@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, space, typeScale } from '@/constants/theme';
+import { colors, fonts, layout, space, typeScale } from '@/constants/theme';
 
 const TOTAL_STEPS = 4;
 
@@ -15,7 +15,10 @@ export function OnboardingProgress({ step, label }: OnboardingProgressProps) {
   const title = label ?? `Step ${safeStep} of ${TOTAL_STEPS}`;
 
   return (
-    <View style={styles.wrap} accessibilityRole="progressbar" accessibilityValue={{ now: safeStep, min: 1, max: TOTAL_STEPS }}>
+    <View
+      style={styles.wrap}
+      accessibilityRole="progressbar"
+      accessibilityValue={{ now: safeStep, min: 1, max: TOTAL_STEPS }}>
       <Text style={styles.label}>{title}</Text>
       <View style={styles.track}>
         {Array.from({ length: TOTAL_STEPS }, (_, index) => {
@@ -35,12 +38,15 @@ export function OnboardingProgress({ step, label }: OnboardingProgressProps) {
 const styles = StyleSheet.create({
   wrap: {
     gap: space.sm,
-    paddingHorizontal: space.xl,
+    paddingHorizontal: layout.pagePadding,
     paddingTop: space.md,
-    paddingBottom: space.sm,
+    paddingBottom: space.xs,
+    maxWidth: layout.maxContentWidth,
+    width: '100%',
+    alignSelf: 'center',
   },
   label: {
-    fontFamily: fonts.semibold,
+    fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
@@ -51,8 +57,8 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
-    height: 6,
-    borderRadius: 3,
+    height: 4,
+    borderRadius: 2,
     backgroundColor: colors.border,
   },
   segmentActive: {

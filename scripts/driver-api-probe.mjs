@@ -179,15 +179,30 @@ async function main() {
     result = await request('POST', '/api/driver/v1/registration', { body, access });
   } else if (cmd === 'documents') {
     const access = arg('access');
-    const type = arg('type') || 'profile_photo';
+    const type = arg('type') || 'ProfilePhoto';
     const filePath = arg('file');
+    const format = arg('format') || 'binary';
     if (!access) throw new Error('--access= required');
     if (!filePath) throw new Error('--file= required');
     endpointLabel = 'POST /api/driver/v1/registration/documents';
     const bytes = readFileSync(filePath);
+    const base64 = Buffer.from(bytes).toString('base64');
+    const fileName = filePath.split(/[/\\]/).pop() || 'upload.bin';
+    const mime =
+      fileName.toLowerCase().endsWith('.png')
+        ? 'image/png'
+        : fileName.toLowerCase().endsWith('.pdf')
+          ? 'application/pdf'
+          : 'image/jpeg';
     const form = new FormData();
     form.append('documentType', type);
-    form.append('file', new Blob([bytes]), filePath.split(/[/\\]/).pop() || 'upload.bin');
+    if (format === 'base64') {
+      form.append('file', base64);
+    } else if (format === 'datauri') {
+      form.append('file', `data:${mime};base64,${base64}`);
+    } else {
+      form.append('file', new Blob([bytes], { type: mime }), fileName);
+    }
     result = await request('POST', '/api/driver/v1/registration/documents', {
       access,
       formData: form,

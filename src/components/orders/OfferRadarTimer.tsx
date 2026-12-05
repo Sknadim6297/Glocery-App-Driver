@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.danger,
   },
   seconds: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 18,
     lineHeight: 22,
     color: colors.text,

@@ -64,16 +64,15 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   label: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: 16,
     lineHeight: 22,
     color: colors.text,
   },
   pressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.98 }],
+    opacity: 0.9,
   },
   inactive: {
-    opacity: 0.55,
+    opacity: 0.48,
   },
 });

@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Feather } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -41,7 +41,7 @@ export function DriverScreenHeader({
           onPress={openDrawer}
           style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           testID="driver-header-menu">
-          <MaterialCommunityIcons name="menu" size={24} color={colors.ink} />
+          <Feather name="menu" size={22} color={colors.ink} />
         </Pressable>
 
         <View pointerEvents="none" style={styles.titleWrap}>
@@ -65,7 +65,7 @@ export function DriverScreenHeader({
               onPress={onNotificationsPress}
               style={({ pressed }) => [styles.iconButton, styles.bell, pressed && styles.pressed]}
               testID="driver-header-notifications">
-              <MaterialCommunityIcons name="bell-outline" size={22} color={colors.ink} />
+              <Feather name="bell" size={20} color={colors.ink} />
             </Pressable>
           ) : (
             <View style={styles.iconButton} />
@@ -106,8 +106,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: fonts.bold,
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
     color: colors.text,
     textAlign: 'center',
   },

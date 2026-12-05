@@ -29,7 +29,8 @@ describe('Dashboard + New Order Request exclusivity', () => {
     assert.match(dashboard, /openNextPendingRequest/);
 
     const waiting = readFileSync(join(__dirname, '../../app/orders/new.tsx'), 'utf8');
-    assert.equal(waiting.includes('OrderOfferCard'), false);
+    // Assignment summary cards are allowed; accept/reject stay on the request screen.
+    assert.match(waiting, /OrderOfferCard/);
     assert.equal(waiting.includes('DeclineConfirmation'), false);
     assert.match(waiting, /Open New Order Request/);
     assert.match(waiting, /privacy-note|privacyNote/);
@@ -168,18 +169,16 @@ describe('Dashboard running accordion data rules', () => {
 });
 
 describe('Update-loop + gesture safeguards', () => {
-  it('13. request screen avoids sessionGone Redirect race', () => {
+  it('13. request route redirects to Waiting; alerts use in-place modal', () => {
     const source = readFileSync(join(__dirname, '../../app/orders/request.tsx'), 'utf8');
-    assert.match(source, /awaitingSession/);
-    assert.match(source, /deepLinkDead/);
+    assert.match(source, /Redirect/);
     assert.equal(source.includes('sessionGone'), false);
-    assert.match(source, /do NOT Redirect while context is still attaching/i);
 
     const alert = readFileSync(
       join(__dirname, '../../context/IncomingOrderAlertContext.tsx'),
       'utf8',
     );
-    assert.match(alert, /Navigate only after current \+ sheetVisible have committed/);
+    assert.match(alert, /NewOrderRequestModal/);
     assert.match(alert, /lastRoutedIdRef/);
     assert.match(alert, /sameIdList/);
   });

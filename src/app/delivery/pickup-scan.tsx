@@ -408,10 +408,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   boxNumber: {
-    fontFamily: fonts.extrabold,
-    fontSize: 40,
-    lineHeight: 48,
-    letterSpacing: 6,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.display.size,
+    lineHeight: typeScale.display.line,
+    letterSpacing: 4,
     color: colors.text,
   },
   boxHint: {
@@ -428,7 +428,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
   },
   statusChipWait: {
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
   },
   statusChipOk: {
     backgroundColor: colors.onlineWash,
@@ -436,10 +436,10 @@ const styles = StyleSheet.create({
   statusChipText: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
-    color: colors.primaryInk,
+    color: colors.pending,
   },
   statusChipTextOk: {
-    color: colors.onlineTitle,
+    color: colors.success,
   },
   modeRow: {
     flexDirection: 'row',
@@ -447,7 +447,7 @@ const styles = StyleSheet.create({
   },
   modeChip: {
     flex: 1,
-    minHeight: 44,
+    minHeight: control.touch,
     borderRadius: radii.sm,
     borderWidth: 1,
     borderColor: colors.border,
@@ -456,8 +456,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modeChipOn: {
-    borderColor: colors.primaryInk,
-    backgroundColor: colors.softYellow,
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
   },
   modeChipText: {
     fontFamily: fonts.semibold,
@@ -465,7 +465,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   modeChipTextOn: {
-    color: colors.primaryInk,
+    color: colors.text,
   },
   cameraCard: {
     borderRadius: radii.md,
@@ -533,15 +533,15 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   manualInput: {
-    minHeight: 56,
+    minHeight: control.input,
     borderRadius: radii.sm,
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.white,
     paddingHorizontal: space.md,
-    fontFamily: fonts.extrabold,
-    fontSize: 28,
-    letterSpacing: 10,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.display.size,
+    letterSpacing: 6,
     textAlign: 'center',
     color: colors.text,
   },

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 
 type ChoiceChipProps = {
   label: string;
@@ -34,9 +34,9 @@ export function ChoiceChip({ label, selected, onPress, testID }: ChoiceChipProps
 const styles = StyleSheet.create({
   chip: {
     flex: 1,
-    minHeight: 52,
+    minHeight: control.button,
     borderRadius: radii.sm,
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: space.md,
@@ -49,32 +49,32 @@ const styles = StyleSheet.create({
     backgroundColor: colors.softYellow,
   },
   radio: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
   },
   radioSelected: {
     borderColor: colors.primaryInk,
   },
   radioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: colors.primary,
   },
   label: {
     fontFamily: fonts.medium,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.textSecondary,
   },
   labelSelected: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     color: colors.text,
   },
   pressed: {

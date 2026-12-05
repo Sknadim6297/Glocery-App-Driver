@@ -18,7 +18,7 @@ import { ProductThumb } from '@/components/orders/ProductThumb';
 import { ActionButton } from '@/components/ui/ActionButton';
 import type { DemoOrderLineItem } from '@/constants/assignedOrderDemo';
 import type { ItemRejectionReason } from '@/constants/dashboardDemo';
-import { colors, control, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
 import { formatPaise } from '@/finance/money';
@@ -427,7 +427,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   hintBanner: {
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
     borderRadius: radii.sm,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
@@ -436,7 +436,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
-    color: colors.primaryInk,
+    color: colors.textSecondary,
   },
   list: {
     gap: space.sm,
@@ -449,7 +449,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     padding: space.md,
-    ...shadow.card,
   },
   rowBody: {
     flex: 1,
@@ -495,8 +494,8 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   stepBtn: {
-    width: control.chip,
-    height: control.chip,
+    width: control.touch,
+    height: control.touch,
     borderRadius: radii.xs,
     backgroundColor: colors.primary,
     alignItems: 'center',
@@ -527,7 +526,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    minHeight: 40,
+    minHeight: control.touch,
     borderRadius: radii.xs,
     borderWidth: 1,
     borderColor: colors.border,
@@ -535,8 +534,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
   },
   reasonRowOn: {
-    borderColor: colors.primaryInk,
-    backgroundColor: colors.softYellow,
+    borderColor: colors.primary,
+    backgroundColor: colors.softBackground,
   },
   radio: {
     width: 16,
@@ -588,8 +587,8 @@ const styles = StyleSheet.create({
   },
   billValue: {
     fontFamily: fonts.bold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: typeScale.display.size,
+    lineHeight: typeScale.display.line,
     color: colors.text,
   },
   billWarn: {

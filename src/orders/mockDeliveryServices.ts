@@ -194,11 +194,15 @@ export function formatOfferDropoffPreview(order: {
   distance?: string;
   eta?: string;
 }): string {
-  const distance = order.distance?.trim();
-  if (distance) return `Area · ${distance}`;
-  const eta = order.eta?.trim();
-  if (eta) return `Area · ETA ${eta}`;
-  return 'Customer location after you accept';
+  const area = order.distance?.trim();
+  if (area) {
+    return /^area\s*·/i.test(area) ? area : `Area · ${area}`;
+  }
+  const status = order.eta?.trim();
+  if (status && !/^status:/i.test(status)) {
+    return /^area\s*·/i.test(status) ? status : `Area · ${status}`;
+  }
+  return 'Delivery area after you accept';
 }
 
 export function canConfirmPickupPreview(delivery: DemoActiveDelivery): boolean {

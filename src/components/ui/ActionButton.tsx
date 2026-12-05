@@ -95,12 +95,12 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
   },
   label: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,
     lineHeight: typeScale.label.line,
   },
   labelPrimary: {
-    color: colors.ink,
+    color: colors.text,
   },
   labelPrimaryDisabled: {
     color: colors.textSecondary,

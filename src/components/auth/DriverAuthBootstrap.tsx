@@ -60,6 +60,16 @@ export function DriverAuthBootstrap({ children }: { children: ReactNode }) {
           dutyStatus: inferDutyStatus(profile),
         });
         signInLiveVerified(profile.mobile ?? '');
+        if (
+          typeof __DEV__ !== 'undefined' &&
+          __DEV__ &&
+          process.env.EXPO_PUBLIC_DOC_UPLOAD_PROBE === '1'
+        ) {
+          const { runRegistrationDocumentUploadProbeOnce } = await import(
+            '@/api/auth/registrationDocumentUploadProbe'
+          );
+          void runRegistrationDocumentUploadProbeOnce();
+        }
       } else {
         signInLiveVerified('');
       }

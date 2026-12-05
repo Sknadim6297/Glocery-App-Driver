@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, space, typeScale } from '@/constants/theme';
+import { BrandLogo } from '@/components/ui/BrandLogo';
+import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 
 type SidebarProfileCardProps = {
   storeLabel?: string;
@@ -9,7 +10,7 @@ type SidebarProfileCardProps = {
 };
 
 /**
- * Flipkart-style yellow sidebar header — store + employee ID, no brand logo.
+ * Partner drawer header — brand mark + store identity, yellow as accent only.
  */
 export function SidebarProfileCard({
   storeLabel = 'Store',
@@ -18,27 +19,24 @@ export function SidebarProfileCard({
 }: SidebarProfileCardProps) {
   const hasEmployeeId = Boolean(employeeId?.trim());
 
-  const initial = (storeName.trim().charAt(0) || 'M').toUpperCase();
-
   return (
     <View style={styles.header} testID="sidebar-profile-card">
-      <View style={styles.avatar} accessibilityElementsHidden>
-        <Text style={styles.avatarInitial}>{initial}</Text>
-      </View>
-
-      <View style={styles.copy}>
-        <Text style={styles.storeLabel}>{storeLabel}</Text>
-        <Text style={styles.storeName} numberOfLines={2} testID="sidebar-store-name">
-          {storeName}
-        </Text>
-        {hasEmployeeId ? (
-          <>
-            <Text style={styles.employeeLabel}>Employee ID</Text>
+      <View style={styles.accentBar} />
+      <View style={styles.body}>
+        <View style={styles.logoWrap}>
+          <BrandLogo height={36} radius={8} />
+        </View>
+        <View style={styles.copy}>
+          <Text style={styles.storeLabel}>{storeLabel}</Text>
+          <Text style={styles.storeName} numberOfLines={2} testID="sidebar-store-name">
+            {storeName}
+          </Text>
+          {hasEmployeeId ? (
             <Text style={styles.employeeId} numberOfLines={1} testID="sidebar-employee-id">
-              {employeeId}
+              ID · {employeeId}
             </Text>
-          </>
-        ) : null}
+          ) : null}
+        </View>
       </View>
     </View>
   );
@@ -46,7 +44,15 @@ export function SidebarProfileCard({
 
 const styles = StyleSheet.create({
   header: {
+    backgroundColor: colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  accentBar: {
+    height: 3,
     backgroundColor: colors.primary,
+  },
+  body: {
     paddingHorizontal: space.lg,
     paddingTop: space.md,
     paddingBottom: space.lg,
@@ -54,19 +60,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.md,
   },
-  avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  logoWrap: {
+    borderRadius: radii.xs,
+    overflow: 'hidden',
     backgroundColor: colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitial: {
-    fontFamily: fonts.bold,
-    fontSize: 22,
-    lineHeight: 26,
-    color: colors.ink,
   },
   copy: {
     flex: 1,
@@ -77,27 +74,21 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
     lineHeight: typeScale.micro.line,
-    color: colors.ink,
-    opacity: 0.72,
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   storeName: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,
     lineHeight: typeScale.label.line,
-    color: colors.ink,
-  },
-  employeeLabel: {
-    marginTop: 6,
-    fontFamily: fonts.medium,
-    fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: colors.ink,
-    opacity: 0.72,
+    color: colors.text,
   },
   employeeId: {
-    fontFamily: fonts.semibold,
+    marginTop: 2,
+    fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
-    color: colors.ink,
+    color: colors.textSecondary,
   },
 });

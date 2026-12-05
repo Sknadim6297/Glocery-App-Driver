@@ -239,7 +239,6 @@ const styles = StyleSheet.create({
     paddingTop: space.md,
     paddingBottom: space.lg,
     gap: space.md,
-    ...shadow.soft,
   },
   topRow: {
     flexDirection: 'row',

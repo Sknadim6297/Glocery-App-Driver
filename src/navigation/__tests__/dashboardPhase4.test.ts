@@ -49,9 +49,11 @@ describe('Phase 4 dashboard navigation targets', () => {
 });
 
 describe('Phase 4 brand tokens', () => {
-  it('uses brand yellow and warm cream', () => {
+  it('uses brand yellow and warm neutral canvas', () => {
     assert.equal(colors.primary, '#FFD633');
-    assert.equal(colors.cream, '#FBF6EB');
-    assert.equal(colors.canvas, '#FBF6EB');
+    assert.equal(colors.cream, '#F8F9F6');
+    assert.equal(colors.canvas, '#F8F9F6');
+    assert.equal(colors.text, '#171A20');
+    assert.equal(colors.border, '#E5E7EB');
   });
 });

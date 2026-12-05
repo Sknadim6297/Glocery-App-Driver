@@ -26,7 +26,7 @@ import {
   type CustomerCallReason,
   type DemoActiveDelivery,
 } from '@/constants/dashboardDemo';
-import { colors, control, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
@@ -655,7 +655,6 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.sm,
-    ...shadow.card,
   },
   heroOrder: {
     fontFamily: fonts.bold,
@@ -715,7 +714,6 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.sm,
-    ...shadow.card,
   },
   cardTitle: {
     fontFamily: fonts.semibold,
@@ -806,12 +804,11 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.sm,
-    ...shadow.card,
   },
   demoNote: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
-    color: colors.primaryInk,
+    color: colors.textSecondary,
   },
   reconcileNote: {
     fontFamily: fonts.medium,

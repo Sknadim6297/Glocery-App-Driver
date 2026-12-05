@@ -1,15 +1,19 @@
+import { Feather } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { mergeRegistrationVehicleFields } from '@/api/auth/registrationClient';
-import { submitLiveDriverRegistration } from '@/api/auth/registrationSubmitFlow';
+import {
+  canNavigateToRegistrationApproval,
+  submitLiveDriverRegistration,
+} from '@/api/auth/registrationSubmitFlow';
 import { isLiveDriverAuthEnabled } from '@/api/mode';
 import { DocumentUploadCard } from '@/components/documents/DocumentUploadCard';
 import { OnboardingShell } from '@/components/onboarding/OnboardingShell';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { SKIP_REGISTRATION_VALIDATION } from '@/constants/preview';
-import { colors, fonts, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import { PROFILE_PHOTO_REQUIREMENT } from '@/constants/vehicleDocuments';
 import type { DocumentSlotId } from '@/constants/vehicleDocuments';
 import { useDemoDuty } from '@/context/DemoDutyContext';
@@ -23,24 +27,45 @@ import type { LocalDocumentFile } from '@/registration/vehicleDocumentState';
  */
 export default function ProfileUploadScreen() {
   const { approvalStatus, submitRegistration, applyLiveProfileStatuses } = useDemoDuty();
-  const { snapshot, upsertFile, markSubmitted } = useRegistrationDocuments();
+  const {
+    snapshot,
+    upsertFile,
+    markSubmitted,
+    markNeedsReselection,
+    markProfilePictureUploaded,
+  } = useRegistrationDocuments();
   const { draft, setVehicleDetails } = useRegistrationDraft();
   const liveAuth = isLiveDriverAuthEnabled();
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [awaitingNav, setAwaitingNav] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [profilePhotoError, setProfilePhotoError] = useState<string | null>(null);
   const navigatedRef = useRef(false);
 
   useEffect(() => {
     if (!awaitingNav || navigatedRef.current) return;
-    if (approvalStatus !== 'pending_approval' && approvalStatus !== 'approved') return;
+    if (
+      approvalStatus !== 'pending_approval' &&
+      approvalStatus !== 'approved' &&
+      approvalStatus !== 'rejected' &&
+      approvalStatus !== 'suspended'
+    ) {
+      return;
+    }
     navigatedRef.current = true;
-    router.replace(approvalStatus === 'approved' ? '/duty/check-in' : '/approval/status');
+    if (approvalStatus === 'approved') {
+      router.replace('/approval/welcome');
+      return;
+    }
+    router.replace('/approval/status');
   }, [awaitingNav, approvalStatus]);
 
   async function onContinue() {
-    if (submitting || awaitingNav || navigatedRef.current) return;
+    if (submittingRef.current || submitting || awaitingNav || navigatedRef.current) return;
+    submittingRef.current = true;
     setNote(null);
+    setProfilePhotoError(null);
     setSubmitting(true);
 
     const { vehicleType, vehicleRegistrationNumber } = mergeRegistrationVehicleFields({
@@ -59,11 +84,18 @@ export default function ProfileUploadScreen() {
 
     if (liveAuth) {
       const documents: { slotId: DocumentSlotId; file: LocalDocumentFile }[] = [];
+      const selectedProfilePicture =
+        snapshot.files.profile_photo?.status === 'local_selected'
+          ? snapshot.files.profile_photo
+          : null;
+      const hasProfilePhoto =
+        snapshot.profilePictureUploaded === true || selectedProfilePicture != null;
       for (const [slotId, file] of Object.entries(snapshot.files) as [
         DocumentSlotId,
         LocalDocumentFile | null | undefined,
       ][]) {
-        if (file && (file.status === 'local_selected' || file.status === 'submitted')) {
+        // Upload only newly selected files — skip already-submitted to avoid duplicates.
+        if (file && slotId !== 'profile_photo' && file.status === 'local_selected') {
           documents.push({ slotId, file });
         }
       }
@@ -71,10 +103,15 @@ export default function ProfileUploadScreen() {
       const result = await submitLiveDriverRegistration({
         draft: nextDraft,
         documents,
+        profilePicture: selectedProfilePicture,
+        identityProof: snapshot.identityProof,
+        electricCategory: snapshot.electricCategory,
         requireProfilePhoto: !SKIP_REGISTRATION_VALIDATION,
+        hasProfilePhoto,
       });
 
       if (result.missingFields.length > 0) {
+        submittingRef.current = false;
         setSubmitting(false);
         setNote(result.message);
         if (result.redirectTo && result.redirectTo !== '/profile-upload') {
@@ -83,21 +120,47 @@ export default function ProfileUploadScreen() {
         return;
       }
 
-      applyLiveProfileStatuses({
-        approvalStatus: result.approvalStatus,
-        dutyStatus: result.dutyStatus,
-      });
+      for (const slotId of result.documentsUploadedSlots) {
+        const file = snapshot.files[slotId];
+        if (file) {
+          upsertFile(slotId, {
+            ...file,
+            uri: '',
+            status: 'submitted',
+            needsReselection: false,
+          });
+        }
+      }
 
-      if (
-        result.approvalStatus === 'pending_approval' ||
-        result.approvalStatus === 'approved'
-      ) {
+      if (result.documentsNeedingReselection.length > 0) {
+        markNeedsReselection(result.documentsNeedingReselection);
+      }
+      if (result.profilePictureUploaded) {
+        markProfilePictureUploaded();
+      }
+      if (result.profilePictureNeedsReselection) {
+        markNeedsReselection(['profile_photo']);
+      }
+      if (result.profilePictureError) {
+        setProfilePhotoError(result.profilePictureError);
+      }
+
+      if (result.submissionConfirmed) {
+        applyLiveProfileStatuses({
+          approvalStatus: result.approvalStatus,
+          dutyStatus: result.dutyStatus,
+        });
+      }
+
+      if (canNavigateToRegistrationApproval(result)) {
         markSubmitted();
         setAwaitingNav(true);
+        submittingRef.current = false;
         setSubmitting(false);
         return;
       }
 
+      submittingRef.current = false;
       setSubmitting(false);
       setNote(
         result.message ??
@@ -109,29 +172,39 @@ export default function ProfileUploadScreen() {
     markSubmitted();
     const next = submitRegistration();
     if (next.approvalStatus !== 'pending_approval') {
+      submittingRef.current = false;
       setSubmitting(false);
       setNote('Unable to submit registration. Please try again.');
       return;
     }
     setAwaitingNav(true);
+    submittingRef.current = false;
     setSubmitting(false);
   }
 
   return (
     <OnboardingShell
       step={4}
-      title="Upload your profile photo"
-      subtitle="Use a clear face photo. This helps stores recognize you.">
+      title="Profile photo"
+      subtitle="Use a clear face photo so stores can recognize you.">
       <DocumentUploadCard
         requirement={PROFILE_PHOTO_REQUIREMENT}
         file={snapshot.files.profile_photo}
-        error={null}
+        error={profilePhotoError}
         showRequirementBadge={!SKIP_REGISTRATION_VALIDATION}
-        onChange={(file) => upsertFile('profile_photo', file)}
+        onChange={(file) => {
+          setProfilePhotoError(null);
+          upsertFile('profile_photo', file);
+        }}
         testID="profile-upload-box"
       />
 
-      {note ? <Text style={styles.note}>{note}</Text> : null}
+      {note ? (
+        <View style={styles.noteRow}>
+          <Feather name="alert-circle" size={14} color={colors.pending} />
+          <Text style={styles.note}>{note}</Text>
+        </View>
+      ) : null}
 
       <PrimaryButton
         label={submitting || awaitingNav ? 'Submitting…' : 'Submit for approval'}
@@ -148,11 +221,21 @@ export default function ProfileUploadScreen() {
 }
 
 const styles = StyleSheet.create({
+  noteRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radii.sm,
+    backgroundColor: colors.softYellow,
+    borderWidth: 1,
+    borderColor: '#F0E0A8',
+  },
   note: {
+    flex: 1,
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
-    color: colors.textSecondary,
-    marginBottom: space.sm,
+    color: colors.primaryInk,
   },
 });

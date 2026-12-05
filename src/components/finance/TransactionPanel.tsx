@@ -458,7 +458,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   summaryValue: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.ink,
@@ -561,8 +561,9 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   sectionTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.text,
   },
   countLabel: {
@@ -614,7 +615,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.softYellow,
   },
   iconMark: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 16,
   },
   rowCopy: {
@@ -644,7 +645,7 @@ const styles = StyleSheet.create({
     maxWidth: 110,
   },
   rowAmount: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
   },
   rowStatus: {
@@ -689,8 +690,9 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   detailTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.title.size,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
     color: colors.text,
     marginBottom: space.xs,
   },

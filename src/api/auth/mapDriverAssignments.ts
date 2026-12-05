@@ -80,15 +80,21 @@ function formatMoney(amount: number | null): string | undefined {
 function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
   const row = asRecord(raw);
   if (!row) return null;
-  const id = readString(row, [
+  // Prefer customer OrderId for accept/reject paths — never use AssignmentId when OrderId exists.
+  const orderId = readString(row, [
     'orderId',
     'OrderId',
     'order_id',
     'OrderNo',
     'orderNo',
-    'id',
-    'Id',
   ]);
+  const assignmentId = readString(row, [
+    'assignmentId',
+    'AssignmentId',
+    'assignment_id',
+  ]);
+  const legacyId = readString(row, ['id', 'Id']);
+  const id = orderId ?? legacyId ?? assignmentId;
   if (!id) return null;
 
   const pickup =
@@ -113,6 +119,19 @@ function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
       'address',
       'Address',
     ]) ?? 'Delivery address pending';
+  const deliveryArea =
+    readString(row, [
+      'deliveryArea',
+      'DeliveryArea',
+      'area',
+      'Area',
+      'locality',
+      'Locality',
+      'city',
+      'City',
+      'dropoffArea',
+      'DropoffArea',
+    ]) ?? null;
   const payment = mapPayment(
     readString(row, ['payment', 'Payment', 'paymentMode', 'PaymentMode', 'paymentMethod', 'PaymentMethod']),
   );
@@ -166,8 +185,10 @@ function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
     collectAmount,
     storeAssigned: true,
     assignedAt: now,
+    // Area-safe preview only — never dump full street into radar/distance fields.
+    distance: deliveryArea ?? undefined,
     // Preserve raw status text in summary when present for cross-app checks.
-    eta: orderStatus ? `Status: ${orderStatus}` : undefined,
+    eta: orderStatus ? orderStatus : undefined,
   };
 }
 

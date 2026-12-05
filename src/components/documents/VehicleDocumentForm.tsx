@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ChoiceChip } from '@/components/onboarding/ChoiceChip';
@@ -52,7 +53,12 @@ export function VehicleDocumentForm({
 
   return (
     <View style={styles.root} testID={testIDPrefix}>
-      {showSectionTitles ? <Text style={styles.section}>Delivery vehicle</Text> : null}
+      {showSectionTitles ? (
+        <View style={styles.sectionHeader}>
+          <Feather name="truck" size={16} color={colors.textSecondary} />
+          <Text style={styles.section}>Delivery vehicle</Text>
+        </View>
+      ) : null}
       <View style={styles.chipGrid}>
         {VEHICLE_TYPE_OPTIONS.map((option) => (
           <View key={option.id} style={styles.chipWrap}>
@@ -74,7 +80,10 @@ export function VehicleDocumentForm({
 
       {snapshot.vehicleType === 'electric_scooter' ? (
         <View style={styles.block}>
-          <Text style={styles.section}>E-scooter category</Text>
+          <View style={styles.sectionHeader}>
+            <Feather name="zap" size={16} color={colors.textSecondary} />
+            <Text style={styles.section}>E-scooter category</Text>
+          </View>
           <Text style={styles.note}>
             Do not assume exemption — choose the category that matches this vehicle.
           </Text>
@@ -147,7 +156,12 @@ export function VehicleDocumentForm({
         />
       ) : null}
 
-      {showSectionTitles ? <Text style={styles.section}>Identity proof</Text> : null}
+      {showSectionTitles ? (
+        <View style={styles.sectionHeader}>
+          <Feather name="credit-card" size={16} color={colors.textSecondary} />
+          <Text style={styles.section}>Identity proof</Text>
+        </View>
+      ) : null}
       <View style={styles.row}>
         {IDENTITY_PROOF_OPTIONS.map((option) => (
           <ChoiceChip
@@ -187,7 +201,10 @@ export function VehicleDocumentForm({
 
       {snapshot.vehicleType && !rules?.fields.requiresElectricCategory ? (
         <View style={styles.infoCard}>
-          <Text style={styles.infoTitle}>Document status</Text>
+          <View style={styles.infoHeader}>
+            <Feather name="info" size={14} color={colors.textSecondary} />
+            <Text style={styles.infoTitle}>Document status</Text>
+          </View>
           <Text style={styles.infoBody}>
             Files stay on this device until you submit. Admin verification appears only after a
             backend review — this screen will never mark documents as verified locally.
@@ -206,10 +223,15 @@ export function VehicleDocumentForm({
 
 const styles = StyleSheet.create({
   root: {
-    gap: space.lg,
+    gap: space.md,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
   },
   section: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,
     lineHeight: typeScale.label.line,
     color: colors.text,
@@ -219,34 +241,39 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
-    marginTop: -space.sm,
+    marginTop: -space.xs,
   },
   chipGrid: {
-    gap: space.md,
+    gap: space.sm,
   },
   chipWrap: {
-    gap: 4,
+    gap: space.xs,
   },
   chipHint: {
     fontFamily: fonts.regular,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
     paddingHorizontal: space.xs,
   },
   row: {
     flexDirection: 'row',
-    gap: space.md,
+    gap: space.sm,
   },
   block: {
     gap: space.md,
   },
   infoCard: {
-    backgroundColor: colors.white,
-    borderRadius: radii.sm,
+    backgroundColor: colors.softBackground,
+    borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    padding: space.lg,
+    padding: space.md,
+    gap: space.xs,
+  },
+  infoHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: space.xs,
   },
   infoTitle: {

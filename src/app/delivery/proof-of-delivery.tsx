@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProofPhotoConfirmModal } from '@/components/driver/ProofPhotoConfirmModal';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { MAX_PROOF_PHOTOS, MIN_PROOF_PHOTOS } from '@/constants/dashboardDemo';
-import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
 import {
@@ -593,7 +593,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     margin: space.xxl,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,214,51,0.55)',
+    borderColor: colors.primary,
     borderRadius: radii.sm,
   },
   retakeBanner: {
@@ -778,8 +778,8 @@ const styles = StyleSheet.create({
     paddingBottom: space.sm,
   },
   reviewIconBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: radii.xs,
     alignItems: 'center',
     justifyContent: 'center',
@@ -803,7 +803,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   reviewCounter: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.title.size,
     color: colors.ink,
   },
@@ -816,7 +816,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     overflow: 'hidden',
-    ...shadow.card,
   },
   reviewImage: {
     width: '100%',

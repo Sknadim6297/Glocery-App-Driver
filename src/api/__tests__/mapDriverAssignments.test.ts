@@ -30,4 +30,22 @@ describe('mapDriverAssignmentsToOffers', () => {
   it('returns empty when payload has no order ids', () => {
     assert.deepEqual(mapDriverAssignmentsToOffers({ Status: 'Success', Orders: [{}] }), []);
   });
+
+  it('prefers OrderId over AssignmentId for accept path identity', () => {
+    const offers = mapDriverAssignmentsToOffers({
+      Status: 'Success',
+      Orders: [
+        {
+          AssignmentId: 'asn-999',
+          OrderId: 'A7743AC46EE5B4A719A',
+          TotalAmount: 210,
+          PaymentMode: 'Prepaid',
+          OrderStatus: 'CONFIRMED',
+        },
+      ],
+    });
+    assert.equal(offers.length, 1);
+    assert.equal(offers[0]?.id, 'A7743AC46EE5B4A719A');
+    assert.notEqual(offers[0]?.id, 'asn-999');
+  });
 });

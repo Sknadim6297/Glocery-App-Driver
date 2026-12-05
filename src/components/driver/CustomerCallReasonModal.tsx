@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
     opacity: 0,
   },
   title: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.title.size,
     lineHeight: typeScale.title.line,
     color: colors.text,
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
   },
   reasonRowOn: {
     borderColor: colors.primaryInk,
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
   },
   radio: {
     width: 20,

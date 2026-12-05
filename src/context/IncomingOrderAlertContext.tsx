@@ -24,10 +24,7 @@ import {
   resolveTestIncomingOrder,
   type IncomingAlertOrder,
 } from '@/orders/incomingOrderAlertLogic';
-import {
-  NEW_ORDER_REQUEST_FALLBACK_HREF,
-  newOrderRequestHref,
-} from '@/orders/newOrderRequest';
+import { NewOrderRequestModal } from '@/components/orders/NewOrderRequestModal';
 import { deliveryActiveHref } from '@/orders/runningOrderNav';
 import { playIncomingOrderAlert, stopIncomingOrderAlert } from '@/utils/orderAlertSound';
 
@@ -46,6 +43,8 @@ type IncomingOrderAlertContextValue = {
   requestBusy: boolean;
   canAcceptRequest: boolean;
   canRejectRequest: boolean;
+  /** Live accept/reject failure message for the request screen. */
+  requestActionError: string | null;
   /** Full-swipe Accept — returns false to snap the slider back. */
   confirmAcceptRequest: (orderId: string) => boolean | Promise<boolean>;
   /** Full-swipe Reject — returns false to snap the slider back. */
@@ -55,14 +54,6 @@ type IncomingOrderAlertContextValue = {
 };
 
 const IncomingOrderAlertContext = createContext<IncomingOrderAlertContextValue | null>(null);
-
-function leaveRequestScreen() {
-  if (router.canGoBack()) {
-    router.back();
-    return;
-  }
-  router.replace(NEW_ORDER_REQUEST_FALLBACK_HREF);
-}
 
 function sameIdList(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
@@ -74,10 +65,8 @@ function sameIdList(a: string[], b: string[]): boolean {
 
 /**
  * One-at-a-time FIFO incoming-order alerts.
- * Presentation is the dedicated /orders/request screen (not a detail popup).
- *
- * Navigation runs in an effect AFTER current/sheetVisible commit so the request
- * screen never Redirect-loops against a still-null activeRequestOrderId.
+ * Presentation is a centered modal over Waiting for Orders — no full-screen route,
+ * no order details before Accept.
  */
 export function IncomingOrderAlertProvider({ children }: { children: ReactNode }) {
   const { isCheckedIn, approvalStatus } = useDemoDuty();
@@ -101,6 +90,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   const [presentationKey, setPresentationKey] = useState(0);
   const [actionLocked, setActionLocked] = useState(false);
   const [sheetVisible, setSheetVisible] = useState(false);
+  const [requestActionError, setRequestActionError] = useState<string | null>(null);
 
   const knownIdsRef = useRef<Set<string>>(new Set());
   const wasCheckedInRef = useRef(false);
@@ -110,7 +100,6 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   const availableRef = useRef(available);
   /** After push refresh: specific order id, or `'next'` for first pending. */
   const pendingRemoteRef = useRef<string | 'next' | null>(null);
-  const navModeRef = useRef<'push' | 'replace'>('push');
   const lastRoutedIdRef = useRef<string | null>(null);
   const exitInFlightRef = useRef(false);
 
@@ -157,8 +146,8 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   );
 
   const presentOrder = useCallback(
-    (order: IncomingAlertOrder, navMode: 'push' | 'replace' = 'push') => {
-      // Already presenting this order — do not push again (update-depth guard).
+    (order: IncomingAlertOrder, _navMode: 'push' | 'replace' = 'push') => {
+      // Already presenting this order — do not open a duplicate popup.
       if (
         sheetVisible &&
         currentRef.current?.id === order.id &&
@@ -181,16 +170,13 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
         storeAssigned: isStoreAssigned ? true : order.storeAssigned,
         offerDeadlineAt: nextDeadline > 0 ? nextDeadline : undefined,
       };
-      navModeRef.current = navMode;
-      // Force navigation effect to re-run for this id when replacing queue head.
-      if (navMode === 'replace' || lastRoutedIdRef.current !== order.id) {
-        lastRoutedIdRef.current = null;
-      }
+      lastRoutedIdRef.current = order.id;
       setCurrent(presented);
       currentRef.current = presented;
       setDeadlineAt(nextDeadline);
       setPresentationKey((value) => value + 1);
       setActionLocked(false);
+      setRequestActionError(null);
       setSheetVisible(true);
       exitInFlightRef.current = false;
       navigatingRef.current = false;
@@ -202,19 +188,6 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     },
     [notifications.soundEnabled, notifications.vibrationEnabled, sheetVisible],
   );
-
-  // Navigate only after current + sheetVisible have committed.
-  useEffect(() => {
-    if (!sheetVisible || !current) return;
-    if (lastRoutedIdRef.current === current.id) return;
-    lastRoutedIdRef.current = current.id;
-    const href = newOrderRequestHref(current.id);
-    if (navModeRef.current === 'replace') {
-      router.replace(href);
-    } else {
-      router.push(href);
-    }
-  }, [sheetVisible, current]);
 
   const advanceQueue = useCallback(() => {
     void stopIncomingOrderAlert();
@@ -237,8 +210,9 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     setDeadlineAt(0);
     setSheetVisible(false);
     setActionLocked(false);
+    setRequestActionError(null);
     lastRoutedIdRef.current = null;
-    leaveRequestScreen();
+    // Stay on Waiting for Orders — modal closes in place.
   }, [lookupSharedOrder, presentOrder]);
 
   const runAfterExit = useCallback((afterExit: () => void) => {
@@ -483,6 +457,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       if (!available.some((order) => order.id === orderId)) return false;
 
       setActionLocked(true);
+      setRequestActionError(null);
       void stopIncomingOrderAlert();
 
       const result = await Promise.resolve(accept(orderId, true));
@@ -497,6 +472,11 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
           resetAlertSession();
           router.dismissTo(deliveryActiveHref(orderId));
           return true;
+        }
+        if (result.reason === 'api_failed') {
+          setRequestActionError(
+            result.message ?? 'Could not accept this assignment. Pull to refresh and try again.',
+          );
         }
         return false;
       }
@@ -531,11 +511,17 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       if (!available.some((order) => order.id === orderId)) return false;
 
       setActionLocked(true);
+      setRequestActionError(null);
       void stopIncomingOrderAlert();
 
       const result = await Promise.resolve(decline(orderId));
       if (!result.ok) {
         setActionLocked(false);
+        if (result.reason === 'api_failed') {
+          setRequestActionError(
+            result.message ?? 'Could not reject this assignment. Try again or contact support.',
+          );
+        }
         return false;
       }
 
@@ -545,13 +531,15 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
         return next;
       });
 
+      void Promise.resolve(refresh(true));
+
       runAfterExit(() => {
         setActionLocked(false);
         advanceQueue();
       });
       return true;
     },
-    [actionLocked, advanceQueue, available, current, decline, runAfterExit],
+    [actionLocked, advanceQueue, available, current, decline, refresh, runAfterExit],
   );
 
   const dismissRequestWithoutAction = useCallback(() => {
@@ -589,6 +577,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       requestBusy: busyOrderId != null || actionLocked,
       canAcceptRequest: canAcceptShared,
       canRejectRequest: canRejectShared,
+      requestActionError,
       confirmAcceptRequest,
       confirmRejectRequest,
       dismissRequestWithoutAction,
@@ -603,14 +592,35 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       actionLocked,
       canAcceptShared,
       canRejectShared,
+      requestActionError,
       confirmAcceptRequest,
       confirmRejectRequest,
       dismissRequestWithoutAction,
     ],
   );
 
+  const activeOrderId = current?.id ?? null;
+
   return (
-    <IncomingOrderAlertContext.Provider value={value}>{children}</IncomingOrderAlertContext.Provider>
+    <IncomingOrderAlertContext.Provider value={value}>
+      {children}
+      <NewOrderRequestModal
+        visible={sheetVisible && activeOrderId != null}
+        resetKey={`${activeOrderId ?? 'none'}:${presentationKey}`}
+        busy={busyOrderId != null || actionLocked}
+        canAccept={canAcceptShared}
+        canReject={canRejectShared}
+        statusMessage={requestActionError}
+        onAccept={() => {
+          if (!activeOrderId) return false;
+          return confirmAcceptRequest(activeOrderId);
+        }}
+        onReject={() => {
+          if (!activeOrderId) return false;
+          return confirmRejectRequest(activeOrderId);
+        }}
+      />
+    </IncomingOrderAlertContext.Provider>
   );
 }
 

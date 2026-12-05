@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     ...shadow.fab,
   },
   title: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.title.size,
     lineHeight: typeScale.title.line,
     color: colors.text,

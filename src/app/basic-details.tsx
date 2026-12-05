@@ -6,8 +6,10 @@ import { ChoiceChip } from '@/components/onboarding/ChoiceChip';
 import { OnboardingShell } from '@/components/onboarding/OnboardingShell';
 import { FormInput } from '@/components/ui/FormInput';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
+import { DateOfBirthField } from '@/components/onboarding/DateOfBirthField';
 import { colors, fonts, space, typeScale } from '@/constants/theme';
 import { useRegistrationDraft } from '@/context/RegistrationDraftContext';
+import { isValidDateOfBirth } from '@/utils/dateOfBirth';
 
 type Gender = 'male' | 'female';
 
@@ -26,14 +28,14 @@ export default function BasicDetailsScreen() {
   const firstError = touched && firstName.trim().length === 0 ? 'Enter your first name.' : null;
   const lastError = touched && lastName.trim().length === 0 ? 'Enter your last name.' : null;
   const dobError =
-    touched && !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth.trim())
-      ? 'Enter date of birth as YYYY-MM-DD.'
+    touched && !isValidDateOfBirth(dateOfBirth)
+      ? 'Choose a valid date not later than today.'
       : null;
 
   function onContinue() {
     setTouched(true);
     if (!firstName.trim() || !lastName.trim()) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth.trim())) return;
+    if (!isValidDateOfBirth(dateOfBirth)) return;
     setBasicDetails({ firstName, middleName, lastName, gender, dateOfBirth: dateOfBirth.trim() });
     router.push('/address-details');
   }
@@ -41,7 +43,7 @@ export default function BasicDetailsScreen() {
   return (
     <OnboardingShell
       step={1}
-      title="Enter your basic details"
+      title="Basic details"
       subtitle="Tell us how we should address you on deliveries.">
       <FormInput
         label="First name"
@@ -72,13 +74,9 @@ export default function BasicDetailsScreen() {
         error={lastError}
         testID="basic-last-name"
       />
-      <FormInput
-        label="Date of birth"
+      <DateOfBirthField
         value={dateOfBirth}
-        onChangeText={setDateOfBirth}
-        placeholder="YYYY-MM-DD"
-        autoCapitalize="none"
-        autoCorrect={false}
+        onChange={setDateOfBirth}
         error={dobError}
         testID="basic-date-of-birth"
       />
@@ -123,6 +121,6 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    gap: space.md,
+    gap: space.sm,
   },
 });

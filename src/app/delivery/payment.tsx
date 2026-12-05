@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { ActionButton } from '@/components/ui/ActionButton';
-import { colors, control, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
 import { resolveCollectDisplayLabel } from '@/orders/billPricing';
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   hero: {
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.surface,
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
@@ -341,14 +341,14 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
-    color: colors.primaryInk,
+    color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   heroAmount: {
     fontFamily: fonts.bold,
-    fontSize: 32,
-    lineHeight: 38,
+    fontSize: typeScale.display.size,
+    lineHeight: typeScale.display.line,
     color: colors.ink,
   },
   orderMeta: {
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   hintBanner: {
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
     borderRadius: radii.sm,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
   hintText: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
-    color: colors.primaryInk,
+    color: colors.textSecondary,
   },
   blockedCard: {
     flexDirection: 'row',
@@ -401,11 +401,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     padding: space.lg,
-    ...shadow.card,
+    minHeight: control.touch,
   },
   methodCardSelected: {
     borderColor: colors.primary,
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.surface,
   },
   methodBody: {
     flex: 1,

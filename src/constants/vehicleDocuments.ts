@@ -13,6 +13,7 @@ export type IdentityProofType = 'aadhaar' | 'voter';
 export type DocumentSlotId =
   | 'id_front'
   | 'id_back'
+  | 'pan'
   | 'driving_licence'
   | 'registration_certificate'
   | 'vehicle_insurance'
@@ -82,14 +83,21 @@ const IDENTITY_DOCS: DocumentRequirement[] = [
     label: 'ID proof — front',
     required: true,
     accept: 'image_or_pdf',
-    helper: 'Clear photo of the front side',
+    helper: 'Use Gallery or Camera for a clear JPG/PNG (PDF optional)',
   },
   {
     id: 'id_back',
     label: 'ID proof — back',
     required: true,
     accept: 'image_or_pdf',
-    helper: 'Clear photo of the back side',
+    helper: 'Use Gallery or Camera for a clear JPG/PNG (PDF optional)',
+  },
+  {
+    id: 'pan',
+    label: 'PAN card',
+    required: false,
+    accept: 'image_or_pdf',
+    helper: 'Optional',
   },
 ];
 
@@ -121,7 +129,7 @@ export const PROFILE_PHOTO_REQUIREMENT: DocumentRequirement = {
   label: 'Profile photo',
   required: true,
   accept: 'image',
-  helper: 'Clear face photo for store recognition',
+  helper: 'Use Gallery or Camera — clear face photo for store recognition',
 };
 
 export type VehicleFieldFlags = {
@@ -242,4 +250,13 @@ export function documentStatusLabel(status: DocumentFileStatus): string {
     default:
       return 'Not uploaded';
   }
+}
+
+/** Human label for a document slot (friendly reselection errors). */
+export function documentSlotLabel(slotId: DocumentSlotId): string {
+  if (slotId === PROFILE_PHOTO_REQUIREMENT.id) return PROFILE_PHOTO_REQUIREMENT.label;
+  for (const doc of [...IDENTITY_DOCS, ...MOTOR_DOCS]) {
+    if (doc.id === slotId) return doc.label;
+  }
+  return slotId.replace(/_/g, ' ');
 }

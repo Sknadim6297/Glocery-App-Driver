@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -6,7 +7,7 @@ import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { SKIP_REGISTRATION_VALIDATION } from '@/constants/preview';
 import { documentStatusLabel, VEHICLE_TYPE_OPTIONS } from '@/constants/vehicleDocuments';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 import { useRegistrationDocuments } from '@/context/RegistrationDocumentsContext';
 import { getDocumentDisplayStatus } from '@/registration/vehicleDocumentState';
 
@@ -32,9 +33,14 @@ export default function VehicleScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
         <View style={styles.summary}>
-          <View style={styles.summaryHero}>
-            <Text style={styles.summaryLabel}>Current vehicle</Text>
-            <Text style={styles.summaryValue}>{vehicleLabel}</Text>
+          <View style={styles.summaryTop}>
+            <View style={styles.summaryIcon}>
+              <Feather name="truck" size={18} color={colors.primaryInk} />
+            </View>
+            <View style={styles.summaryCopy}>
+              <Text style={styles.summaryLabel}>Current vehicle</Text>
+              <Text style={styles.summaryValue}>{vehicleLabel}</Text>
+            </View>
           </View>
           <View style={styles.summaryBody}>
             {snapshot.registrationNumber ? (
@@ -59,7 +65,12 @@ export default function VehicleScreen() {
           testIDPrefix="vehicle-screen"
         />
 
-        {savedNote ? <Text style={styles.note}>{savedNote}</Text> : null}
+        {savedNote ? (
+          <View style={styles.noteRow}>
+            <Feather name="check-circle" size={14} color={colors.success} />
+            <Text style={styles.note}>{savedNote}</Text>
+          </View>
+        ) : null}
 
         <PrimaryButton
           label="Save vehicle details"
@@ -93,44 +104,68 @@ export default function VehicleScreen() {
 const styles = StyleSheet.create({
   content: {
     padding: space.lg,
-    gap: space.lg,
+    gap: space.md,
     paddingBottom: space.xxl,
   },
   summary: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    borderColor: colors.border,
     overflow: 'hidden',
+    ...shadow.soft,
   },
-  summaryHero: {
-    backgroundColor: colors.ink,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.lg,
-    gap: 4,
+  summaryTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.md,
+    paddingTop: space.md,
+    paddingBottom: space.sm,
+  },
+  summaryIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.sm,
+    backgroundColor: colors.softYellow,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryCopy: {
+    flex: 1,
+    gap: space.xxs,
+    minWidth: 0,
   },
   summaryBody: {
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    gap: 4,
+    paddingHorizontal: space.md,
+    paddingBottom: space.md,
+    gap: space.xxs,
   },
   summaryLabel: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
-    color: 'rgba(255,255,255,0.72)',
+    lineHeight: typeScale.caption.line,
+    color: colors.textSecondary,
   },
   summaryValue: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
-    color: colors.white,
+    color: colors.text,
   },
   summaryMeta: {
     fontFamily: fonts.regular,
     fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
   },
+  noteRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.sm,
+  },
   note: {
+    flex: 1,
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
@@ -140,31 +175,35 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   statusHeading: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.text,
   },
   statusRow: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderRadius: radii.sm,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     paddingHorizontal: space.md,
-    paddingVertical: space.md,
+    paddingVertical: space.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     gap: space.md,
   },
   statusLabel: {
     flex: 1,
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
     color: colors.text,
     textTransform: 'capitalize',
   },
   statusValue: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
   },
 });

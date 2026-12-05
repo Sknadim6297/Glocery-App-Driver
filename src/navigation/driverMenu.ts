@@ -240,6 +240,7 @@ export const PROTECTED_DRIVER_PATHS = [
   '/dashboard',
   '/duty/check-in',
   '/approval/status',
+  '/approval/welcome',
   '/orders/new',
   '/orders/request',
   '/orders/running',

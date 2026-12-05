@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "MayapurBazaar Driver",
+    "name": "Mayapur Bazaar Driver",
     "slug": "MayapurBazaarDriver",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -32,13 +32,13 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-        "android.permission.FOREGROUND_SERVICE_LOCATION"
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.POST_NOTIFICATIONS"
       ],
       "predictiveBackGestureEnabled": false,
       "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
-      "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -59,9 +59,16 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow MayapurBazaar Driver to scan bag QR codes and capture delivery proof photos.",
+          "cameraPermission": "Allow Mayapur Bazaar Driver to scan bag QR codes and capture delivery proof photos.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Mayapur Bazaar Driver to select Aadhaar and profile photos from your gallery.",
+          "cameraPermission": "Allow Mayapur Bazaar Driver to capture Aadhaar and profile photos with your camera."
         }
       ],
       "expo-image",
@@ -70,7 +77,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow MayapurBazaar Driver to share your location with the store while you are on duty.",
+          "locationWhenInUsePermission": "Allow Mayapur Bazaar Driver to share your location with the store while you are on duty.",
           "isAndroidForegroundServiceEnabled": true
         }
       ],
@@ -80,22 +87,23 @@
           "color": "#FFD633",
           "defaultChannel": "incoming-orders"
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
     },
     "extra": {
+      "eas": {
+        "projectId": "1108ffe6-462f-4541-ab80-62ff591dd35b"
+      },
       "router": {
         "asyncRoutes": {
           "web": true
         }
-      },
-      "eas": {
-        "projectId": "300f6ffc-7fbe-4ed5-bb8a-d2f7d85418d0"
       }
     },
-    "owner": "nadim123456"
+    "owner": "nadeem1234"
   }
 }

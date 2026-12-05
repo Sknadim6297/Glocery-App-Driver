@@ -1,9 +1,10 @@
+import { Feather } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 import { useAppSettings } from '@/context/AppSettingsContext';
 
 /** FAQs & Guidelines — localized partner guidance content. */
@@ -59,7 +60,11 @@ export default function FaqScreen() {
                   style={({ pressed }) => [styles.questionRow, pressed && styles.pressed]}
                   testID={`faq-item-${item.id}`}>
                   <Text style={styles.question}>{item.question}</Text>
-                  <Text style={styles.chevron}>{open ? '−' : '+'}</Text>
+                  <Feather
+                    name={open ? 'minus' : 'plus'}
+                    size={18}
+                    color={colors.textSecondary}
+                  />
                 </Pressable>
                 {open ? <Text style={styles.answer}>{item.answer}</Text> : null}
               </View>
@@ -88,12 +93,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.xs,
+    ...shadow.soft,
   },
   introTitle: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.ink,
@@ -105,9 +111,9 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   sectionTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.ink,
     marginTop: space.xs,
   },
@@ -115,7 +121,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     overflow: 'hidden',
   },
   guideline: {
@@ -141,7 +147,7 @@ const styles = StyleSheet.create({
   },
   border: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E6E6E6',
+    borderBottomColor: colors.borderSubtle,
   },
   questionRow: {
     flexDirection: 'row',
@@ -155,13 +161,6 @@ const styles = StyleSheet.create({
     fontSize: typeScale.label.size,
     lineHeight: typeScale.label.line,
     color: colors.ink,
-  },
-  chevron: {
-    fontFamily: fonts.extrabold,
-    fontSize: 20,
-    color: colors.textSecondary,
-    width: 20,
-    textAlign: 'center',
   },
   answer: {
     marginTop: space.sm,

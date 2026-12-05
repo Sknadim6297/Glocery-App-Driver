@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { ActionButton } from '@/components/ui/ActionButton';
-import { colors, control, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
 import { formatPaise } from '@/finance/money';
 import {
@@ -173,7 +173,6 @@ const styles = StyleSheet.create({
     padding: space.xl,
     alignItems: 'center',
     gap: space.sm,
-    ...shadow.card,
   },
   successIcon: {
     width: 64,
@@ -215,7 +214,6 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.sm,
-    ...shadow.card,
   },
   receivedTitle: {
     fontFamily: fonts.medium,
@@ -224,8 +222,8 @@ const styles = StyleSheet.create({
   },
   amountPaid: {
     fontFamily: fonts.bold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: typeScale.display.size,
+    lineHeight: typeScale.display.line,
     color: colors.ink,
     marginBottom: space.sm,
   },

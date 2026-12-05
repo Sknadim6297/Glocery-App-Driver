@@ -49,7 +49,7 @@ describe('ordersClient mutations', () => {
     assert.equal(result.status, 422);
   });
 
-  it('accept returns ok only on Success envelope', async () => {
+  it('accept returns ok on Success envelope and sparse Message Accepted', async () => {
     setAuthHeaderProvider(async () => ({ Authorization: 'Bearer test-token' }));
     setDriverHttpFetch(async () =>
       new Response(JSON.stringify({ Status: 'Success', Message: 'Accepted' }), {
@@ -64,6 +64,32 @@ describe('ordersClient mutations', () => {
       idempotencyKey: createOrderIdempotencyKey('ORD-1'),
     });
     assert.equal(result.ok, true);
+
+    setDriverHttpFetch(async () =>
+      new Response(JSON.stringify({ Message: 'Accepted' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const sparse = await acceptDriverOrder('A7743AC46EE5B4A719A', {
+      checkedIn: true,
+      clientAcceptedAt: '2026-12-05T11:10:00Z',
+      idempotencyKey: createOrderIdempotencyKey('A7743AC46EE5B4A719A'),
+    });
+    assert.equal(sparse.ok, true);
+
+    setDriverHttpFetch(async () =>
+      new Response(JSON.stringify({ Status: 'Failed', Message: 'Already accepted', ErrorCode: 'ALREADY_ACCEPTED' }), {
+        status: 409,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const again = await acceptDriverOrder('A7743AC46EE5B4A719A', {
+      checkedIn: true,
+      clientAcceptedAt: '2026-12-05T11:11:00Z',
+      idempotencyKey: createOrderIdempotencyKey('A7743AC46EE5B4A719A'),
+    });
+    assert.equal(again.ok, true);
   });
 
   it('reject and stage use Postman candidate bodies without inventing success', async () => {

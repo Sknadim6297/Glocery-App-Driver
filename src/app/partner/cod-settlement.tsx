@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Feather } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
@@ -128,7 +128,7 @@ export default function CodSettlementScreen() {
         <View style={styles.cashHero} testID="cod-cash-hero">
           <View style={styles.cashHeroTop}>
             <View style={styles.cashHeroBadge}>
-              <MaterialCommunityIcons name="cash-register" size={16} color={colors.ink} />
+              <Feather name="dollar-sign" size={16} color={colors.ink} />
             </View>
             <View style={styles.cashHeroCopy}>
               <Text style={styles.cashHeroLabel}>Cash in hand</Text>
@@ -354,7 +354,8 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: fonts.bold,
-    fontSize: typeScale.heading.size,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.text,
   },
   cashHero: {
@@ -390,9 +391,9 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   cashHeroValue: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.title.size,
-    lineHeight: typeScale.title.line,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.titleSm.size,
+    lineHeight: typeScale.titleSm.line,
     color: colors.ink,
   },
   cashHeroHint: {
@@ -557,8 +558,9 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   modalTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.title.size,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
     color: colors.text,
   },
   modalBody: {

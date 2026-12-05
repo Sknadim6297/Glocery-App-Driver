@@ -57,6 +57,11 @@ type DemoDutyContextValue = {
   simulateAdminRejectionPreview: () => void;
   simulateAdminSuspensionPreview: () => void;
   checkIn: (slideProgress: number, timeLabel?: string) => CheckInResult;
+  /**
+   * Mark on-duty after a confirmed live POST /duty/check-in Success.
+   * Idempotent — safe when /me already shows checked_in; never reverts to checked_out.
+   */
+  markLiveCheckedIn: (timeLabel?: string) => void;
   checkOut: (
     hasActiveDelivery: boolean,
     timeLabel?: string,
@@ -149,6 +154,20 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
 
+  const markLiveCheckedIn = useCallback((timeLabel?: string) => {
+    const label = timeLabel ?? formatNowLabel();
+    const checkedInAt = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      dutyStatus: 'checked_in',
+      checkInTime: prev.checkInTime ?? label,
+      checkOutTime: null,
+      checkInAt: prev.checkInAt ?? checkedInAt,
+      checkOutAt: null,
+      dutyBusy: false,
+    }));
+  }, []);
+
   const checkOut = useCallback(
     (
       hasActiveDelivery: boolean,
@@ -212,6 +231,7 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
       simulateAdminRejectionPreview,
       simulateAdminSuspensionPreview,
       checkIn,
+      markLiveCheckedIn,
       checkOut,
       releaseDutyBusy,
       resetDutySession,
@@ -224,6 +244,7 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
       simulateAdminRejectionPreview,
       simulateAdminSuspensionPreview,
       checkIn,
+      markLiveCheckedIn,
       checkOut,
       releaseDutyBusy,
       resetDutySession,

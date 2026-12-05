@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
   list: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
     overflow: 'hidden',
   },
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   preview: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.xs,

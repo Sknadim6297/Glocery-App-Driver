@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Feather } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 
 import type { DriverMenuIcon } from '@/navigation/driverMenu';
@@ -9,38 +9,33 @@ type SidebarIconProps = {
   size?: number;
 };
 
-type Glyph = ComponentProps<typeof MaterialCommunityIcons>['name'];
+type Glyph = ComponentProps<typeof Feather>['name'];
 
 const ICON_MAP: Record<DriverMenuIcon, Glyph> = {
-  home: 'home-outline',
-  orders: 'clipboard-text-outline',
-  delivery: 'truck-delivery-outline',
-  shifts: 'calendar-month-outline',
-  history: 'clock-outline',
-  referral: 'account-multiple-outline',
-  bonus: 'wallet-outline',
-  wallet: 'wallet-outline',
-  profile: 'account-outline',
-  loginHistory: 'calendar-clock-outline',
-  finance: 'cash-multiple',
-  performance: 'chart-bar',
-  cod: 'cash',
-  transactions: 'swap-horizontal',
-  invoice: 'file-document-outline',
-  support: 'help-circle-outline',
-  settings: 'cog-outline',
-  duty: 'record-circle-outline',
-  logout: 'logout',
+  home: 'home',
+  orders: 'clipboard',
+  delivery: 'truck',
+  shifts: 'calendar',
+  history: 'clock',
+  referral: 'users',
+  bonus: 'gift',
+  wallet: 'credit-card',
+  profile: 'user',
+  loginHistory: 'activity',
+  finance: 'dollar-sign',
+  performance: 'bar-chart-2',
+  cod: 'dollar-sign',
+  transactions: 'repeat',
+  invoice: 'file-text',
+  support: 'help-circle',
+  settings: 'settings',
+  duty: 'radio',
+  logout: 'log-out',
 };
 
-/** Outline menu glyphs via Expo vector icons (web + native). */
+/** Outline menu glyphs via Feather (web + native). */
 export function SidebarIcon({ name, color, size = 22 }: SidebarIconProps) {
   return (
-    <MaterialCommunityIcons
-      name={ICON_MAP[name]}
-      size={size}
-      color={color}
-      accessibilityElementsHidden
-    />
+    <Feather name={ICON_MAP[name]} size={size} color={color} accessibilityElementsHidden />
   );
 }

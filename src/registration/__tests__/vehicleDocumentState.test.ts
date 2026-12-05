@@ -43,6 +43,24 @@ describe('resolveVehicleDocumentRules', () => {
     );
   });
 
+  it('offers PAN as an optional document without changing required fields', () => {
+    const rules = resolveVehicleDocumentRules({
+      vehicleType: 'bicycle',
+      electricCategory: null,
+    });
+    assert.ok(rules);
+    const pan = rules!.documents.find((doc) => doc.id === 'pan');
+    assert.ok(pan);
+    assert.equal(pan.required, false);
+    assert.equal(
+      validateRegistrationDocuments(
+        applyVehicleTypeChange(withIdentity(), 'bicycle'),
+        { today: new Date(2026, 10, 6) },
+      ).ok,
+      true,
+    );
+  });
+
   it('requires motor documents for motorcycle and scooter', () => {
     for (const vehicleType of ['motorcycle', 'scooter'] as const) {
       const rules = resolveVehicleDocumentRules({

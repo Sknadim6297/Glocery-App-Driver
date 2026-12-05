@@ -17,6 +17,7 @@ export type DriverEndpointId =
   | 'me'
   | 'registration.submit'
   | 'registration.documents'
+  | 'registration.profilePicture'
   | 'duty.checkIn'
   | 'duty.checkOut'
   | 'duty.attendance'
@@ -111,6 +112,14 @@ export const DRIVER_ENDPOINTS: Record<DriverEndpointId, DriverEndpointDefinition
     id: 'registration.documents',
     method: 'POST',
     pathTemplate: path('/registration/documents'),
+    requiresAuthLikely: true,
+    isMutation: true,
+    integrationStatus: 'CONTRACT_MISSING',
+  },
+  'registration.profilePicture': {
+    id: 'registration.profilePicture',
+    method: 'POST',
+    pathTemplate: path('/registration/profile-picture'),
     requiresAuthLikely: true,
     isMutation: true,
     integrationStatus: 'CONTRACT_MISSING',

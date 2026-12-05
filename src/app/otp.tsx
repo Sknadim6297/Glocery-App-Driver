@@ -545,7 +545,7 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     paddingHorizontal: space.xl,
-    paddingTop: space.xxl,
+    paddingTop: space.xl,
     gap: space.md,
   },
   hint: {
@@ -556,8 +556,8 @@ const styles = StyleSheet.create({
   },
   phone: {
     fontFamily: fonts.bold,
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: typeScale.title.size,
+    lineHeight: typeScale.title.line,
     color: colors.text,
     marginTop: -space.sm,
   },

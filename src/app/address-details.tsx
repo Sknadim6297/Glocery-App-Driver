@@ -39,8 +39,8 @@ export default function AddressDetailsScreen() {
   return (
     <OnboardingShell
       step={2}
-      title="Enter your current address"
-      subtitle="Used for store assignment and partner verification.">
+      title="Current address"
+      subtitle="Used for partner verification. Store linking is set by the backend after approval.">
       <FormInput
         label="House / flat number"
         value={houseNumber}

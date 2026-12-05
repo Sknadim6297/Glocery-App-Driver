@@ -1,10 +1,13 @@
+import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,7 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OnboardingProgress } from '@/components/onboarding/OnboardingProgress';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, control, fonts, layout, radii, space, typeScale } from '@/constants/theme';
 
 /** Same hero art as the mobile number (login) screen. */
 const bannerImage = require('@/assets/images/onboarding/login-hero.png');
@@ -33,7 +36,15 @@ export function OnboardingShell({ step, title, subtitle, children }: OnboardingS
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const compact = width < 360;
-  const bannerHeight = Math.max(Math.round(height * (compact ? 0.28 : 0.32)), 180);
+  const bannerHeight = Math.max(Math.round(height * (compact ? 0.26 : 0.3)), 168);
+
+  function onBack() {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace('/login');
+  }
 
   return (
     <View style={styles.screen}>
@@ -51,16 +62,27 @@ export function OnboardingShell({ step, title, subtitle, children }: OnboardingS
             <Image
               source={bannerImage}
               style={styles.bannerImage}
-              contentFit="cover"
-              contentPosition={{ top: '12%', left: '50%' }}
+              contentFit="contain"
+              contentPosition="center"
               accessible={false}
               importantForAccessibility="no"
             />
             <LinearGradient
-              colors={['rgba(11,18,32,0.18)', 'rgba(11,18,32,0.04)', 'rgba(251,246,235,0.97)']}
-              locations={[0, 0.5, 1]}
+              colors={['rgba(255,214,51,0.15)', 'rgba(255,214,51,0.05)', 'rgba(248,249,246,0.98)']}
+              locations={[0, 0.55, 1]}
               style={StyleSheet.absoluteFill}
             />
+            <View style={[styles.backWrap, { top: insets.top + space.sm }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                hitSlop={10}
+                onPress={onBack}
+                style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+                testID="onboarding-back">
+                <Feather name="chevron-left" size={22} color={colors.text} />
+              </Pressable>
+            </View>
           </View>
 
           <View style={styles.sheet}>
@@ -99,7 +121,7 @@ const styles = StyleSheet.create({
   },
   banner: {
     width: '100%',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.primary,
     overflow: 'hidden',
   },
   bannerImage: {
@@ -107,9 +129,27 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  backWrap: {
+    position: 'absolute',
+    left: space.md,
+    zIndex: 2,
+  },
+  backButton: {
+    width: control.touch,
+    height: control.touch,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  pressed: {
+    opacity: 0.72,
+  },
   sheet: {
     flexGrow: 1,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.background,
     marginTop: -space.xl,
     borderTopLeftRadius: radii.sheet,
     borderTopRightRadius: radii.sheet,
@@ -117,20 +157,22 @@ const styles = StyleSheet.create({
   },
   form: {
     flexGrow: 1,
-    paddingHorizontal: space.xl,
+    paddingHorizontal: layout.pagePadding,
     paddingTop: space.sm,
-    gap: space.lg,
+    gap: space.md,
+    maxWidth: layout.maxContentWidth,
+    width: '100%',
+    alignSelf: 'center',
   },
   heading: {
-    fontFamily: fonts.bold,
-    fontSize: 24,
-    lineHeight: 30,
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.titleSm.size,
+    lineHeight: typeScale.titleSm.line,
     color: colors.text,
-    letterSpacing: -0.4,
   },
   headingCompact: {
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
   },
   subtitle: {
     fontFamily: fonts.regular,

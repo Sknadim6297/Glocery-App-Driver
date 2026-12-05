@@ -16,6 +16,12 @@ import type {
   VehicleType,
 } from '@/constants/vehicleDocuments';
 import {
+  clearRegistrationDocumentSessionFiles,
+  deleteOwnedRegistrationDocument,
+  loadRegistrationDocumentsSnapshot,
+  persistRegistrationDocumentsSnapshot,
+} from '@/registration/registrationDocumentFiles';
+import {
   applyElectricCategoryChange,
   applyVehicleTypeChange,
   createEmptyRegistrationDocuments,
@@ -30,6 +36,7 @@ import {
 
 type RegistrationDocumentsContextValue = {
   snapshot: RegistrationDocumentsSnapshot;
+  hydrated: boolean;
   setVehicleType: (type: VehicleType) => void;
   setElectricCategory: (category: ElectricScooterCategory) => void;
   setIdentityProof: (proof: IdentityProofType) => void;
@@ -38,7 +45,9 @@ type RegistrationDocumentsContextValue = {
   setInsuranceExpiry: (value: string) => void;
   setBrandModel: (value: string) => void;
   upsertFile: (slotId: DocumentSlotId, file: LocalDocumentFile | null) => void;
+  markNeedsReselection: (slotIds: DocumentSlotId[]) => void;
   validate: (options?: ValidateOptions) => { ok: true } | { ok: false; errors: FieldErrors };
+  markProfilePictureUploaded: () => void;
   markSubmitted: () => void;
   resetRegistrationDocuments: () => void;
 };
@@ -51,6 +60,26 @@ export function RegistrationDocumentsProvider({ children }: { children: ReactNod
   const [snapshot, setSnapshot] = useState<RegistrationDocumentsSnapshot>(() =>
     createEmptyRegistrationDocuments(),
   );
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const loaded = await loadRegistrationDocumentsSnapshot();
+      if (!cancelled && loaded) {
+        setSnapshot(loaded);
+      }
+      if (!cancelled) setHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void persistRegistrationDocumentsSnapshot(snapshot);
+  }, [snapshot, hydrated]);
 
   const setVehicleType = useCallback((type: VehicleType) => {
     setSnapshot((prev) => applyVehicleTypeChange(prev, type));
@@ -81,7 +110,34 @@ export function RegistrationDocumentsProvider({ children }: { children: ReactNod
   }, []);
 
   const upsertFile = useCallback((slotId: DocumentSlotId, file: LocalDocumentFile | null) => {
-    setSnapshot((prev) => setDocumentFile(prev, slotId, file));
+    setSnapshot((prev) => {
+      const previous = prev.files[slotId];
+      if (previous?.uri && previous.uri !== file?.uri) {
+        void deleteOwnedRegistrationDocument(previous.uri);
+      }
+      const next = setDocumentFile(prev, slotId, file);
+      return slotId === 'profile_photo'
+        ? { ...next, profilePictureUploaded: false }
+        : next;
+    });
+  }, []);
+
+  const markNeedsReselection = useCallback((slotIds: DocumentSlotId[]) => {
+    if (slotIds.length === 0) return;
+    const needed = new Set(slotIds);
+    setSnapshot((prev) => {
+      const files: RegistrationDocumentsSnapshot['files'] = { ...prev.files };
+      for (const slotId of needed) {
+        const file = files[slotId];
+        if (!file) continue;
+        files[slotId] = {
+          ...file,
+          needsReselection: true,
+          status: 'local_selected',
+        };
+      }
+      return { ...prev, files, submittedAt: null };
+    });
   }, []);
 
   const validate = useCallback(
@@ -93,13 +149,32 @@ export function RegistrationDocumentsProvider({ children }: { children: ReactNod
     setSnapshot((prev) => markDocumentsSubmitted(prev));
   }, []);
 
+  const markProfilePictureUploaded = useCallback(() => {
+    setSnapshot((prev) => ({
+      ...prev,
+      profilePictureUploaded: true,
+      files: prev.files.profile_photo
+        ? {
+            ...prev.files,
+            profile_photo: {
+              ...prev.files.profile_photo,
+              status: 'submitted',
+              needsReselection: false,
+            },
+          }
+        : prev.files,
+    }));
+  }, []);
+
   const resetRegistrationDocuments = useCallback(() => {
+    void clearRegistrationDocumentSessionFiles();
     setSnapshot(createEmptyRegistrationDocuments());
   }, []);
 
   useEffect(
     () =>
       addSessionTeardownListener(() => {
+        void clearRegistrationDocumentSessionFiles();
         setSnapshot(createEmptyRegistrationDocuments());
       }),
     [],
@@ -108,6 +183,7 @@ export function RegistrationDocumentsProvider({ children }: { children: ReactNod
   const value = useMemo(
     () => ({
       snapshot,
+      hydrated,
       setVehicleType,
       setElectricCategory,
       setIdentityProof,
@@ -116,12 +192,15 @@ export function RegistrationDocumentsProvider({ children }: { children: ReactNod
       setInsuranceExpiry,
       setBrandModel,
       upsertFile,
+      markNeedsReselection,
       validate,
+      markProfilePictureUploaded,
       markSubmitted,
       resetRegistrationDocuments,
     }),
     [
       snapshot,
+      hydrated,
       setVehicleType,
       setElectricCategory,
       setIdentityProof,
@@ -130,7 +209,9 @@ export function RegistrationDocumentsProvider({ children }: { children: ReactNod
       setInsuranceExpiry,
       setBrandModel,
       upsertFile,
+      markNeedsReselection,
       validate,
+      markProfilePictureUploaded,
       markSubmitted,
       resetRegistrationDocuments,
     ],

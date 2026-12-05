@@ -29,6 +29,55 @@ describe('mapDriverOrderDetailToDeliveryPatch', () => {
     assert.equal(patch?.storePhone, undefined);
   });
 
+  it('maps items, landmark, payment status and coordinates when present', () => {
+    const patch = mapDriverOrderDetailToDeliveryPatch({
+      OrderId: 'ORD-88',
+      StoreName: 'Mayapur Hub',
+      StoreAddress: 'Temple Road',
+      Landmark: 'Near Goshala',
+      DeliveryInstructions: 'Call at gate',
+      PaymentMethod: 'COD',
+      PaymentStatus: 'Pending',
+      AmountToCollect: 420,
+      DropoffLatitude: 23.42,
+      DropoffLongitude: 88.39,
+      Items: [
+        {
+          ProductId: 'p1',
+          ProductName: 'Milk',
+          Variant: '1L',
+          Quantity: 2,
+          Price: 55,
+          ImageUrl: 'https://cdn.example/milk.jpg',
+        },
+        {
+          ProductId: 'p2',
+          Name: 'Bread',
+          Qty: 1,
+          UnitPricePaise: 4000,
+        },
+      ],
+    });
+    assert.ok(patch);
+    assert.equal(patch?.pickup, 'Mayapur Hub');
+    assert.equal(patch?.pickupAddress, 'Temple Road');
+    assert.equal(patch?.landmark, 'Near Goshala');
+    assert.equal(patch?.deliveryInstructions, 'Call at gate');
+    assert.equal(patch?.payment, 'COD');
+    assert.equal(patch?.paymentStatus, 'Pending');
+    assert.match(patch?.collectAmount ?? '', /420/);
+    assert.equal(patch?.dropoffLatitude, 23.42);
+    assert.equal(patch?.dropoffLongitude, 88.39);
+    assert.equal(patch?.itemCount, 2);
+    assert.equal(patch?.items?.length, 2);
+    assert.equal(patch?.items?.[0]?.name, 'Milk (1L)');
+    assert.equal(patch?.items?.[0]?.qty, 2);
+    assert.equal(patch?.items?.[0]?.imageUrl, 'https://cdn.example/milk.jpg');
+    assert.equal(patch?.items?.[0]?.unitPricePaise, 5500);
+    assert.equal(patch?.items?.[1]?.unitPricePaise, 4000);
+    assert.match(patch?.itemsSummary ?? '', /Milk/);
+  });
+
   it('returns null when nothing usable is present', () => {
     assert.equal(mapDriverOrderDetailToDeliveryPatch({ Status: 'Success' }), null);
   });

@@ -53,6 +53,7 @@ export type DriverApiLogRecord = {
   category: string;
   endpointId?: string;
   message?: string | null;
+  requestBody?: unknown;
   body?: unknown;
 };
 
@@ -67,6 +68,10 @@ export function logDriverApiCall(record: DriverApiLogRecord): void {
     category: record.category,
     endpointId: record.endpointId ?? null,
     message: record.message ? maskDigits(record.message).slice(0, 180) : null,
+    requestBody:
+      record.requestBody === undefined
+        ? undefined
+        : sanitizeForDriverApiLog(record.requestBody),
     body: sanitizeForDriverApiLog(record.body),
   });
 }

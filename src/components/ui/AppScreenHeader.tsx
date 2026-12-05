@@ -1,10 +1,11 @@
+import { Feather } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, control, fonts, space } from '@/constants/theme';
+import { colors, control, fonts, space, typeScale } from '@/constants/theme';
 
 export const APP_SCREEN_HEADER_HEIGHT = 52;
 
@@ -56,7 +57,7 @@ export function AppScreenHeader({
               onPress={handleBack}
               style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
               testID="app-screen-header-back">
-              <Text style={styles.backGlyph}>‹</Text>
+              <Feather name="chevron-left" size={22} color={colors.text} />
             </Pressable>
           ) : (
             <View style={styles.iconButton} />
@@ -109,13 +110,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  backGlyph: {
-    fontFamily: fonts.medium,
-    fontSize: 32,
-    lineHeight: 36,
-    color: colors.text,
-    marginTop: -2,
-  },
   titleWrap: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
@@ -124,8 +118,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: fonts.semibold,
-    fontSize: 17,
-    lineHeight: 22,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
     color: colors.text,
     textAlign: 'center',
   },

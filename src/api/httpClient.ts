@@ -65,9 +65,7 @@ async function parseResponseBody(response: Response): Promise<unknown> {
 }
 
 function isUnauthorizedBody(status: number, body: unknown): boolean {
-  if (status !== 401 && status !== 403) return false;
-  const code = readDriverErrorCode(body);
-  return code === 'TOKEN_INVALID' || code == null || status === 401;
+  return status === 401 && readDriverErrorCode(body) === 'TOKEN_INVALID';
 }
 
 /**
@@ -127,13 +125,18 @@ export async function driverHttpRequest(init: DriverRequestInit): Promise<Driver
       Object.assign(headers, authHeaders);
     }
 
+    // RN / polyfill realms can break `instanceof FormData` — never JSON.stringify multipart.
     const isFormData =
-      typeof FormData !== 'undefined' && init.body instanceof FormData;
+      typeof FormData !== 'undefined' &&
+      !!init.body &&
+      (init.body instanceof FormData ||
+        Object.prototype.toString.call(init.body) === '[object FormData]');
     let requestBody: string | FormData | undefined;
     if (init.body !== undefined) {
       if (isFormData) {
         delete headers['Content-Type'];
         delete headers['content-type'];
+        // Let fetch set multipart boundary; keep Authorization only.
         requestBody = init.body as FormData;
       } else {
         if (!headers['Content-Type'] && !headers['content-type']) {
@@ -158,6 +161,11 @@ export async function driverHttpRequest(init: DriverRequestInit): Promise<Driver
       });
       const body = await parseResponseBody(response);
       const ok = response.status >= 200 && response.status < 300;
+      const requestBodyForLog = isFormData
+        ? '[multipart]'
+        : init.body !== undefined && typeof init.body !== 'string'
+          ? init.body
+          : init.body;
 
       if (!ok) {
         const error = normalizeHttpStatusError(response.status, body);
@@ -168,6 +176,7 @@ export async function driverHttpRequest(init: DriverRequestInit): Promise<Driver
           category: 'http',
           endpointId: init.endpointId,
           message: error.message,
+          requestBody: requestBodyForLog,
           body,
         });
         return { ok: false, status: response.status, body, error };
@@ -179,6 +188,7 @@ export async function driverHttpRequest(init: DriverRequestInit): Promise<Driver
         status: response.status,
         category: 'http',
         endpointId: init.endpointId,
+        requestBody: requestBodyForLog,
         body,
       });
       return { ok: true, status: response.status, body };
@@ -206,7 +216,16 @@ export async function driverHttpRequest(init: DriverRequestInit): Promise<Driver
         };
       }
 
-      const normalized = createNormalizedApiError('network');
+      const underlying =
+        error instanceof Error
+          ? error.message.slice(0, 180)
+          : typeof error === 'string'
+            ? error.slice(0, 180)
+            : 'unknown';
+      const normalized = createNormalizedApiError('network', {
+        message: `Unable to connect. Please check your network and try again. (${underlying})`,
+        body: { underlying },
+      });
       logDriverApiCall({
         method: init.method,
         path: init.path,
@@ -214,6 +233,7 @@ export async function driverHttpRequest(init: DriverRequestInit): Promise<Driver
         category: 'network',
         endpointId: init.endpointId,
         message: normalized.message,
+        body: { underlying },
       });
       return { ok: false, status: 0, body: null, error: normalized };
     } finally {

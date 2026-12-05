@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Feather } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
@@ -37,8 +37,8 @@ export function ProductThumb({
         style={[styles.fallback, frame]}
         accessibilityLabel={`${label} placeholder`}
         testID={testID ? `${testID}-fallback` : 'product-thumb-fallback'}>
-        <MaterialCommunityIcons
-          name="shopping-outline"
+        <Feather
+          name="shopping-bag"
           size={Math.max(16, Math.round(size * 0.42))}
           color={colors.textSecondary}
         />

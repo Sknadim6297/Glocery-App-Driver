@@ -172,12 +172,12 @@ const styles = StyleSheet.create({
   payout: {
     marginTop: 2,
     fontFamily: fonts.bold,
-    fontSize: 20,
-    lineHeight: 24,
-    color: colors.primaryInk,
+    fontSize: typeScale.titleSm.size,
+    lineHeight: typeScale.titleSm.line,
+    color: colors.text,
   },
   assignedChip: {
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
     paddingHorizontal: space.sm,
     paddingVertical: 4,
     borderRadius: radii.xs,
@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: typeScale.micro.size,
     lineHeight: typeScale.micro.line,
-    color: colors.primaryInk,
+    color: colors.pending,
   },
   timeline: {
     flexDirection: 'row',

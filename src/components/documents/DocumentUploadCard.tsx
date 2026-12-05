@@ -1,3 +1,5 @@
+import { Feather } from '@expo/vector-icons';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -7,7 +9,7 @@ import {
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 import type { LocalDocumentFile } from '@/registration/vehicleDocumentState';
 import { getDocumentDisplayStatus } from '@/registration/vehicleDocumentState';
-import { pickDocumentFile } from '@/utils/pickDocumentFile';
+import { pickDocumentFile, type PickSource } from '@/utils/pickDocumentFile';
 
 type DocumentUploadCardProps = {
   requirement: DocumentRequirement;
@@ -19,7 +21,7 @@ type DocumentUploadCardProps = {
   testID?: string;
 };
 
-/** Professional upload card — selected / submitted only (never “verified”). */
+/** Professional upload card — Gallery / Camera (images) + optional PDF. */
 export function DocumentUploadCard({
   requirement,
   file,
@@ -30,12 +32,46 @@ export function DocumentUploadCard({
 }: DocumentUploadCardProps) {
   const status = getDocumentDisplayStatus(file);
   const filled = status !== 'empty';
+  const [pickError, setPickError] = useState<string | null>(null);
+  const [picking, setPicking] = useState<PickSource | null>(null);
+  const allowPdf = requirement.accept === 'image_or_pdf';
 
-  async function onPick() {
-    const result = await pickDocumentFile({ accept: requirement.accept });
-    if (!result.ok) return;
-    onChange(result.file);
+  async function onPick(source: PickSource) {
+    if (picking) return;
+    setPicking(source);
+    setPickError(null);
+    try {
+      const result = await pickDocumentFile({
+        accept: requirement.accept,
+        slotId: requirement.id,
+        source,
+      });
+      if (!result.ok) {
+        if (!result.cancelled && result.message) {
+          setPickError(result.message);
+        }
+        return;
+      }
+      setPickError(null);
+      onChange(result.file);
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? `Could not select file (${err.message}).`
+          : 'Could not select file. Please try again.';
+      setPickError(message);
+    } finally {
+      setPicking(null);
+    }
   }
+
+  const needsReselection = Boolean(file?.needsReselection);
+  const displayError =
+    error ??
+    pickError ??
+    (needsReselection
+      ? `Please reselect ${requirement.label}. The previously selected file is no longer available.`
+      : null);
 
   return (
     <View style={styles.wrap} testID={testID}>
@@ -56,45 +92,126 @@ export function DocumentUploadCard({
       </View>
       {requirement.helper ? <Text style={styles.helper}>{requirement.helper}</Text> : null}
 
-      <View style={[styles.card, filled && styles.cardFilled, error ? styles.cardError : null]}>
+      <View
+        style={[
+          styles.card,
+          filled && !needsReselection && styles.cardFilled,
+          displayError ? styles.cardError : null,
+        ]}>
         <View style={styles.cardBody}>
-          <Text style={styles.status}>{documentStatusLabel(status)}</Text>
-          {file ? (
-            <Text style={styles.filename} numberOfLines={1}>
-              {file.name}
-            </Text>
-          ) : (
-            <Text style={styles.placeholder}>
-              {requirement.accept === 'image' ? 'Image' : 'Image or PDF'} · tap to select
-            </Text>
-          )}
+          <View style={styles.statusRow}>
+            <View
+              style={[
+                styles.iconBadge,
+                filled && !needsReselection && styles.iconBadgeFilled,
+                needsReselection && styles.iconBadgeWarn,
+              ]}>
+              <Feather
+                name={needsReselection ? 'alert-circle' : filled ? 'check' : 'upload'}
+                size={16}
+                color={
+                  needsReselection
+                    ? colors.pending
+                    : filled
+                      ? colors.success
+                      : colors.textSecondary
+                }
+              />
+            </View>
+            <View style={styles.statusText}>
+              <Text style={styles.status}>
+                {needsReselection ? 'Reselection required' : documentStatusLabel(status)}
+              </Text>
+              {file && !needsReselection ? (
+                <Text style={styles.filename} numberOfLines={1}>
+                  {file.name}
+                </Text>
+              ) : (
+                <Text style={styles.placeholder}>
+                  {allowPdf ? 'Gallery, camera, or PDF' : 'Gallery or camera'}
+                </Text>
+              )}
+            </View>
+          </View>
         </View>
 
         <View style={styles.actions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={filled ? `Replace ${requirement.label}` : `Upload ${requirement.label}`}
-            onPress={onPick}
-            style={({ pressed }) => [styles.actionBtn, styles.actionPrimary, pressed && styles.pressed]}
-            testID={testID ? `${testID}-pick` : undefined}>
-            <Text style={styles.actionPrimaryText}>{filled ? 'Replace' : 'Select file'}</Text>
+            accessibilityLabel={`Choose ${requirement.label} from gallery`}
+            onPress={() => {
+              void onPick('gallery');
+            }}
+            disabled={Boolean(picking)}
+            style={({ pressed }) => [
+              styles.actionBtn,
+              styles.actionPrimary,
+              (pressed || picking === 'gallery') && styles.pressed,
+            ]}
+            testID={testID ? `${testID}-gallery` : undefined}>
+            <Feather name="image" size={14} color={colors.ink} />
+            <Text style={styles.actionPrimaryText}>
+              {picking === 'gallery' ? 'Opening…' : 'Gallery'}
+            </Text>
           </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Capture ${requirement.label} with camera`}
+            onPress={() => {
+              void onPick('camera');
+            }}
+            disabled={Boolean(picking)}
+            style={({ pressed }) => [
+              styles.actionBtn,
+              styles.actionPrimary,
+              (pressed || picking === 'camera') && styles.pressed,
+            ]}
+            testID={testID ? `${testID}-camera` : undefined}>
+            <Feather name="camera" size={14} color={colors.ink} />
+            <Text style={styles.actionPrimaryText}>
+              {picking === 'camera' ? 'Opening…' : 'Camera'}
+            </Text>
+          </Pressable>
+          {allowPdf ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Upload ${requirement.label} as PDF`}
+              onPress={() => {
+                void onPick('pdf');
+              }}
+              disabled={Boolean(picking)}
+              style={({ pressed }) => [
+                styles.actionBtn,
+                (pressed || picking === 'pdf') && styles.pressed,
+              ]}
+              testID={testID ? `${testID}-pdf` : undefined}>
+              <Feather name="file-text" size={14} color={colors.text} />
+              <Text style={styles.actionText}>
+                {picking === 'pdf' ? 'Opening…' : 'PDF'}
+              </Text>
+            </Pressable>
+          ) : null}
           {filled ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Remove ${requirement.label}`}
-              onPress={() => onChange(null)}
+              onPress={() => {
+                setPickError(null);
+                onChange(null);
+              }}
+              disabled={Boolean(picking)}
               style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
               testID={testID ? `${testID}-remove` : undefined}>
-              <Text style={styles.actionText}>Remove</Text>
+              <Feather name="trash-2" size={14} color={colors.danger} />
+              <Text style={styles.actionDangerText}>Remove</Text>
             </Pressable>
           ) : null}
         </View>
       </View>
 
-      {error ? (
+      {displayError ? (
         <Text accessibilityRole="alert" style={styles.error}>
-          {error}
+          {displayError}
         </Text>
       ) : null}
     </View>
@@ -114,14 +231,14 @@ const styles = StyleSheet.create({
   title: {
     flex: 1,
     fontFamily: fonts.semibold,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.text,
   },
   badge: {
-    borderRadius: radii.pill,
+    borderRadius: radii.xs,
     paddingHorizontal: space.sm,
-    paddingVertical: 4,
+    paddingVertical: space.xs,
   },
   badgeRequired: {
     backgroundColor: colors.softYellow,
@@ -131,8 +248,8 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontFamily: fonts.semibold,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
   },
   badgeTextRequired: {
     color: colors.primaryInk,
@@ -147,24 +264,49 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   card: {
-    borderRadius: radii.sm,
-    borderWidth: 1.5,
+    borderRadius: radii.md,
+    borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: colors.border,
-    backgroundColor: colors.white,
-    padding: space.lg,
+    backgroundColor: colors.surface,
+    padding: space.md,
     gap: space.md,
   },
   cardFilled: {
     borderStyle: 'solid',
-    borderColor: colors.primaryDark,
-    backgroundColor: colors.softYellow,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
   cardError: {
     borderColor: colors.danger,
+    borderStyle: 'solid',
   },
   cardBody: {
-    gap: 4,
+    gap: space.sm,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  iconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.sm,
+    backgroundColor: colors.softBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBadgeFilled: {
+    backgroundColor: colors.onlineWash,
+  },
+  iconBadgeWarn: {
+    backgroundColor: colors.softYellow,
+  },
+  statusText: {
+    flex: 1,
+    gap: space.xxs,
+    minWidth: 0,
   },
   status: {
     fontFamily: fonts.medium,
@@ -173,15 +315,15 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   filename: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
+    fontFamily: fonts.semibold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.text,
   },
   placeholder: {
     fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.textSecondary,
   },
   actions: {
@@ -190,28 +332,35 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   actionBtn: {
-    minHeight: 40,
+    minHeight: 36,
     borderRadius: radii.xs,
     paddingHorizontal: space.md,
     alignItems: 'center',
     justifyContent: 'center',
+    flexDirection: 'row',
+    gap: space.xs,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
   },
   actionPrimary: {
     backgroundColor: colors.primary,
     borderColor: colors.primaryDark,
   },
   actionPrimaryText: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
     color: colors.ink,
   },
   actionText: {
-    fontFamily: fonts.semibold,
+    fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     color: colors.text,
+  },
+  actionDangerText: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    color: colors.danger,
   },
   error: {
     fontFamily: fonts.medium,

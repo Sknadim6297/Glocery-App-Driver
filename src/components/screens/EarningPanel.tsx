@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -52,7 +52,7 @@ export function EarningPanel({
       <View style={styles.hero}>
         <View style={styles.heroTop}>
           <View style={styles.heroBadge}>
-            <MaterialCommunityIcons name="cash-multiple" size={16} color={colors.ink} />
+            <Feather name="dollar-sign" size={16} color={colors.ink} />
           </View>
           <View style={styles.heroCopy}>
             <Text style={styles.heroEyebrow}>Driver earnings</Text>
@@ -141,21 +141,21 @@ export function EarningPanel({
         <View style={styles.actions}>
           <ActionPill
             label="COD Settlement"
-            icon="hand-coin-outline"
+            icon="credit-card"
             variant="primary"
             onPress={() => router.push('/partner/cod-settlement')}
             testID="finance-action-cod"
           />
           <ActionPill
             label="Transaction History"
-            icon="history"
+            icon="clock"
             variant="secondary"
             onPress={() => router.push('/partner/transactions')}
             testID="finance-action-transactions"
           />
           <ActionPill
             label="Earnings details"
-            icon="chart-box-outline"
+            icon="bar-chart-2"
             variant="secondary"
             onPress={() =>
               router.push({
@@ -179,7 +179,7 @@ function ActionPill({
   testID,
 }: {
   label: string;
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  icon: keyof typeof Feather.glyphMap;
   variant: 'primary' | 'secondary';
   onPress: () => void;
   testID: string;
@@ -196,11 +196,7 @@ function ActionPill({
         pressed && styles.pressed,
       ]}
       testID={testID}>
-      <MaterialCommunityIcons
-        name={icon}
-        size={16}
-        color={colors.ink}
-      />
+      <Feather name={icon} size={16} color={colors.ink} />
       <Text style={styles.actionPillText}>{label}</Text>
     </Pressable>
   );
@@ -285,9 +281,9 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   heroAmount: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.title.size,
-    lineHeight: typeScale.title.line,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.titleSm.size,
+    lineHeight: typeScale.titleSm.line,
     color: colors.ink,
   },
   heroMeta: {
@@ -301,8 +297,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
-    padding: 4,
-    gap: 4,
+    padding: space.xs,
+    gap: space.xs,
   },
   periodChip: {
     flex: 1,
@@ -360,7 +356,8 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
     color: colors.textSecondary,
   },
   breakdownCard: {

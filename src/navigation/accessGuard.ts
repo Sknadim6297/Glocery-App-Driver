@@ -1,5 +1,6 @@
 import { isDriverOnboardingBypassEnabled } from '@/api/mode';
 import type { ApprovalStatus, DutyStatus } from '@/constants/dutyDemo';
+import { resolveCheckedInHomePath } from '@/duty/postCheckInNavigation';
 import { normalizePathname } from '@/navigation/driverMenu';
 
 /** Routing for approved drivers based on duty status. */
@@ -8,18 +9,26 @@ function resolveApprovedDutyRedirect(ctx: {
   pathname: string;
 }): string | null {
   const path = ctx.pathname;
+  const checkedInHome = resolveCheckedInHomePath();
   if (ctx.dutyStatus === 'checked_out') {
     if (isOperationalPath(path)) return '/duty/check-in';
-    if (path === '/duty/check-in' || isCheckedOutAllowedPath(path)) return null;
-    if (path === '/approval/status') return '/duty/check-in';
-    if (path === '/welcome' || path === '/login' || path === '/otp') return '/duty/check-in';
-    if (isOnboardingPath(path)) return '/duty/check-in';
+    if (
+      path === '/duty/check-in' ||
+      path === '/approval/welcome' ||
+      isCheckedOutAllowedPath(path)
+    ) {
+      return null;
+    }
+    if (path === '/approval/status') return '/approval/welcome';
+    if (path === '/welcome' || path === '/login' || path === '/otp') return '/approval/welcome';
+    if (isOnboardingPath(path)) return '/approval/welcome';
     return null;
   }
-  if (path === '/duty/check-in') return '/dashboard';
-  if (path === '/approval/status') return '/dashboard';
-  if (path === '/welcome' || path === '/login' || path === '/otp') return '/dashboard';
-  if (isOnboardingPath(path)) return '/dashboard';
+  if (path === '/duty/check-in' || path === '/approval/welcome' || path === '/approval/status') {
+    return checkedInHome;
+  }
+  if (path === '/welcome' || path === '/login' || path === '/otp') return checkedInHome;
+  if (isOnboardingPath(path)) return checkedInHome;
   return null;
 }
 
@@ -46,6 +55,7 @@ export const OPERATIONAL_PATHS = [
 export const CHECKED_OUT_ALLOWED_PATHS = [
   '/duty/check-in',
   '/profile',
+  '/profile/edit',
   '/vehicle',
   '/documents',
   '/support',
@@ -119,6 +129,7 @@ export function resolveAccessRedirect(ctx: AccessContext): string | null {
       isOperationalPath(path) ||
       path === '/duty/check-in' ||
       path === '/approval/status' ||
+      path === '/approval/welcome' ||
       isCheckedOutAllowedPath(path)
     ) {
       return '/welcome';
@@ -135,17 +146,18 @@ export function resolveAccessRedirect(ctx: AccessContext): string | null {
   if (ctx.approvalStatus === 'unregistered') {
     if (isOnboardingPath(path) || path === '/otp' || path === '/login') return null;
     if (path === '/welcome') return null;
-    if (isOperationalPath(path) || path === '/duty/check-in' || path === '/approval/status') {
+    if (
+      isOperationalPath(path) ||
+      path === '/duty/check-in' ||
+      path === '/approval/status' ||
+      path === '/approval/welcome'
+    ) {
       return '/basic-details';
     }
     return null;
   }
 
-  if (
-    ctx.approvalStatus === 'pending_approval' ||
-    ctx.approvalStatus === 'rejected' ||
-    ctx.approvalStatus === 'suspended'
-  ) {
+  if (ctx.approvalStatus === 'pending_approval' || ctx.approvalStatus === 'suspended') {
     if (
       path === '/approval/status' ||
       path === '/support' ||
@@ -157,7 +169,36 @@ export function resolveAccessRedirect(ctx: AccessContext): string | null {
     }
     if (path === '/welcome' || path === '/login' || path === '/otp') return '/approval/status';
     if (isOnboardingPath(path)) return '/approval/status';
-    if (isOperationalPath(path) || path === '/duty/check-in' || isCheckedOutAllowedPath(path)) {
+    if (
+      isOperationalPath(path) ||
+      path === '/duty/check-in' ||
+      path === '/approval/welcome' ||
+      isCheckedOutAllowedPath(path)
+    ) {
+      return '/approval/status';
+    }
+    return '/approval/status';
+  }
+
+  if (ctx.approvalStatus === 'rejected') {
+    // Rejected partners may correct registration/docs; still block duty/dashboard.
+    if (
+      path === '/approval/status' ||
+      path === '/support' ||
+      path === '/faq' ||
+      path === '/settings' ||
+      path.startsWith('/settings/') ||
+      isOnboardingPath(path)
+    ) {
+      return null;
+    }
+    if (path === '/welcome' || path === '/login' || path === '/otp') return '/approval/status';
+    if (
+      isOperationalPath(path) ||
+      path === '/duty/check-in' ||
+      path === '/approval/welcome' ||
+      isCheckedOutAllowedPath(path)
+    ) {
       return '/approval/status';
     }
     return '/approval/status';
@@ -179,7 +220,7 @@ export function resolvePostAuthDestination(ctx: {
 }): string {
   const bypass = ctx.onboardingBypass ?? isDriverOnboardingBypassEnabled();
   if (bypass) {
-    return ctx.dutyStatus === 'checked_in' ? '/dashboard' : '/duty/check-in';
+    return ctx.dutyStatus === 'checked_in' ? resolveCheckedInHomePath() : '/duty/check-in';
   }
 
   if (
@@ -198,7 +239,7 @@ export function resolvePostAuthDestination(ctx: {
     return '/basic-details';
   }
 
-  // approved
-  if (ctx.dutyStatus === 'checked_in') return '/dashboard';
-  return '/duty/check-in';
+  // approved — welcome screen self-skips when already seen for this account
+  if (ctx.dutyStatus === 'checked_in') return resolveCheckedInHomePath();
+  return '/approval/welcome';
 }

@@ -10,7 +10,12 @@
  *   fixtures or fake success responses (`assertNoDemoFallbackInLiveMode`).
  */
 
-export const UI_PREVIEW_MODE = true;
+/**
+ * Local demo UX helpers. Forced off when live Driver API is enabled for APK builds.
+ */
+export const UI_PREVIEW_MODE =
+  (process.env.EXPO_PUBLIC_LIVE_DRIVER_API ?? '').trim() !== '1' &&
+  (process.env.EXPO_PUBLIC_UI_PREVIEW ?? '1').trim() !== '0';
 
 /**
  * When true, registration vehicle/document screens do not block Continue/Save.

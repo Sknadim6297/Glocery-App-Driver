@@ -423,25 +423,39 @@ export default function ActiveDeliveryScreen() {
     return true;
   }, [activeDelivery, locked, advanceStage, releaseBusy]);
 
-  const openDirections = useCallback(async (destination: string) => {
-    const trimmed = destination.trim();
-    if (!trimmed) {
-      setActionHint('No destination address available.');
-      return;
-    }
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(trimmed)}`;
-    try {
-      const canOpen = await Linking.canOpenURL(url);
-      if (!canOpen) {
-        setActionHint('Could not open maps for this destination.');
+  const openDirections = useCallback(
+    async (
+      destination: string,
+      coords?: { latitude?: number; longitude?: number } | null,
+    ) => {
+      const lat = coords?.latitude;
+      const lng = coords?.longitude;
+      const dest =
+        typeof lat === 'number' &&
+        Number.isFinite(lat) &&
+        typeof lng === 'number' &&
+        Number.isFinite(lng)
+          ? `${lat},${lng}`
+          : destination.trim();
+      if (!dest) {
+        setActionHint('No destination address available.');
         return;
       }
-      await Linking.openURL(url);
-      setActionHint(null);
-    } catch {
-      setActionHint('Could not open maps for this destination.');
-    }
-  }, []);
+      const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
+      try {
+        const canOpen = await Linking.canOpenURL(url);
+        if (!canOpen) {
+          setActionHint('Could not open maps for this destination.');
+          return;
+        }
+        await Linking.openURL(url);
+        setActionHint(null);
+      } catch {
+        setActionHint('Could not open maps for this destination.');
+      }
+    },
+    [],
+  );
 
   const openCustomerCallReason = useCallback(() => {
     if (!activeDelivery) return;
@@ -696,7 +710,10 @@ function ActiveDeliveryBody({
   delivery: DemoActiveDelivery;
   driverPhone?: string;
   locked: boolean;
-  onDirections: (destination: string) => void;
+  onDirections: (
+    destination: string,
+    coords?: { latitude?: number; longitude?: number } | null,
+  ) => void;
   onCallStore: () => void;
   onCallCustomer: () => void;
   onReportIssue: () => void;
@@ -837,8 +854,26 @@ function ActiveDeliveryBody({
       <OrderProductList
         items={packedItems}
         paymentLabel={delivery.payment}
+        paymentStatusLabel={delivery.paymentStatus}
         orderAmountLabel={orderAmountLabel}
       />
+
+      <View style={styles.panel} testID="active-pickup-store-details">
+        <Text style={styles.panelTitle}>Pickup store</Text>
+        <InfoCell label="Store" value={delivery.pickup} />
+        {delivery.pickupAddress ? (
+          <InfoCell label="Address" value={delivery.pickupAddress} />
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Directions to pickup store"
+          onPress={() => onDirections(delivery.pickupAddress || delivery.pickup)}
+          style={({ pressed }) => [styles.directionsBtn, pressed && styles.pressed]}
+          testID="active-directions-pickup">
+          <NavGlyph />
+          <Text style={styles.directionsBtnText}>Directions to store</Text>
+        </Pressable>
+      </View>
 
       <View style={styles.panel} testID="active-delivery-details">
         <View style={styles.progressHeader}>
@@ -854,12 +889,30 @@ function ActiveDeliveryBody({
                 <Text style={styles.customerName} numberOfLines={1} testID="active-customer-name">
                   {customerName}
                 </Text>
+                {customerDial.ok && delivery.customerPhone ? (
+                  <Text style={styles.customerAddress} numberOfLines={1} testID="active-customer-phone">
+                    {delivery.customerPhone}
+                  </Text>
+                ) : null}
                 <Text
                   style={styles.customerAddress}
                   numberOfLines={3}
                   testID="active-customer-address">
                   {delivery.dropoff}
                 </Text>
+                {delivery.landmark ? (
+                  <Text style={styles.customerAddress} numberOfLines={2} testID="active-landmark">
+                    Landmark · {delivery.landmark}
+                  </Text>
+                ) : null}
+                {delivery.deliveryInstructions ? (
+                  <Text
+                    style={styles.customerAddress}
+                    numberOfLines={3}
+                    testID="active-delivery-instructions">
+                    Note · {delivery.deliveryInstructions}
+                  </Text>
+                ) : null}
               </View>
               <View style={styles.customerIconActions}>
                 <Pressable
@@ -892,7 +945,12 @@ function ActiveDeliveryBody({
                   }
                   accessibilityState={{ disabled: !customerDirectionsEnabled }}
                   disabled={!customerDirectionsEnabled}
-                  onPress={() => onDirections(delivery.dropoff)}
+                  onPress={() =>
+                    onDirections(delivery.dropoff, {
+                      latitude: delivery.dropoffLatitude,
+                      longitude: delivery.dropoffLongitude,
+                    })
+                  }
                   style={({ pressed }) => [
                     styles.customerIconBtn,
                     !customerDirectionsEnabled && styles.customerIconBtnDisabled,
@@ -944,12 +1002,22 @@ function ActiveDeliveryBody({
             <Text style={styles.metaChipValue}>{delivery.payment}</Text>
             <Text style={styles.metaChipLabel}>payment</Text>
           </View>
-          {showCod ? (
+          {delivery.paymentStatus ? (
+            <View style={styles.metaChip} testID="active-meta-pay-status">
+              <Text style={styles.metaChipValue} numberOfLines={1}>
+                {delivery.paymentStatus}
+              </Text>
+              <Text style={styles.metaChipLabel}>status</Text>
+            </View>
+          ) : null}
+          {showCod || delivery.collectAmount ? (
             <View style={[styles.metaChip, styles.metaChipCollect]} testID="active-meta-collect">
               <Text style={[styles.metaChipValue, styles.metaChipValueCollect]}>
                 {delivery.collectAmount}
               </Text>
-              <Text style={styles.metaChipLabel}>collect</Text>
+              <Text style={styles.metaChipLabel}>
+                {delivery.payment === 'COD' ? 'collect' : 'total'}
+              </Text>
             </View>
           ) : null}
         </View>
@@ -1247,7 +1315,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hintBanner: {
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
     borderRadius: radii.xs,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -1258,7 +1326,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
-    color: colors.primaryInk,
+    color: colors.textSecondary,
   },
   summary: {
     gap: space.xs,
@@ -1300,13 +1368,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
     paddingVertical: 4,
     borderRadius: radii.xs,
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
   },
   badgeText: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.micro.size,
     lineHeight: typeScale.micro.line,
-    color: colors.primaryInk,
+    color: colors.pending,
   },
   badgeReturn: {
     paddingHorizontal: space.sm,
@@ -1322,8 +1390,8 @@ const styles = StyleSheet.create({
   },
   headline: {
     fontFamily: fonts.bold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: typeScale.display.size,
+    lineHeight: typeScale.display.line,
     color: colors.text,
   },
   panel: {
@@ -1364,10 +1432,10 @@ const styles = StyleSheet.create({
   },
   pickupBadge: {
     fontFamily: fonts.semibold,
-    fontSize: 10,
-    lineHeight: 12,
-    color: colors.primaryInk,
-    backgroundColor: colors.softYellow,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
+    color: colors.pending,
+    backgroundColor: colors.softBackground,
     overflow: 'hidden',
     paddingHorizontal: space.sm,
     paddingVertical: 3,
@@ -1392,9 +1460,9 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   pickupBoxNumber: {
-    fontFamily: fonts.extrabold,
-    fontSize: 22,
-    lineHeight: 28,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.title.size,
+    lineHeight: typeScale.title.line,
     letterSpacing: 2,
     color: colors.ink,
   },
@@ -1402,9 +1470,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 36,
+    minHeight: control.touch,
     paddingHorizontal: space.md,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     backgroundColor: colors.primary,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.primaryDark,
@@ -1481,7 +1549,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   customerName: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.text,
@@ -1499,9 +1567,9 @@ const styles = StyleSheet.create({
     paddingTop: 2,
   },
   customerIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: control.touch,
+    height: control.touch,
+    borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.softBackground,
@@ -1583,18 +1651,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.onlineWash,
   },
   metaChipValue: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
     lineHeight: typeScale.label.line,
     color: colors.ink,
   },
   metaChipValueCollect: {
-    color: colors.onlineTitle,
+    color: colors.success,
   },
   metaChipLabel: {
     fontFamily: fonts.medium,
-    fontSize: 10,
-    lineHeight: 12,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
     color: colors.textSecondary,
     textTransform: 'lowercase',
   },
@@ -1660,11 +1728,11 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   infoValueEmphasize: {
-    color: colors.primaryInk,
-    fontFamily: fonts.extrabold,
+    color: colors.pending,
+    fontFamily: fonts.bold,
   },
   issueReason: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.text,
@@ -1706,8 +1774,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
   },
   secondaryBtnEmphasis: {
-    backgroundColor: colors.softYellow,
-    borderColor: colors.border,
+    backgroundColor: colors.primary,
+    borderColor: colors.primaryDark,
   },
   secondaryBtnText: {
     fontFamily: fonts.bold,
@@ -1785,7 +1853,7 @@ const styles = StyleSheet.create({
     ...shadow.fab,
   },
   successTitle: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.title.size,
     lineHeight: typeScale.title.line,
     color: colors.text,

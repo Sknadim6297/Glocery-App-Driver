@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -12,12 +12,12 @@ type SupportPanelProps = {
   storeName?: string;
 };
 
-const CATEGORY_ICONS: Record<SupportCategoryId, keyof typeof MaterialCommunityIcons.glyphMap> = {
-  delivery: 'truck-delivery-outline',
-  payments: 'cash-multiple',
-  account: 'account-outline',
-  duty: 'storefront-outline',
-  app: 'cellphone',
+const CATEGORY_ICONS: Record<SupportCategoryId, keyof typeof Feather.glyphMap> = {
+  delivery: 'truck',
+  payments: 'dollar-sign',
+  account: 'user',
+  duty: 'home',
+  app: 'smartphone',
 };
 
 /**
@@ -83,7 +83,7 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
       <View style={styles.hero}>
         <View style={styles.heroTop}>
           <View style={styles.heroBadge}>
-            <MaterialCommunityIcons name="headset" size={16} color={colors.ink} />
+            <Feather name="headphones" size={16} color={colors.ink} />
           </View>
           <View style={styles.heroCopy}>
             <Text style={styles.heroEyebrow}>{copy.support.heroEyebrow}</Text>
@@ -93,7 +93,7 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
         <Text style={styles.heroBody}>{copy.support.heroBody}</Text>
         {storeName ? (
           <View style={styles.storeChip}>
-            <MaterialCommunityIcons name="storefront-outline" size={14} color={colors.primaryInk} />
+            <Feather name="home" size={14} color={colors.primaryInk} />
             <Text style={styles.storeChipText} numberOfLines={1}>
               {storeName}
             </Text>
@@ -126,11 +126,7 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
             pressed && canCall && styles.pressed,
           ]}
           testID="support-call">
-          <MaterialCommunityIcons
-            name="phone"
-            size={16}
-            color={canCall ? colors.ink : colors.textSecondary}
-          />
+          <Feather name="phone" size={16} color={canCall ? colors.ink : colors.textSecondary} />
           <Text style={[styles.actionPrimaryText, !canCall && styles.actionDisabledText]}>
             {canCall ? copy.support.callSupport : copy.support.numberUnavailable}
           </Text>
@@ -141,7 +137,7 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
           onPress={() => router.push('/faq')}
           style={({ pressed }) => [styles.actionSecondary, pressed && styles.pressed]}
           testID="support-open-faq">
-          <MaterialCommunityIcons name="help-circle-outline" size={16} color={colors.ink} />
+          <Feather name="help-circle" size={16} color={colors.ink} />
           <Text style={styles.actionSecondaryText}>{copy.support.faqs}</Text>
         </Pressable>
       </View>
@@ -183,7 +179,7 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
                 pressed && styles.pressed,
               ]}
               testID={`support-category-${item.id}`}>
-              <MaterialCommunityIcons
+              <Feather
                 name={CATEGORY_ICONS[item.id]}
                 size={14}
                 color={active ? colors.ink : colors.textSecondary}
@@ -271,7 +267,7 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
                   style={({ pressed }) => [styles.faqQuestionRow, pressed && styles.pressed]}
                   testID={`support-faq-${item.id}`}>
                   <Text style={styles.faqQuestion}>{item.question}</Text>
-                  <MaterialCommunityIcons
+                  <Feather
                     name={open ? 'minus' : 'plus'}
                     size={18}
                     color={colors.textSecondary}
@@ -291,10 +287,10 @@ export function SupportPanel({ storeName }: SupportPanelProps) {
         style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]}
         testID="support-settings">
         <View style={styles.linkLeft}>
-          <MaterialCommunityIcons name="cog-outline" size={18} color={colors.ink} />
+          <Feather name="settings" size={18} color={colors.ink} />
           <Text style={styles.linkLabel}>{copy.support.appSettings}</Text>
         </View>
-        <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textSecondary} />
+        <Feather name="chevron-right" size={18} color={colors.textSecondary} />
       </Pressable>
     </View>
   );
@@ -337,7 +333,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   heroTitle: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.ink,
@@ -382,8 +378,8 @@ const styles = StyleSheet.create({
   },
   metaLabel: {
     fontFamily: fonts.medium,
-    fontSize: 10,
-    lineHeight: 12,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
     color: colors.textSecondary,
   },
   metaValue: {
@@ -557,12 +553,13 @@ const styles = StyleSheet.create({
   },
   ticketStatus: {
     fontFamily: fonts.semibold,
-    fontSize: 10,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
     color: colors.primaryInk,
     backgroundColor: colors.softYellow,
     overflow: 'hidden',
     paddingHorizontal: space.sm,
-    paddingVertical: 3,
+    paddingVertical: space.xs,
     borderRadius: radii.pill,
   },
   faqHeader: {

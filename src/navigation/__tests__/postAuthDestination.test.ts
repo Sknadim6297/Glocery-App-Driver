@@ -50,20 +50,20 @@ describe('resolvePostAuthDestination (live auth routing)', () => {
     );
   });
 
-  it('routes approved drivers to check-in or dashboard by duty', () => {
+  it('routes approved drivers to welcome or Waiting for Orders by duty', () => {
     assert.equal(
       resolvePostAuthDestination({
         approvalStatus: 'approved',
         dutyStatus: 'checked_out',
       }),
-      '/duty/check-in',
+      '/approval/welcome',
     );
     assert.equal(
       resolvePostAuthDestination({
         approvalStatus: 'approved',
         dutyStatus: 'checked_in',
       }),
-      '/dashboard',
+      '/orders/new',
     );
   });
 });

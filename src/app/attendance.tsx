@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -244,7 +245,7 @@ export default function AttendanceScreen() {
               onPress={() => shiftMonth(-1)}
               style={({ pressed }) => [styles.monthNav, pressed && styles.pressed]}
               testID="attendance-month-prev">
-              <Text style={styles.monthNavText}>‹</Text>
+              <Feather name="chevron-left" size={20} color={colors.text} />
             </Pressable>
             <Text style={styles.monthTitle}>
               {MONTH_TITLE[monthCursor.monthIndex]} {monthCursor.year}
@@ -255,7 +256,7 @@ export default function AttendanceScreen() {
               onPress={() => shiftMonth(1)}
               style={({ pressed }) => [styles.monthNav, pressed && styles.pressed]}
               testID="attendance-month-next">
-              <Text style={styles.monthNavText}>›</Text>
+              <Feather name="chevron-right" size={20} color={colors.text} />
             </Pressable>
           </View>
 
@@ -441,7 +442,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.white,
     borderRadius: radii.md,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.sm,
@@ -458,14 +459,14 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontFamily: fonts.bold,
-    fontSize: typeScale.title.size,
-    lineHeight: typeScale.title.line,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
     color: colors.text,
   },
   cardMeta: {
     fontFamily: fonts.regular,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.textSecondary,
   },
   statusPill: {
@@ -524,7 +525,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   detailEmphasize: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     color: colors.primaryInk,
   },
   emptyInline: {
@@ -541,23 +542,18 @@ const styles = StyleSheet.create({
     marginBottom: space.sm,
   },
   monthTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.body.size,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.text,
   },
   monthNav: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.cream,
-  },
-  monthNavText: {
-    fontFamily: fonts.bold,
-    fontSize: 22,
-    color: colors.text,
-    marginTop: -2,
+    backgroundColor: colors.softBackground,
   },
   weekdayRow: {
     flexDirection: 'row',
@@ -567,7 +563,8 @@ const styles = StyleSheet.create({
     width: `${100 / 7}%`,
     textAlign: 'center',
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
     color: colors.textSecondary,
   },
   grid: {
@@ -612,7 +609,7 @@ const styles = StyleSheet.create({
     color: colors.primaryInk,
   },
   dayNumSelected: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     color: colors.ink,
   },
   dayDot: {
@@ -641,7 +638,8 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
     color: colors.textSecondary,
   },
   selectedBox: {
@@ -677,7 +675,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.white,
     borderRadius: radii.md,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
     paddingVertical: space.md,
     paddingHorizontal: space.sm,
@@ -686,15 +684,15 @@ const styles = StyleSheet.create({
     ...shadow.soft,
   },
   statValue: {
-    fontFamily: fonts.extrabold,
-    fontSize: 18,
-    lineHeight: 22,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
     color: colors.text,
   },
   statLabel: {
     fontFamily: fonts.medium,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
     color: colors.textSecondary,
     textAlign: 'center',
   },
@@ -716,7 +714,8 @@ const styles = StyleSheet.create({
   },
   historyStatus: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
   },
   historyLive: {
     color: colors.primaryInk,

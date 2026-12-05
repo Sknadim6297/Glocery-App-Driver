@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { isLiveDriverAuthEnabled } from '@/api/mode';
 import { DriverScreenLayout } from '@/components/driver/DriverScreenLayout';
 import { HistoryPanel } from '@/components/screens/HistoryPanel';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 
@@ -172,8 +172,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   chipActive: {
-    borderColor: colors.primaryDark,
-    backgroundColor: colors.softYellow,
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
   },
   chipText: {
     fontFamily: fonts.medium,
@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   chipTextActive: {
-    color: colors.primaryInk,
+    color: colors.text,
   },
   meta: {
     fontFamily: fonts.regular,
@@ -196,12 +196,14 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   pageBtn: {
+    minHeight: control.touch,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radii.sm,
     paddingHorizontal: space.md,
-    paddingVertical: space.xs,
+    paddingVertical: space.sm,
     backgroundColor: colors.surface,
+    justifyContent: 'center',
   },
   pageBtnDisabled: {
     opacity: 0.45,

@@ -62,7 +62,7 @@ export function LogoutConfirmation({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(11, 18, 32, 0.48)',
+    backgroundColor: 'rgba(23, 26, 32, 0.4)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.xl,
@@ -70,16 +70,18 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderRadius: radii.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
     padding: space.xl,
     gap: space.md,
-    ...shadow.fab,
+    ...shadow.soft,
   },
   title: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.title.size,
-    lineHeight: typeScale.title.line,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.heading.size,
+    lineHeight: typeScale.heading.line,
     color: colors.text,
   },
   body: {
@@ -102,6 +104,8 @@ const styles = StyleSheet.create({
   },
   btnGhost: {
     backgroundColor: colors.softBackground,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
   },
   btnGhostText: {
     fontFamily: fonts.semibold,
@@ -109,12 +113,14 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   btnDanger: {
-    backgroundColor: colors.danger,
+    backgroundColor: '#FCECEE',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#F0C4C8',
   },
   btnDangerText: {
     fontFamily: fonts.bold,
     fontSize: typeScale.label.size,
-    color: colors.white,
+    color: colors.danger,
   },
   pressed: {
     opacity: 0.88,

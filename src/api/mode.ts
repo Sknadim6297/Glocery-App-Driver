@@ -6,16 +6,17 @@ import { UI_PREVIEW_MODE } from '@/constants/preview';
  * - `demo`: existing local Context/reducers and fixtures (current UI preview).
  * - `api`: live backend only — never fall back to fake business data or fake success.
  *
- * Production live API master switch stays false until flows are verified.
- * Authorized auth testing uses EXPO_PUBLIC_DRIVER_AUTH_TEST=1 separately.
+ * Production/preview APK: set EXPO_PUBLIC_LIVE_DRIVER_API=1 (and auth test if needed).
+ * Authorized auth-only testing uses EXPO_PUBLIC_DRIVER_AUTH_TEST=1 separately.
  */
 export type DriverDataMode = 'demo' | 'api';
 
 /**
  * Master switch for full live Driver API business calls (orders/finance/etc.).
- * Keep false until production-ready verification.
+ * Enabled when EXPO_PUBLIC_LIVE_DRIVER_API=1 (EAS preview/production APK).
  */
-export const LIVE_DRIVER_API_ENABLED = false;
+export const LIVE_DRIVER_API_ENABLED =
+  (process.env.EXPO_PUBLIC_LIVE_DRIVER_API ?? '').trim() === '1';
 
 /**
  * Authorized test configuration for Driver auth endpoints only.

@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -11,7 +12,7 @@ import {
   resolveVehicleDocumentRules,
   VEHICLE_TYPE_OPTIONS,
 } from '@/constants/vehicleDocuments';
-import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 import { useRegistrationDocuments } from '@/context/RegistrationDocumentsContext';
 import { getDocumentDisplayStatus } from '@/registration/vehicleDocumentState';
 
@@ -60,8 +61,15 @@ export default function DocumentsVerificationScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
         <View style={styles.hero}>
-          <Text style={styles.heroEyebrow}>Account</Text>
-          <Text style={styles.heroTitle}>Documents & verification</Text>
+          <View style={styles.heroTop}>
+            <View style={styles.heroIcon}>
+              <Feather name="folder" size={18} color={colors.primaryInk} />
+            </View>
+            <View style={styles.heroCopy}>
+              <Text style={styles.heroEyebrow}>Account</Text>
+              <Text style={styles.heroTitle}>Documents & verification</Text>
+            </View>
+          </View>
           <Text style={styles.heroBody}>
             Requirements follow your selected vehicle ({vehicleLabel}). Uploads are local until a
             backend is connected — this app will not show fake “verified” badges.
@@ -69,24 +77,33 @@ export default function DocumentsVerificationScreen() {
         </View>
 
         <View style={styles.list}>
-          {statusRows.map((row) => (
-            <View key={row.id} style={styles.row}>
-              <View style={styles.rowText}>
-                <Text style={styles.label}>{row.label}</Text>
-                {!SKIP_REGISTRATION_VALIDATION ? (
-                  <Text style={styles.meta}>{row.required ? 'Required' : 'Optional'}</Text>
-                ) : null}
+          {statusRows.map((row) => {
+            const empty = row.status === 'Not uploaded';
+            return (
+              <View key={row.id} style={styles.row}>
+                <View style={styles.rowText}>
+                  <Text style={styles.label}>{row.label}</Text>
+                  {!SKIP_REGISTRATION_VALIDATION ? (
+                    <Text style={styles.meta}>{row.required ? 'Required' : 'Optional'}</Text>
+                  ) : null}
+                </View>
+                <View
+                  style={[
+                    styles.statusChip,
+                    empty ? styles.statusChipMuted : styles.statusChipActive,
+                  ]}>
+                  <Text style={[styles.status, empty ? styles.statusMuted : styles.statusActive]}>
+                    {row.status}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.statusChip}>
-                <Text style={styles.status}>{row.status}</Text>
-              </View>
-            </View>
-          ))}
+            );
+          })}
           {statusRows.length === 0 ? (
             <View style={styles.row}>
               <Text style={styles.label}>No vehicle selected yet</Text>
-              <View style={styles.statusChip}>
-                <Text style={styles.status}>Choose a vehicle below</Text>
+              <View style={[styles.statusChip, styles.statusChipMuted]}>
+                <Text style={[styles.status, styles.statusMuted]}>Choose a vehicle below</Text>
               </View>
             </View>
           ) : null}
@@ -99,7 +116,12 @@ export default function DocumentsVerificationScreen() {
           testIDPrefix="account-docs"
         />
 
-        {note ? <Text style={styles.note}>{note}</Text> : null}
+        {note ? (
+          <View style={styles.noteRow}>
+            <Feather name="check-circle" size={14} color={colors.success} />
+            <Text style={styles.note}>{note}</Text>
+          </View>
+        ) : null}
 
         <PrimaryButton
           label="Save documents"
@@ -115,24 +137,44 @@ export default function DocumentsVerificationScreen() {
 const styles = StyleSheet.create({
   content: {
     padding: space.lg,
-    gap: space.lg,
+    gap: space.md,
     paddingBottom: space.xxl,
   },
   hero: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    padding: space.lg,
+    borderColor: colors.border,
+    padding: space.md,
     gap: space.sm,
+    ...shadow.soft,
+  },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  heroIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.sm,
+    backgroundColor: colors.softYellow,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroCopy: {
+    flex: 1,
+    gap: space.xxs,
+    minWidth: 0,
   },
   heroEyebrow: {
-    fontFamily: fonts.semibold,
+    fontFamily: fonts.medium,
     fontSize: typeScale.micro.size,
+    lineHeight: typeScale.micro.line,
     color: colors.primaryInk,
   },
   heroTitle: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.text,
@@ -147,9 +189,10 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   row: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderRadius: radii.md,
-    padding: space.lg,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     flexDirection: 'row',
@@ -159,34 +202,51 @@ const styles = StyleSheet.create({
   },
   rowText: {
     flex: 1,
-    gap: 2,
+    gap: space.xxs,
   },
   label: {
     fontFamily: fonts.semibold,
-    fontSize: typeScale.body.size,
-    lineHeight: typeScale.body.line,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.text,
   },
   meta: {
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
     color: colors.textSecondary,
   },
   statusChip: {
     maxWidth: '42%',
-    backgroundColor: colors.softYellow,
     borderRadius: radii.xs,
     paddingHorizontal: space.sm,
-    paddingVertical: 4,
+    paddingVertical: space.xs,
+  },
+  statusChipMuted: {
+    backgroundColor: colors.softBackground,
+  },
+  statusChipActive: {
+    backgroundColor: colors.softYellow,
   },
   status: {
     fontFamily: fonts.semibold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
-    color: colors.primaryInk,
     textAlign: 'right',
   },
+  statusMuted: {
+    color: colors.textSecondary,
+  },
+  statusActive: {
+    color: colors.primaryInk,
+  },
+  noteRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.sm,
+  },
   note: {
+    flex: 1,
     fontFamily: fonts.medium,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,

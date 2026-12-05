@@ -159,9 +159,9 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   title: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.ink,
   },
   subtitle: {
@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.onlineWash,
   },
   metaChipValue: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.ink,

@@ -1,5 +1,8 @@
 import type { RegistrationDraftPayload } from '@/api/auth/registrationClient';
-import { mapVehicleTypeForApi } from '@/api/auth/registrationClient';
+import {
+  isBicycleVehicleType,
+  mapVehicleTypeForApi,
+} from '@/api/auth/registrationClient';
 
 export type RegistrationGapHref =
   | '/basic-details'
@@ -42,10 +45,9 @@ export function getRegistrationFieldGaps(
   if (!vehicleType) {
     gaps.push({ field: 'vehicle type', href: '/onboarding/documents' });
   } else if (
-    vehicleType !== 'bicycle' &&
+    !isBicycleVehicleType(vehicleType) &&
     !draft.vehicleRegistrationNumber.trim()
   ) {
-    // Live request log omitted VehicleRegistrationNumber when empty — required for motor vehicles.
     gaps.push({ field: 'vehicle registration number', href: '/onboarding/documents' });
   }
   if (options?.requireProfilePhoto && !options.hasProfilePhoto) {

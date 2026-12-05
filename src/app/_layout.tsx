@@ -90,6 +90,7 @@ export default function RootLayout() {
                               <Stack.Screen name="onboarding/documents" options={{ animation: 'slide_from_right' }} />
                               <Stack.Screen name="profile-upload" options={{ animation: 'slide_from_right' }} />
                               <Stack.Screen name="approval/status" options={{ animation: 'fade', gestureEnabled: false }} />
+                              <Stack.Screen name="approval/welcome" options={{ animation: 'fade', gestureEnabled: false }} />
                               <Stack.Screen name="duty/check-in" options={{ animation: 'fade', gestureEnabled: false }} />
                               <Stack.Screen name="dashboard" options={{ animation: 'fade', gestureEnabled: false }} />
                               <Stack.Screen name="orders/new" options={{ animation: 'slide_from_right' }} />

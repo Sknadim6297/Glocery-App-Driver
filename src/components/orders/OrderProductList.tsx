@@ -8,6 +8,7 @@ import { resolveLineUnitPriceLabel } from '@/orders/mockDeliveryServices';
 type OrderProductListProps = {
   items: DemoOrderLineItem[];
   paymentLabel: string;
+  paymentStatusLabel?: string | null;
   orderAmountLabel?: string | null;
 };
 
@@ -15,15 +16,18 @@ type OrderProductListProps = {
 export function OrderProductList({
   items,
   paymentLabel,
+  paymentStatusLabel,
   orderAmountLabel,
 }: OrderProductListProps) {
+  const paymentMeta = [paymentLabel, paymentStatusLabel?.trim() || null, orderAmountLabel || null]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <View style={styles.panel} testID="active-product-list">
       <View style={styles.header}>
         <Text style={styles.title}>Packed items</Text>
         <Text style={styles.meta} testID="active-payment-mode">
-          {paymentLabel}
-          {orderAmountLabel ? ` · ${orderAmountLabel}` : ''}
+          {paymentMeta}
         </Text>
       </View>
       {orderAmountLabel ? (

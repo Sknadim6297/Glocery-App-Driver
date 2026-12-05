@@ -179,6 +179,8 @@ export type AcceptResult =
         | 'expired'
         | 'api_failed';
       next: DemoOrdersSnapshot;
+      /** Live API failure message when reason is api_failed — never invent Success. */
+      message?: string;
     };
 
 export type ExpireResult =
@@ -191,6 +193,8 @@ export type DeclineResult =
       ok: false;
       reason: 'busy' | 'missing' | 'already_accepted' | 'api_failed';
       next: DemoOrdersSnapshot;
+      /** Live API failure message when reason is api_failed — never invent Success. */
+      message?: string;
     };
 
 export type AdvanceResult =

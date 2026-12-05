@@ -10,17 +10,33 @@
       "android": {
         "buildType": "apk",
         "withoutCredentials": true
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.supertrading.online",
+        "EXPO_PUBLIC_DRIVER_AUTH_TEST": "1"
       }
     },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.supertrading.online",
+        "EXPO_PUBLIC_LIVE_DRIVER_API": "1",
+        "EXPO_PUBLIC_DRIVER_AUTH_TEST": "1",
+        "EXPO_PUBLIC_UI_PREVIEW": "0"
       }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.supertrading.online",
+        "EXPO_PUBLIC_LIVE_DRIVER_API": "1",
+        "EXPO_PUBLIC_DRIVER_AUTH_TEST": "1",
+        "EXPO_PUBLIC_UI_PREVIEW": "0"
       }
     }
   },

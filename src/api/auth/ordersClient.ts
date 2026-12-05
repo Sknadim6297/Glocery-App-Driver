@@ -7,6 +7,9 @@
 import { resolveDriverEndpointPath } from '@/api/endpoints';
 import { driverHttpRequest } from '@/api/httpClient';
 import {
+  isDriverOrderAcceptSuccess,
+  isDriverOrderAlreadyAccepted,
+  isDriverOrderRejectSuccess,
   isDriverSuccessStatus,
   readDriverErrorCode,
   readDriverMessage,
@@ -93,6 +96,42 @@ function mapMutationResult<T>(result: DriverHttpResult): DriverAuthCallResult<T>
   };
 }
 
+function mapAcceptResult(
+  result: DriverHttpResult,
+): DriverAuthCallResult<Record<string, unknown>> {
+  const message = readDriverMessage(result.body);
+  const errorCode = readDriverErrorCode(result.body);
+  const accepted =
+    isDriverOrderAcceptSuccess(result.body, result.ok) ||
+    isDriverOrderAlreadyAccepted(result.body, result.status);
+  return {
+    ok: accepted,
+    status: result.status,
+    body: result.body,
+    data: accepted ? ((result.body as Record<string, unknown>) ?? null) : null,
+    message,
+    errorCode,
+    cancelled: result.cancelled,
+  };
+}
+
+function mapRejectResult(
+  result: DriverHttpResult,
+): DriverAuthCallResult<Record<string, unknown>> {
+  const message = readDriverMessage(result.body);
+  const errorCode = readDriverErrorCode(result.body);
+  const rejected = isDriverOrderRejectSuccess(result.body, result.ok);
+  return {
+    ok: rejected,
+    status: result.status,
+    body: result.body,
+    data: rejected ? ((result.body as Record<string, unknown>) ?? null) : null,
+    message,
+    errorCode,
+    cancelled: result.cancelled,
+  };
+}
+
 /** GET /api/driver/v1/orders/assignments */
 export async function fetchOrderAssignments(
   query?: DriverQueryParams,
@@ -144,7 +183,7 @@ export async function acceptDriverOrder(
     endpointId: 'orders.accept',
     signal: options?.signal,
   });
-  return mapMutationResult<Record<string, unknown>>(result);
+  return mapAcceptResult(result);
 }
 
 /** POST /api/driver/v1/orders/{orderId}/reject — Postman candidate body. */
@@ -164,7 +203,7 @@ export async function rejectDriverOrder(
     endpointId: 'orders.reject',
     signal: options?.signal,
   });
-  return mapMutationResult<Record<string, unknown>>(result);
+  return mapRejectResult(result);
 }
 
 /** POST /api/driver/v1/orders/{orderId}/stage — Postman candidate body. */

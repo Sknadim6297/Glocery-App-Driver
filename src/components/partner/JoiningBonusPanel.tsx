@@ -162,9 +162,9 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   title: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.ink,
   },
   statusPill: {
@@ -184,9 +184,9 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   totalValue: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.title.size,
-    lineHeight: typeScale.title.line,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.titleSm.size,
+    lineHeight: typeScale.titleSm.line,
     color: colors.ink,
   },
   heroMeta: {
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.softBackground,
   },
   metaChipValue: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.ink,
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   milestoneReward: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.caption.size,
     color: colors.ink,
     marginTop: 2,

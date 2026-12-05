@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { DemoHistoryEntry, DemoHistoryStatus } from '@/constants/dashboardDemo';
-import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
+import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 
 type HistoryOrder = {
   id: string;
@@ -242,9 +242,9 @@ const styles = StyleSheet.create({
   },
   summaryLeadValue: {
     fontFamily: fonts.bold,
-    fontSize: 32,
-    lineHeight: 38,
-    color: colors.brightYellow,
+    fontSize: typeScale.display.size,
+    lineHeight: typeScale.display.line,
+    color: colors.primary,
   },
   summarySide: {
     flex: 1,
@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
     marginBottom: space.xs,
   },
   groupTitle: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.text,
@@ -316,7 +316,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     gap: space.md,
-    ...shadow.card,
   },
   cardPressed: {
     opacity: 0.9,
@@ -334,12 +333,12 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   receiptBadge: {
-    width: 44,
-    height: 44,
+    width: control.touch,
+    height: control.touch,
     borderRadius: radii.sm,
-    backgroundColor: colors.softYellow,
+    backgroundColor: colors.softBackground,
     borderWidth: 1,
-    borderColor: 'rgba(228, 172, 9, 0.35)',
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -465,10 +464,10 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   totalValue: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.body.size,
     lineHeight: typeScale.body.line,
-    color: colors.primaryInk,
+    color: colors.text,
   },
   timeStamp: {
     fontFamily: fonts.medium,

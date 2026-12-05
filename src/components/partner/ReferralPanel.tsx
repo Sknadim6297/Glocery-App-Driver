@@ -201,9 +201,9 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   title: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
-    lineHeight: typeScale.heading.line,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.ink,
   },
   subtitle: {
@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   codeValue: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.heading.size,
     lineHeight: typeScale.heading.line,
     color: colors.ink,
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.onlineWash,
   },
   metaChipValue: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.ink,
@@ -302,8 +302,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   pendingValue: {
-    fontFamily: fonts.extrabold,
-    fontSize: typeScale.heading.size,
+    fontFamily: fonts.bold,
+    fontSize: typeScale.label.size,
+    lineHeight: typeScale.label.line,
     color: colors.ink,
   },
   pendingHint: {
@@ -344,7 +345,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 14,
     color: colors.primaryInk,
   },
@@ -366,7 +367,7 @@ const styles = StyleSheet.create({
   },
   inviteRight: { alignItems: 'flex-end', gap: 4 },
   inviteReward: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: typeScale.caption.size,
     color: colors.ink,
   },

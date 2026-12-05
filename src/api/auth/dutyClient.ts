@@ -1,11 +1,13 @@
 /**
  * Duty check-in / check-out clients.
- * Request body follows proposed Postman until live Success confirms fields.
+ * Live check-in Success (observed): HTTP 200 + `{ dutyStatus: "checked_in" }` — no Status field.
  */
 
 import { resolveDriverEndpointPath } from '@/api/endpoints';
 import { driverHttpRequest } from '@/api/httpClient';
 import {
+  isDriverDutyCheckInSuccess,
+  isDriverDutyCheckOutSuccess,
   isDriverSuccessStatus,
   readDriverErrorCode,
   readDriverMessage,
@@ -27,16 +29,24 @@ export type DutyCheckOutPayload = {
   lng?: number;
 };
 
-function mapResult<T>(result: DriverHttpResult): DriverAuthCallResult<T> {
+function mapDutyResult(
+  result: DriverHttpResult,
+  kind: 'check-in' | 'check-out' | 'attendance',
+): DriverAuthCallResult<Record<string, unknown>> {
   const message = readDriverMessage(result.body);
   const errorCode = readDriverErrorCode(result.body);
-  const envelopeOk = isDriverSuccessStatus(result.body);
+  const envelopeOk =
+    kind === 'check-in'
+      ? isDriverDutyCheckInSuccess(result.body, result.ok)
+      : kind === 'check-out'
+        ? isDriverDutyCheckOutSuccess(result.body, result.ok)
+        : isDriverSuccessStatus(result.body);
   const ok = result.ok && envelopeOk;
   return {
     ok,
     status: result.status,
     body: result.body,
-    data: ok ? ((result.body as T) ?? null) : null,
+    data: ok ? ((result.body as Record<string, unknown>) ?? null) : null,
     message,
     errorCode,
     cancelled: result.cancelled,
@@ -64,7 +74,7 @@ export async function checkInDriverDuty(
     endpointId: 'duty.checkIn',
     signal: options?.signal,
   });
-  return mapResult<Record<string, unknown>>(result);
+  return mapDutyResult(result, 'check-in');
 }
 
 /** POST /api/driver/v1/duty/check-out — authenticated. */
@@ -85,7 +95,7 @@ export async function checkOutDriverDuty(
     endpointId: 'duty.checkOut',
     signal: options?.signal,
   });
-  return mapResult<Record<string, unknown>>(result);
+  return mapDutyResult(result, 'check-out');
 }
 
 /**
@@ -104,5 +114,5 @@ export async function fetchDriverAttendance(
     endpointId: 'duty.attendance',
     signal: options?.signal,
   });
-  return mapResult(result);
+  return mapDutyResult(result, 'attendance');
 }

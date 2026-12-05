@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -19,7 +20,7 @@ import { sendDriverOtp } from '@/api/auth/driverAuthClient';
 import { isLiveDriverAuthEnabled } from '@/api/mode';
 import { FormInput } from '@/components/ui/FormInput';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
-import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
+import { colors, fonts, layout, radii, space, typeScale } from '@/constants/theme';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { blurActiveElement } from '@/utils/blurActiveElement';
 import { getIndiaMobileError, isValidIndiaMobile, sanitizeIndiaMobile } from '@/utils/phoneValidation';
@@ -109,15 +110,15 @@ export default function LoginScreen() {
             <Image
               source={heroImage}
               style={styles.heroImage}
-              contentFit="cover"
-              contentPosition={{ top: '12%', left: '50%' }}
+              contentFit="contain"
+              contentPosition="center"
               priority="high"
               loading="eager"
               accessible={false}
               importantForAccessibility="no"
             />
             <LinearGradient
-              colors={['rgba(11,18,32,0.2)', 'rgba(11,18,32,0.05)', 'rgba(251,246,235,0.96)']}
+              colors={['rgba(255,214,51,0.15)', 'rgba(255,214,51,0.05)', 'rgba(248,249,246,0.98)']}
               locations={[0, 0.55, 1]}
               style={StyleSheet.absoluteFill}
             />
@@ -129,7 +130,7 @@ export default function LoginScreen() {
                 onPress={goWelcome}
                 style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
                 testID="login-back">
-                <Text style={styles.backGlyph}>‹</Text>
+                <Feather name="chevron-left" size={22} color={colors.text} />
               </Pressable>
             </View>
           </View>
@@ -147,14 +148,14 @@ export default function LoginScreen() {
               minimumFontScale={0.8}
               maxFontSizeMultiplier={1.15}
               style={[styles.title, compact && styles.titleCompact]}>
-              What&apos;s your mobile number?
+              Mobile number
             </Text>
             <Text
-              numberOfLines={1}
+              numberOfLines={2}
               adjustsFontSizeToFit
               minimumFontScale={0.85}
               style={styles.supporting}>
-              Enter mobile number to proceed
+              Enter your 10-digit mobile number to continue
             </Text>
 
             <FormInput
@@ -206,7 +207,7 @@ const styles = StyleSheet.create({
   },
   hero: {
     width: '100%',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.primary,
     overflow: 'hidden',
   },
   heroImage: {
@@ -220,19 +221,12 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   backButton: {
-    width: control.touch,
-    height: control.touch,
-    borderRadius: control.touch / 2,
+    width: layout.touchTarget,
+    height: layout.touchTarget,
+    borderRadius: layout.touchTarget / 2,
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  backGlyph: {
-    fontFamily: fonts.medium,
-    fontSize: 30,
-    lineHeight: 34,
-    color: colors.text,
-    marginTop: -2,
   },
   sheet: {
     flexGrow: 1,
@@ -249,22 +243,24 @@ const styles = StyleSheet.create({
     fontSize: typeScale.caption.size,
     lineHeight: typeScale.caption.line,
     color: colors.primaryInk,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
   title: {
     fontFamily: fonts.bold,
-    fontSize: 30,
-    lineHeight: 36,
+    fontSize: typeScale.title.size,
+    lineHeight: typeScale.title.line,
     color: colors.text,
-    letterSpacing: -0.6,
+    letterSpacing: -0.3,
   },
   titleCompact: {
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: typeScale.titleSm.size,
+    lineHeight: typeScale.titleSm.line,
   },
   supporting: {
-    fontFamily: fonts.medium,
-    fontSize: 17,
-    lineHeight: 24,
+    fontFamily: fonts.regular,
+    fontSize: typeScale.body.size,
+    lineHeight: typeScale.body.line,
     color: colors.textSecondary,
     marginBottom: space.sm,
   },

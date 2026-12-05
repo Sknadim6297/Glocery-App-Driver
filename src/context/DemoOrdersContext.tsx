@@ -315,18 +315,54 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
           httpStatus: live.status,
           success: live.ok,
           body: live.body,
-          notes: ['live order accept'],
+          notes: [
+            'live order accept',
+            `pathOrderId=${orderId}`,
+            live.message ? `message=${live.message}` : 'message=omit',
+            live.errorCode ? `errorCode=${live.errorCode}` : 'errorCode=omit',
+          ],
         });
         if (!live.ok) {
           return {
             ok: false,
             reason: 'api_failed',
             next: stateRef.current,
+            message: live.message ?? live.errorCode ?? `Accept failed (${live.status})`,
           };
         }
 
-        const local = applyLocalAccept(orderId, checkedIn);
-        if (!local.ok) {
+        let local = applyLocalAccept(orderId, checkedIn);
+        if (!local.ok && local.reason === 'already_accepted') {
+          // Server + local already have the order — continue to detail + navigate.
+          local = { ok: true, next: local.next, navigateToActive: true };
+        } else if (!local.ok && local.reason === 'missing') {
+          // Assignments poll may have cleared the offer after server accept — seed then accept.
+          setState((prev) => {
+            const seed = {
+              id: orderId,
+              pickup: 'Assigned store',
+              pickupAddress: '',
+              dropoff: 'Delivery address pending',
+              payment: 'COD' as const,
+              itemCount: 0,
+              itemsSummary: 'Items from live assignment',
+              status: 'Assigned' as const,
+              storeAssigned: true,
+              assignedAt: Date.now(),
+            };
+            const withOffer = {
+              ...prev,
+              available: [...prev.available.filter((item) => item.id !== orderId), seed],
+              busyOrderId: null as string | null,
+              transitionLock: false,
+            };
+            local = acceptDemoOrder(withOffer, orderId, checkedIn);
+            return local.ok ? local.next : prev;
+          });
+          if (!local.ok) {
+            return local;
+          }
+        } else if (!local.ok) {
           return local;
         }
 
@@ -336,7 +372,7 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
           httpStatus: detail.status,
           success: detail.ok,
           body: detail.body,
-          notes: ['post-accept order detail'],
+          notes: ['post-accept order detail', `pathOrderId=${orderId}`],
         });
         if (detail.ok) {
           const patch = mapDriverOrderDetailToDeliveryPatch(detail.body);
@@ -344,7 +380,9 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
             setState((prev) => mergeRunningDeliveryPatch(prev, orderId, patch));
           }
         }
-        return local;
+        return local.ok
+          ? local
+          : { ok: true, next: stateRef.current, navigateToActive: true };
       } finally {
         mutationInFlightRef.current = false;
       }
@@ -382,6 +420,7 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
             ok: false,
             reason: 'api_failed',
             next: stateRef.current,
+            message: live.message ?? live.errorCode ?? `Reject failed (${live.status})`,
           };
         }
         return applyLocalDecline(orderId);
@@ -1659,6 +1698,16 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
     clearAssignmentTimer();
     setState((prev) => clearVisibleOffersOnCheckout(prev));
   }, [clearAssignmentTimer]);
+
+  // Poll live assignments while checked in — supports admin assignment without push.
+  useEffect(() => {
+    if (!liveAuth || !isCheckedIn || approvalStatus !== 'approved') return;
+    void refreshLiveAssignments();
+    const poll = setInterval(() => {
+      void refreshLiveAssignments();
+    }, 20_000);
+    return () => clearInterval(poll);
+  }, [approvalStatus, isCheckedIn, liveAuth, refreshLiveAssignments]);
 
   const resetOrdersSession = useCallback(() => {
     clearAssignmentTimer();

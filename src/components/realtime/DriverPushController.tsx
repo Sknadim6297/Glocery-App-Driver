@@ -11,19 +11,27 @@ import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { useIncomingOrderAlert } from '@/context/IncomingOrderAlertContext';
 import {
+  isExpoGoRemotePushUnavailable,
   mapPushPlatform,
   parseIncomingOrderPushData,
   shouldRegisterPushToken,
 } from '@/notifications/pushNotificationLogic';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+const expoGoPushBlocked = isExpoGoRemotePushUnavailable({
+  appOwnership: Constants.appOwnership,
+  executionEnvironment: Constants.executionEnvironment,
 });
+
+if (!expoGoPushBlocked) {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
+}
 
 function resolveProjectId(): string | null {
   const easId = Constants.easConfig?.projectId;
@@ -36,6 +44,7 @@ function resolveProjectId(): string | null {
 /**
  * Registers a real Expo push token after auth (live mode).
  * Routes incoming-order notification taps/receipts to /orders/request.
+ * No-ops in Expo Go (SDK 53+ Android throws on remote push APIs).
  * Never fabricates tokens or API Success.
  */
 export function DriverPushController() {
@@ -47,6 +56,7 @@ export function DriverPushController() {
 
   const liveAuth = isLiveDriverAuthEnabled();
   const canRegister =
+    !expoGoPushBlocked &&
     liveAuth &&
     sessionReady &&
     session.signedIn &&
@@ -60,6 +70,21 @@ export function DriverPushController() {
   }, [session.signedIn]);
 
   useEffect(() => {
+    if (expoGoPushBlocked) {
+      if (liveAuth && session.signedIn) {
+        captureContractShape({
+          endpoint: 'POST /api/driver/v1/devices/push-token',
+          httpStatus: 0,
+          success: false,
+          body: { note: 'expo_go_push_unavailable' },
+          notes: [
+            'Expo Go SDK 53+ — Android remote push removed; use a development build for push tokens. Order polling still works.',
+          ],
+        });
+      }
+      return;
+    }
+
     if (!canRegister) return;
     if (Platform.OS === 'web') return;
 
@@ -93,12 +118,25 @@ export function DriverPushController() {
         }
 
         if (Platform.OS === 'android') {
-          await Notifications.setNotificationChannelAsync('incoming-orders', {
-            name: 'Incoming orders',
-            // MAX = 5 (expo-notifications AndroidImportance); avoid namespace enum for lint.
-            importance: 5,
-            vibrationPattern: [0, 250, 250, 250],
-          });
+          try {
+            await Notifications.setNotificationChannelAsync('incoming-orders', {
+              name: 'Incoming orders',
+              // MAX = 5 (expo-notifications AndroidImportance); avoid namespace enum for lint.
+              importance: 5,
+              vibrationPattern: [0, 250, 250, 250],
+            });
+          } catch (error) {
+            captureContractShape({
+              endpoint: 'POST /api/driver/v1/devices/push-token',
+              httpStatus: 0,
+              success: false,
+              body: {
+                note: 'channel_setup_failed',
+                error: error instanceof Error ? error.message : String(error),
+              },
+              notes: ['Notification channel setup failed — continuing without channel'],
+            });
+          }
         }
 
         const projectId = resolveProjectId();
@@ -164,33 +202,55 @@ export function DriverPushController() {
 
     void register();
 
-    const tokenSub = Notifications.addPushTokenListener((event) => {
-      const next = event.data?.trim();
-      if (!next) return;
-      lastTokenRef.current = null;
-      void register();
-    });
+    let tokenSub: { remove: () => void } | null = null;
+    try {
+      tokenSub = Notifications.addPushTokenListener((event) => {
+        const next = event.data?.trim();
+        if (!next) return;
+        lastTokenRef.current = null;
+        void register();
+      });
+    } catch (error) {
+      captureContractShape({
+        endpoint: 'POST /api/driver/v1/devices/push-token',
+        httpStatus: 0,
+        success: false,
+        body: {
+          note: 'push_token_listener_unavailable',
+          error: error instanceof Error ? error.message : String(error),
+        },
+        notes: ['addPushTokenListener unavailable — registration still attempted once'],
+      });
+    }
 
     return () => {
       cancelled = true;
-      tokenSub.remove();
+      tokenSub?.remove();
     };
-  }, [canRegister]);
+  }, [canRegister, liveAuth, session.signedIn]);
 
   useEffect(() => {
-    const received = Notifications.addNotificationReceivedListener((notification) => {
-      const parsed = parseIncomingOrderPushData(notification.request.content.data);
-      if (!parsed.isIncomingOrderHint) return;
-      void handleRemoteIncomingOrder(parsed.orderId);
-    });
-    const response = Notifications.addNotificationResponseReceivedListener((event) => {
-      const parsed = parseIncomingOrderPushData(event.notification.request.content.data);
-      if (!parsed.isIncomingOrderHint && !parsed.orderId) return;
-      void handleRemoteIncomingOrder(parsed.orderId);
-    });
+    if (expoGoPushBlocked) return;
+
+    let received: { remove: () => void } | null = null;
+    let response: { remove: () => void } | null = null;
+    try {
+      received = Notifications.addNotificationReceivedListener((notification) => {
+        const parsed = parseIncomingOrderPushData(notification.request.content.data);
+        if (!parsed.isIncomingOrderHint) return;
+        void handleRemoteIncomingOrder(parsed.orderId);
+      });
+      response = Notifications.addNotificationResponseReceivedListener((event) => {
+        const parsed = parseIncomingOrderPushData(event.notification.request.content.data);
+        if (!parsed.isIncomingOrderHint && !parsed.orderId) return;
+        void handleRemoteIncomingOrder(parsed.orderId);
+      });
+    } catch {
+      // Local/foreground listeners unavailable in this runtime — assignment polling remains.
+    }
     return () => {
-      received.remove();
-      response.remove();
+      received?.remove();
+      response?.remove();
     };
   }, [handleRemoteIncomingOrder]);
 
