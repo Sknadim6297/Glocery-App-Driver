@@ -117,6 +117,10 @@ describe('driverEnvelope', () => {
     assert.equal(isDriverDutyCheckInSuccess(body, false), false);
     assert.equal(readDutyStatusFromBody(body), 'checked_in');
     assert.equal(isDriverDutyCheckInSuccess({ Status: 'Success' }, true), true);
+    assert.equal(
+      isDriverDutyCheckInSuccess({ Status: 'Success', dutyStatus: 'checked_out' }, true),
+      false,
+    );
     assert.equal(isDriverDutyCheckInSuccess({}, true), false);
     assert.equal(
       isDriverDutyCheckInSuccess({ Status: 'Failed', dutyStatus: 'checked_in' }, true),
@@ -129,6 +133,10 @@ describe('driverEnvelope', () => {
     assert.equal(isDriverDutyCheckOutSuccess(body, true), true);
     assert.equal(isDriverDutyCheckOutSuccess(body, false), false);
     assert.equal(isDriverDutyCheckOutSuccess({ dutyStatus: 'checked_in' }, true), false);
+    assert.equal(
+      isDriverDutyCheckOutSuccess({ Status: 'Success', dutyStatus: 'checked_in' }, true),
+      false,
+    );
     assert.equal(
       isDriverDutyCheckOutSuccess({ Status: 'Failed', dutyStatus: 'checked_out' }, true),
       false,

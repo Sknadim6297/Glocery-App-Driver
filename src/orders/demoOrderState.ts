@@ -19,6 +19,7 @@ import {
   type DeliveryStage,
   type ItemRejectionReason,
 } from '@/constants/dashboardDemo';
+import { LIVE_DRIVER_API_ENABLED } from '@/api/mode';
 import { INCOMING_ORDER_ALERT_MS } from '@/constants/incomingOrderAlert';
 import { formatPaise } from '@/finance/money';
 import { calculateOrderBill, resolveCollectDisplayLabel } from '@/orders/billPricing';
@@ -92,6 +93,22 @@ export type DemoOrdersSnapshot = {
   /** Blocks duplicate stage advancement taps */
   transitionLock: boolean;
 };
+
+export type AssignmentReference = {
+  assignmentId?: string;
+  assignmentVersion?: string;
+};
+
+function matchesAssignmentReference(
+  offer: DemoOrderRequest,
+  reference?: AssignmentReference,
+): boolean {
+  if (reference?.assignmentId) return offer.assignmentId === reference.assignmentId;
+  if (reference?.assignmentVersion) {
+    return offer.assignmentVersion === reference.assignmentVersion;
+  }
+  return true;
+}
 
 /** Derive compatibility activeDelivery from the authoritative running collection. */
 export function deriveActiveDelivery(
@@ -890,6 +907,9 @@ export function acceptDemoOrder(
   state: DemoOrdersSnapshot,
   orderId: string,
   checkedIn: boolean,
+  reference?: AssignmentReference,
+  allowPreviouslyAcceptedOrder = false,
+  includeDemoDetails = true,
 ): AcceptResult {
   if (!checkedIn) {
     return { ok: false, reason: 'not_checked_in', next: state };
@@ -897,13 +917,18 @@ export function acceptDemoOrder(
   if (state.busyOrderId != null || state.transitionLock) {
     return { ok: false, reason: 'busy', next: state };
   }
-  if (state.runningById[orderId] || state.acceptedIds.includes(orderId)) {
+  if (
+    state.runningById[orderId] ||
+    (!allowPreviouslyAcceptedOrder && state.acceptedIds.includes(orderId))
+  ) {
     return { ok: false, reason: 'already_accepted', next: state };
   }
   if (state.expiredIds.includes(orderId)) {
     return { ok: false, reason: 'expired', next: state };
   }
-  const order = state.available.find((item) => item.id === orderId);
+  const order = state.available.find(
+    (item) => item.id === orderId && matchesAssignmentReference(item, reference),
+  );
   if (!order) {
     return { ok: false, reason: 'missing', next: state };
   }
@@ -919,12 +944,16 @@ export function acceptDemoOrder(
     };
   }
 
-  const delivery = toActiveDeliveryFromRequest(order);
+  const delivery = toActiveDeliveryFromRequest(order, includeDemoDetails);
   const next = syncSnapshotDerivedFields({
     ...state,
     /** Remove only the accepted offer — leave unrelated offers intact. */
-    available: state.available.filter((item) => item.id !== orderId),
-    acceptedIds: [...state.acceptedIds, orderId],
+    available: state.available.filter(
+      (item) => item.id !== orderId || !matchesAssignmentReference(item, reference),
+    ),
+    acceptedIds: state.acceptedIds.includes(orderId)
+      ? state.acceptedIds
+      : [...state.acceptedIds, orderId],
     busyOrderId: orderId,
     runningById: {
       ...state.runningById,
@@ -975,7 +1004,11 @@ export function startAssignedDelivery(
  * Remove an available offer from the driver's queue (Accept/Decline flow).
  * Works for store-assigned demo orders — declined IDs stay excluded on refresh.
  */
-export function declineDemoOrder(state: DemoOrdersSnapshot, orderId: string): DeclineResult {
+export function declineDemoOrder(
+  state: DemoOrdersSnapshot,
+  orderId: string,
+  reference?: AssignmentReference,
+): DeclineResult {
   if (state.busyOrderId != null) {
     return { ok: false, reason: 'busy', next: state };
   }
@@ -985,15 +1018,21 @@ export function declineDemoOrder(state: DemoOrdersSnapshot, orderId: string): De
   if (state.expiredIds.includes(orderId)) {
     return { ok: false, reason: 'missing', next: state };
   }
-  const order = state.available.find((item) => item.id === orderId);
+  const order = state.available.find(
+    (item) => item.id === orderId && matchesAssignmentReference(item, reference),
+  );
   if (!order) {
     return { ok: false, reason: 'missing', next: state };
   }
 
   const next: DemoOrdersSnapshot = {
     ...state,
-    available: state.available.filter((item) => item.id !== orderId),
-    declinedIds: [...state.declinedIds, orderId],
+    available: state.available.filter(
+      (item) => item.id !== orderId || !matchesAssignmentReference(item, reference),
+    ),
+    declinedIds: state.declinedIds.includes(orderId)
+      ? state.declinedIds
+      : [...state.declinedIds, orderId],
     busyOrderId: null,
   };
 
@@ -1199,6 +1238,14 @@ export function completeActiveDelivery(
   if (state.transitionLock || state.busyOrderId != null) {
     return { ok: false, reason: 'busy', next: state };
   }
+  if (!active.payment) {
+    return {
+      ok: false,
+      reason: 'payment_mode_required',
+      next: state,
+      message: 'Payment type is unavailable for this order.',
+    };
+  }
 
   const readiness = evaluateDeliveryCompletionReadiness(active, {
     busy: false,
@@ -1347,8 +1394,8 @@ export function completeActiveDelivery(
           orderId: active.id,
           collectAmount: resolvedCollectLabel,
           driverPayout: active.payout,
-          storeName: active.pickup,
-          storeAddress: active.pickupAddress,
+          storeName: active.pickup ?? 'Unavailable',
+          storeAddress: active.pickupAddress ?? 'Unavailable',
         }
       : undefined;
 
@@ -1571,7 +1618,12 @@ export function completeReturnToStore(
 
   const historyEntry: DemoHistoryEntry = {
     id: active.id,
-    payment: active.payment === 'COD' ? 'Cash on delivery' : 'Online',
+    payment:
+      active.payment == null
+        ? 'Unavailable'
+        : active.payment === 'COD'
+          ? 'Cash on delivery'
+          : 'Online',
     total: active.payout ?? '—',
     status: 'returned',
     time: timeLabel,
@@ -1591,7 +1643,7 @@ export function completeReturnToStore(
       ? {
           orderId: active.id,
           amount: active.collectAmount,
-          storeName: active.pickup,
+          storeName: active.pickup ?? 'Unavailable',
           note: 'Cash recorded before return — pending reconciliation (not a settled collection).',
         }
       : undefined;
@@ -1631,7 +1683,12 @@ export function markDeliveryFailed(
 
   const historyEntry: DemoHistoryEntry = {
     id: active.id,
-    payment: active.payment === 'COD' ? 'Cash on delivery' : 'Online',
+    payment:
+      active.payment == null
+        ? 'Unavailable'
+        : active.payment === 'COD'
+          ? 'Cash on delivery'
+          : 'Online',
     total: active.payout ?? '—',
     status: 'failed',
     time: timeLabel,
@@ -1651,7 +1708,7 @@ export function markDeliveryFailed(
       ? {
           orderId: active.id,
           amount: active.collectAmount,
-          storeName: active.pickup,
+          storeName: active.pickup ?? 'Unavailable',
           note: 'Cash recorded before failed delivery — pending reconciliation.',
         }
       : undefined;
@@ -1835,11 +1892,21 @@ export function ensurePieceReviewDraft(
   if (active.stage !== 'arrived_customer') {
     return { ok: false, reason: 'not_at_customer', next: state };
   }
+  if (!active.payment) {
+    return {
+      ok: false,
+      reason: 'incomplete_draft',
+      next: state,
+      message: 'Payment type is unavailable for this order.',
+    };
+  }
 
   const items =
     active.items?.length
       ? active.items
-      : (getAssignedOrderDetails(orderId)?.items.map((item) => ({ ...item })) ?? []);
+      : LIVE_DRIVER_API_ENABLED
+        ? []
+        : (getAssignedOrderDetails(orderId)?.items.map((item) => ({ ...item })) ?? []);
   if (items.length === 0) {
     return { ok: false, reason: 'incomplete_draft', next: state };
   }
@@ -1880,6 +1947,14 @@ export function setPieceReviewItemQty(
   if (!ensured.ok) return ensured;
   state = ensured.next;
   const active = getRunningDelivery(state, orderId)!;
+  if (!active.payment) {
+    return {
+      ok: false,
+      reason: 'incomplete_draft',
+      next: state,
+      message: 'Payment type is unavailable for this order.',
+    };
+  }
   const items = active.items ?? [];
   const item = items.find((row) => row.id === itemId);
   if (!item) {
@@ -1920,6 +1995,14 @@ export function setPieceRejectionReason(
   if (!ensured.ok) return ensured;
   state = ensured.next;
   const active = getRunningDelivery(state, orderId)!;
+  if (!active.payment) {
+    return {
+      ok: false,
+      reason: 'incomplete_draft',
+      next: state,
+      message: 'Payment type is unavailable for this order.',
+    };
+  }
   const items = active.items ?? [];
   const item = items.find((row) => row.id === itemId);
   if (!item) {
@@ -1984,6 +2067,14 @@ export function confirmPieceReview(
   if (!ensured.ok) return ensured;
   state = ensured.next;
   const active = getRunningDelivery(state, orderId)!;
+  if (!active.payment) {
+    return {
+      ok: false,
+      reason: 'incomplete_draft',
+      next: state,
+      message: 'Payment type is unavailable for this order.',
+    };
+  }
   const items = active.items ?? [];
   const draft = active.pieceReviewDraft ?? {};
   const rejections = active.pieceRejectionDraft ?? {};
@@ -2078,6 +2169,14 @@ export function confirmCustomerPayment(
   }
   if (!active.pieceReviewConfirmed) {
     return { ok: false, reason: 'piece_review_required', next: state };
+  }
+  if (!active.payment) {
+    return {
+      ok: false,
+      reason: 'payment_mode_required',
+      next: state,
+      message: 'Payment type is unavailable for this order.',
+    };
   }
   if (active.customerPaymentConfirmed) {
     return { ok: false, reason: 'already_confirmed', next: state };

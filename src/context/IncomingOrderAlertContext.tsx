@@ -12,6 +12,7 @@ import {
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { isDriverOnboardingBypassEnabled } from '@/api/mode';
+import { getIncomingAssignmentKey } from '@/api/auth/mapDriverAssignments';
 import { addSessionTeardownListener } from '@/api/session/sessionTeardown';
 import { INCOMING_ORDER_ALERT_MS } from '@/constants/incomingOrderAlert';
 import { useAppSettings } from '@/context/AppSettingsContext';
@@ -25,7 +26,9 @@ import {
   type IncomingAlertOrder,
 } from '@/orders/incomingOrderAlertLogic';
 import { NewOrderRequestModal } from '@/components/orders/NewOrderRequestModal';
+import type { ParsedIncomingOrderPush } from '@/notifications/pushNotificationLogic';
 import { deliveryActiveHref } from '@/orders/runningOrderNav';
+import type { AssignmentReference } from '@/orders/demoOrderState';
 import { playIncomingOrderAlert, stopIncomingOrderAlert } from '@/utils/orderAlertSound';
 
 type IncomingOrderAlertContextValue = {
@@ -37,7 +40,7 @@ type IncomingOrderAlertContextValue = {
    * Push / remote assignment hint — refresh assignments then open request screen.
    * Never invents an order when the id is absent from the live/local queue.
    */
-  handleRemoteIncomingOrder: (orderId?: string | null) => Promise<boolean>;
+  handleRemoteIncomingOrder: (target?: RemoteIncomingTarget | null) => Promise<boolean>;
   activeRequestOrderId: string | null;
   requestPresentationKey: number;
   requestBusy: boolean;
@@ -46,12 +49,24 @@ type IncomingOrderAlertContextValue = {
   /** Live accept/reject failure message for the request screen. */
   requestActionError: string | null;
   /** Full-swipe Accept — returns false to snap the slider back. */
-  confirmAcceptRequest: (orderId: string) => boolean | Promise<boolean>;
+  confirmAcceptRequest: (orderId: string, assignment?: AssignmentReference) => boolean | Promise<boolean>;
   /** Full-swipe Reject — returns false to snap the slider back. */
-  confirmRejectRequest: (orderId: string) => boolean | Promise<boolean>;
+  confirmRejectRequest: (orderId: string, assignment?: AssignmentReference) => boolean | Promise<boolean>;
   /** Hardware back / dismiss without accepting or declining. */
   dismissRequestWithoutAction: () => void;
 };
+
+type RemoteIncomingTarget = Pick<
+  ParsedIncomingOrderPush,
+  'orderId' | 'assignmentId' | 'assignmentVersion'
+>;
+
+function matchesRemoteTarget(order: IncomingAlertOrder, target: RemoteIncomingTarget): boolean {
+  if (target.orderId && order.id !== target.orderId) return false;
+  if (target.assignmentId) return order.assignmentId === target.assignmentId;
+  if (target.assignmentVersion) return order.assignmentVersion === target.assignmentVersion;
+  return Boolean(target.orderId);
+}
 
 const IncomingOrderAlertContext = createContext<IncomingOrderAlertContextValue | null>(null);
 
@@ -99,7 +114,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   const currentRef = useRef<IncomingAlertOrder | null>(null);
   const availableRef = useRef(available);
   /** After push refresh: specific order id, or `'next'` for first pending. */
-  const pendingRemoteRef = useRef<string | 'next' | null>(null);
+  const pendingRemoteRef = useRef<RemoteIncomingTarget | 'next' | null>(null);
   const lastRoutedIdRef = useRef<string | null>(null);
   const exitInFlightRef = useRef(false);
 
@@ -138,7 +153,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
 
   const lookupSharedOrder = useCallback(
     (orderId: string): IncomingAlertOrder | null => {
-      const match = available.find((order) => order.id === orderId);
+      const match = available.find((order) => getIncomingAssignmentKey(order) === orderId);
       if (!match) return null;
       return { ...match, popupOnly: false };
     },
@@ -150,8 +165,9 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       // Already presenting this order — do not open a duplicate popup.
       if (
         sheetVisible &&
-        currentRef.current?.id === order.id &&
-        lastRoutedIdRef.current === order.id
+        currentRef.current != null &&
+        getIncomingAssignmentKey(currentRef.current) === getIncomingAssignmentKey(order) &&
+        lastRoutedIdRef.current === getIncomingAssignmentKey(order)
       ) {
         return;
       }
@@ -170,7 +186,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
         storeAssigned: isStoreAssigned ? true : order.storeAssigned,
         offerDeadlineAt: nextDeadline > 0 ? nextDeadline : undefined,
       };
-      lastRoutedIdRef.current = order.id;
+      lastRoutedIdRef.current = getIncomingAssignmentKey(order);
       setCurrent(presented);
       currentRef.current = presented;
       setDeadlineAt(nextDeadline);
@@ -235,7 +251,8 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       }
 
       setQueue((prev) => {
-        const next = prev.filter((id) => id !== order.id);
+        const key = getIncomingAssignmentKey(order);
+        const next = prev.filter((id) => id !== key);
         queueRef.current = next;
         return next;
       });
@@ -255,7 +272,10 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     const remaining = Math.max(0, deadlineAt - Date.now());
     const timer = setTimeout(() => {
       const latest = currentRef.current;
-      if (!latest || latest.id !== current.id) return;
+      if (
+        !latest ||
+        getIncomingAssignmentKey(latest) !== getIncomingAssignmentKey(current)
+      ) return;
       if (latest.storeAssigned || latest.status === 'Assigned') return;
       if (Date.now() < deadlineAt) return;
       handleOfferExpired(latest);
@@ -345,7 +365,11 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
 
   useEffect(() => {
     if (!current || isPopupOnlyOrder(current)) return;
-    if (available.some((order) => order.id === current.id)) return;
+    if (
+      available.some(
+        (order) => getIncomingAssignmentKey(order) === getIncomingAssignmentKey(current),
+      )
+    ) return;
     const timer = setTimeout(() => {
       runAfterExit(() => {
         advanceQueue();
@@ -370,10 +394,12 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   }, [available, current, dutyGateOk, presentOrder, sheetVisible]);
 
   const handleRemoteIncomingOrder = useCallback(
-    async (orderId?: string | null): Promise<boolean> => {
+    async (target?: RemoteIncomingTarget | null): Promise<boolean> => {
       if (!dutyGateOk) return false;
-      const targetId = typeof orderId === 'string' && orderId.trim() ? orderId.trim() : null;
-      pendingRemoteRef.current = targetId ?? 'next';
+      const hasTarget = Boolean(
+        target?.orderId || target?.assignmentId || target?.assignmentVersion,
+      );
+      pendingRemoteRef.current = hasTarget ? target! : 'next';
       await Promise.resolve(refresh(true));
       return true;
     },
@@ -392,7 +418,7 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     if (!pending || !dutyGateOk) return;
 
     if (pending !== 'next') {
-      const match = available.find((order) => order.id === pending);
+      const match = available.find((order) => matchesRemoteTarget(order, pending));
       if (match && !isPopupOnlyOrder({ ...match, popupOnly: false })) {
         pendingRemoteRef.current = null;
         presentOrder({ ...match, popupOnly: false }, sheetVisible ? 'replace' : 'push');
@@ -433,17 +459,18 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
     };
 
     setQueue((prev) => {
-      const next = prev.filter((id) => id !== testOrder.id);
+      const testKey = getIncomingAssignmentKey(testOrder);
+      const next = prev.filter((id) => id !== testKey);
       if (sameIdList(prev, next)) return prev;
       queueRef.current = next;
       return next;
     });
-    knownIdsRef.current.add(testOrder.id);
+    knownIdsRef.current.add(getIncomingAssignmentKey(testOrder));
     presentOrder(refreshed, sheetVisible ? 'replace' : 'push');
   }, [available, dutyGateOk, sheetVisible, presentOrder]);
 
   const confirmAcceptRequest = useCallback(
-    async (orderId: string): Promise<boolean> => {
+    async (orderId: string, assignment?: AssignmentReference): Promise<boolean> => {
       if (actionLocked) return false;
       if (!dutyGateOk) return false;
 
@@ -454,13 +481,20 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
         handleOfferExpired(card);
         return false;
       }
-      if (!available.some((order) => order.id === orderId)) return false;
+      if (
+        !available.some(
+          (order) => getIncomingAssignmentKey(order) === getIncomingAssignmentKey(card),
+        )
+      ) return false;
 
       setActionLocked(true);
       setRequestActionError(null);
       void stopIncomingOrderAlert();
 
-      const result = await Promise.resolve(accept(orderId, true));
+      const result = await Promise.resolve(accept(orderId, true, assignment ?? {
+        assignmentId: card.assignmentId,
+        assignmentVersion: card.assignmentVersion,
+      }));
       if (!result.ok) {
         setActionLocked(false);
         if (result.reason === 'expired') {
@@ -503,18 +537,25 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
   );
 
   const confirmRejectRequest = useCallback(
-    async (orderId: string): Promise<boolean> => {
+    async (orderId: string, assignment?: AssignmentReference): Promise<boolean> => {
       if (actionLocked) return false;
       const card = current;
       if (!card || card.id !== orderId) return false;
       if (isPopupOnlyOrder(card)) return false;
-      if (!available.some((order) => order.id === orderId)) return false;
+      if (
+        !available.some(
+          (order) => getIncomingAssignmentKey(order) === getIncomingAssignmentKey(card),
+        )
+      ) return false;
 
       setActionLocked(true);
       setRequestActionError(null);
       void stopIncomingOrderAlert();
 
-      const result = await Promise.resolve(decline(orderId));
+      const result = await Promise.resolve(decline(orderId, assignment ?? {
+        assignmentId: card.assignmentId,
+        assignmentVersion: card.assignmentVersion,
+      }));
       if (!result.ok) {
         setActionLocked(false);
         if (result.reason === 'api_failed') {
@@ -526,7 +567,8 @@ export function IncomingOrderAlertProvider({ children }: { children: ReactNode }
       }
 
       setQueue((prev) => {
-        const next = prev.filter((id) => id !== orderId);
+        const key = getIncomingAssignmentKey(card);
+        const next = prev.filter((id) => id !== key);
         queueRef.current = next;
         return next;
       });

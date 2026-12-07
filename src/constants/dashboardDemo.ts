@@ -23,7 +23,7 @@ export const MAX_PROOF_PHOTOS = 3;
 /** At least one proof photo required before confirming Proof of Delivery. */
 export const MIN_PROOF_PHOTOS = 1;
 
-export type DemoOrderStatus = 'Available' | 'Pending' | 'Assigned';
+export type DemoOrderStatus = 'Available' | 'Pending' | 'Assigned' | 'Offered';
 
 /** Local preview workflow stages — forward only. */
 export type DeliveryStage =
@@ -54,12 +54,19 @@ export const DELIVERY_STAGE_LABELS: Record<DeliveryStage, string> = {
 };
 
 export type DemoOrderRequest = {
+  /** OrderId used by order detail and mutation routes. */
   id: string;
+  /** Backend assignment identity, when supplied. Never derived from OrderId. */
+  assignmentId?: string;
+  /** Backend assignment revision, when supplied. Never locally generated. */
+  assignmentVersion?: string;
+  /** Raw status reported for the assignment, when supplied. */
+  assignmentStatus?: string;
   /** Pickup store / hub name */
-  pickup: string;
+  pickup?: string;
   /** Street-level pickup address (demo) */
-  pickupAddress: string;
-  dropoff: string;
+  pickupAddress?: string;
+  dropoff?: string;
   /** Present only when demo route estimate is provided */
   distance?: string;
   /** Explicitly labeled demo payout — not live earnings */
@@ -69,10 +76,11 @@ export type DemoOrderRequest = {
    * Never treat driver payout as this value.
    */
   collectAmount?: string;
+  orderTotal?: string;
   eta?: string;
-  payment: DemoPaymentType;
-  itemCount: number;
-  itemsSummary: string;
+  payment?: DemoPaymentType;
+  itemCount?: number;
+  itemsSummary?: string;
   status: DemoOrderStatus;
   /** Customer display name when provided by order data — never invent. */
   customerName?: string;
@@ -238,19 +246,26 @@ export type ReturnFlowState = {
 export type DemoActiveDelivery = {
   id: string;
   stage: DeliveryStage;
-  pickup: string;
-  pickupAddress: string;
-  dropoff: string;
+  pickup?: string;
+  pickupAddress?: string;
+  dropoff?: string;
   customerName?: string;
   distance?: string;
   payout?: string;
   collectAmount?: string;
+  orderTotal?: string;
   eta?: string;
-  payment: DemoPaymentType;
-  itemCount: number;
-  itemsSummary: string;
+  payment?: DemoPaymentType;
+  itemCount?: number;
+  itemsSummary?: string;
   storePhone?: string;
   customerPhone?: string;
+  /** Optional live-order details supplied by the backend. */
+  paymentStatus?: string;
+  landmark?: string;
+  deliveryInstructions?: string;
+  dropoffLatitude?: number;
+  dropoffLongitude?: number;
   /** Line items for piece review (F10) — from assigned fixtures. */
   items?: DemoOrderLineItem[];
   /** 4-digit store pickup box number (location aid only — never verifies pickup). */
@@ -512,8 +527,11 @@ export const DEMO_ORDER_REQUESTS: DemoOrderRequest[] = [
 ];
 
 /** Attach assigned fixture details when opening an active delivery. */
-export function toActiveDeliveryFromRequest(order: DemoOrderRequest): DemoActiveDelivery {
-  const details = getAssignedOrderDetails(order.id);
+export function toActiveDeliveryFromRequest(
+  order: DemoOrderRequest,
+  includeDemoDetails = true,
+): DemoActiveDelivery {
+  const details = includeDemoDetails ? getAssignedOrderDetails(order.id) : null;
   return {
     id: order.id,
     /**

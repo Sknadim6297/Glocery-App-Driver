@@ -12,8 +12,16 @@ import { AppState, type AppStateStatus } from 'react-native';
 
 import { addSessionTeardownListener } from '@/api/session/sessionTeardown';
 import { readDeviceGpsFix } from '@/location/readDeviceGpsFix';
-import { mapDriverAssignmentsToOffers } from '@/api/auth/mapDriverAssignments';
+import {
+  filterResolvedLiveAssignments,
+  getTargetAssignmentDiagnostics,
+  getDriverAssignmentIdentity,
+  mapDriverAssignmentsToOffers,
+  retainPresentUnidentifiedResolutions,
+  shouldApplyAssignmentFeedResponse,
+} from '@/api/auth/mapDriverAssignments';
 import { mapDriverOrderDetailToDeliveryPatch } from '@/api/auth/mapDriverOrderDetail';
+import type { DriverOrderDetailItem, DriverOrderDetailPatch } from '@/api/auth/mapDriverOrderDetail';
 import { buildPieceReviewItemsPayload } from '@/api/auth/mapPieceReviewPayload';
 import { mapDriverOrderHistory } from '@/api/auth/mapDriverOrderHistory';
 import {
@@ -37,7 +45,7 @@ import {
   type DriverOrderHistoryQuery,
 } from '@/api/auth/ordersClient';
 import { captureContractShape } from '@/api/auth/saveContractShape';
-import { isLiveDriverAuthEnabled } from '@/api/mode';
+import { isLiveDriverAuthEnabled, LIVE_DRIVER_API_ENABLED } from '@/api/mode';
 import { getIssuePolicy, getNextReturnStage } from '@/orders/failedDelivery';
 
 import type {
@@ -49,6 +57,7 @@ import type {
   DeliveryIssueReason,
   ItemRejectionReason,
 } from '@/constants/dashboardDemo';
+import type { DemoOrderLineItem } from '@/constants/assignedOrderDemo';
 import { DEMO_ASSIGNED_STORE } from '@/constants/dutyDemo';
 import { UI_PREVIEW_MODE } from '@/constants/preview';
 import { useCodLedger } from '@/context/CodLedgerContext';
@@ -99,6 +108,7 @@ import {
   confirmProofPhotos,
   recordActiveDeliveryProof,
   type AcceptResult,
+  type AssignmentReference,
   type AdvanceResult,
   type AdvanceReturnResult,
   type CompleteResult,
@@ -122,6 +132,7 @@ import {
 
 /** Postman candidate reject reason until the request UI collects a taxonomy. */
 const POSTMAN_CANDIDATE_REJECT_REASON = 'too_far';
+const TARGET_ASSIGNMENT_DIAGNOSTIC_ORDER_ID = 'A201B92CD5D9E467285';
 
 /** Same Mayapur candidate coords used by duty check-in while GPS contract is open. */
 
@@ -145,9 +156,15 @@ type DemoOrdersContextValue = {
    */
   activeDelivery: DemoActiveDelivery | null;
   history: DemoHistoryEntry[];
-  accept: (orderId: string, checkedIn: boolean) => AcceptResult | Promise<AcceptResult>;
+  orderDetailsById: Record<string, DriverOrderDetailLoadState>;
+  refreshOrderDetail: (orderId: string) => Promise<void>;
+  accept: (
+    orderId: string,
+    checkedIn: boolean,
+    assignment?: AssignmentReference,
+  ) => AcceptResult | Promise<AcceptResult>;
   selectOrder: (orderId: string) => boolean;
-  decline: (orderId: string) => DeclineResult | Promise<DeclineResult>;
+  decline: (orderId: string, assignment?: AssignmentReference) => DeclineResult | Promise<DeclineResult>;
   expire: (orderId: string) => ExpireResult;
   renewDeadline: (orderId: string) => void;
   advanceStage: (orderId?: string) => AdvanceResult | Promise<AdvanceResult>;
@@ -219,6 +236,12 @@ type DemoOrdersContextValue = {
   onDutyCheckOut: () => void;
 };
 
+export type DriverOrderDetailLoadState = {
+  status: 'idle' | 'loading' | 'loaded' | 'error';
+  details?: DriverOrderDetailPatch;
+  error?: string;
+};
+
 const DemoOrdersContext = createContext<DemoOrdersContextValue | null>(null);
 
 function formatNowLabel(): string {
@@ -233,6 +256,39 @@ function formatNowLabel(): string {
   }
 }
 
+function offerMatchesReference(
+  offer: DemoOrderRequest,
+  orderId: string,
+  reference?: AssignmentReference,
+): boolean {
+  if (offer.id !== orderId) return false;
+  if (reference?.assignmentId) return offer.assignmentId === reference.assignmentId;
+  if (reference?.assignmentVersion) return offer.assignmentVersion === reference.assignmentVersion;
+  return true;
+}
+
+function asDeliveryItems(
+  items: DriverOrderDetailItem[] | undefined,
+): DemoOrderLineItem[] | undefined {
+  if (!items?.length) return undefined;
+  const converted: DemoOrderLineItem[] = [];
+  for (const item of items) {
+    if (!item.name || item.qty == null) return undefined;
+    converted.push({
+      id: item.id,
+      name: item.name,
+      qty: item.qty,
+      consentedQty: item.consentedQty ?? item.qty,
+      category: item.category ?? 'Item',
+      unit: item.unit,
+      imageUrl: item.imageUrl,
+      unitPriceLabel: item.unitPriceLabel,
+      unitPricePaise: item.unitPricePaise,
+    });
+  }
+  return converted;
+}
+
 export function DemoOrdersProvider({ children }: { children: ReactNode }) {
   const liveAuth = isLiveDriverAuthEnabled();
   const [state, setState] = useState<DemoOrdersSnapshot>(() => {
@@ -242,12 +298,21 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
   });
   const [liveAssignmentsNote, setLiveAssignmentsNote] = useState<string | null>(null);
   const [liveHistoryNote, setLiveHistoryNote] = useState<string | null>(null);
+  const [orderDetailsById, setOrderDetailsById] = useState<
+    Record<string, DriverOrderDetailLoadState>
+  >({});
   const { recordCollection, recordDiscrepancy } = useCodLedger();
   const { isCheckedIn, approvalStatus } = useDemoDuty();
   const assignmentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isCheckedInRef = useRef(isCheckedIn);
   const stateRef = useRef(state);
   const mutationInFlightRef = useRef(false);
+  const assignmentRefreshSequenceRef = useRef(0);
+  const assignmentMutationVersionRef = useRef(0);
+  const detailRequestsInFlightRef = useRef(new Set<string>());
+  const resolvedAssignmentIdentitiesRef = useRef(new Set<string>());
+  const resolvedUnidentifiedOrderIdsRef = useRef(new Set<string>());
+  const assignmentDiagnosticFingerprintRef = useRef<string | null>(null);
 
   const clearAssignmentTimer = useCallback(() => {
     if (assignmentTimerRef.current != null) {
@@ -264,43 +329,143 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
     stateRef.current = state;
   }, [state]);
 
-  const applyLocalAccept = useCallback((orderId: string, checkedIn: boolean): AcceptResult => {
+  const applyLocalAccept = useCallback((
+    orderId: string,
+    checkedIn: boolean,
+    reference?: AssignmentReference,
+    fallbackOffer?: DemoOrderRequest,
+    allowPreviouslyAcceptedOrder = false,
+    includeDemoDetails = !LIVE_DRIVER_API_ENABLED,
+  ): AcceptResult => {
     let result: AcceptResult = {
       ok: false,
       reason: 'missing',
       next: createInitialDemoOrders(),
     };
     setState((prev) => {
-      result = acceptDemoOrder(prev, orderId, checkedIn);
-      return result.next;
+      const hasMatchingOffer = prev.available.some((offer) =>
+        offerMatchesReference(offer, orderId, reference),
+      );
+      const withFallback = !hasMatchingOffer && fallbackOffer
+        ? { ...prev, available: [...prev.available, fallbackOffer] }
+        : prev;
+      result = acceptDemoOrder(
+        withFallback,
+        orderId,
+        checkedIn,
+        reference,
+        allowPreviouslyAcceptedOrder,
+        includeDemoDetails,
+      );
+      return result.ok ? result.next : prev;
     });
     return result;
   }, []);
 
-  const applyLocalDecline = useCallback((orderId: string): DeclineResult => {
+  const refreshOrderDetail = useCallback(async (orderId: string): Promise<void> => {
+    if (!LIVE_DRIVER_API_ENABLED || detailRequestsInFlightRef.current.has(orderId)) return;
+    detailRequestsInFlightRef.current.add(orderId);
+    setOrderDetailsById((prev) => ({
+      ...prev,
+      [orderId]: { ...prev[orderId], status: 'loading', error: undefined },
+    }));
+
+    try {
+      const detail = await fetchOrderDetail(orderId);
+      captureContractShape({
+        endpoint: `GET /api/driver/v1/orders/${orderId}`,
+        httpStatus: detail.status,
+        success: detail.ok,
+        body: detail.body,
+        notes: ['post-accept order detail', `pathOrderId=${orderId}`],
+      });
+      if (!detail.ok) {
+        throw new Error(detail.message ?? detail.errorCode ?? `Order details failed (${detail.status})`);
+      }
+
+      const patch = mapDriverOrderDetailToDeliveryPatch(detail.body);
+      if (!patch) {
+        throw new Error('The order details response contained no usable order fields.');
+      }
+
+      setOrderDetailsById((prev) => ({
+        ...prev,
+        [orderId]: { status: 'loaded', details: patch },
+      }));
+
+      const { items: apiItems, ...fields } = patch;
+      const items = asDeliveryItems(apiItems);
+      const deliveryPatch: Partial<DemoActiveDelivery> = { ...fields };
+      if (items) deliveryPatch.items = items;
+      setState((prev) => mergeRunningDeliveryPatch(prev, orderId, deliveryPatch));
+    } catch (error) {
+      const message =
+        error instanceof Error && error.message.trim()
+          ? error.message
+          : 'Unable to load order details. Check your connection and retry.';
+      setOrderDetailsById((prev) => ({
+        ...prev,
+        [orderId]: { ...prev[orderId], status: 'error', error: message },
+      }));
+    } finally {
+      detailRequestsInFlightRef.current.delete(orderId);
+    }
+  }, []);
+
+  const applyLocalDecline = useCallback((
+    orderId: string,
+    reference?: AssignmentReference,
+    fallbackOffer?: DemoOrderRequest,
+  ): DeclineResult => {
     let result: DeclineResult = {
       ok: false,
       reason: 'missing',
       next: createInitialDemoOrders(),
     };
     setState((prev) => {
-      result = declineDemoOrder(prev, orderId);
-      return result.next;
+      const hasMatchingOffer = prev.available.some((offer) =>
+        offerMatchesReference(offer, orderId, reference),
+      );
+      const withFallback = !hasMatchingOffer && fallbackOffer
+        ? { ...prev, available: [...prev.available, fallbackOffer] }
+        : prev;
+      result = declineDemoOrder(withFallback, orderId, reference);
+      return result.ok ? result.next : prev;
     });
     return result;
   }, []);
 
   const accept = useCallback(
-    async (orderId: string, checkedIn: boolean): Promise<AcceptResult> => {
+    async (
+      orderId: string,
+      checkedIn: boolean,
+      assignment?: AssignmentReference,
+    ): Promise<AcceptResult> => {
       const snapshot = stateRef.current;
+      const selectedOffer = snapshot.available.find((offer) =>
+        offerMatchesReference(offer, orderId, assignment),
+      );
+      const reference = assignment ?? (selectedOffer
+        ? {
+            assignmentId: selectedOffer.assignmentId,
+            assignmentVersion: selectedOffer.assignmentVersion,
+          }
+        : undefined);
       if (mutationInFlightRef.current) {
         return { ok: false, reason: 'busy', next: snapshot };
       }
 
-      const callLiveAccept = liveAuth && approvalStatus === 'approved';
-      if (!callLiveAccept) {
+      if (!LIVE_DRIVER_API_ENABLED) {
         // Bypass / demo: local UI only — never report live Success.
         return applyLocalAccept(orderId, checkedIn);
+      }
+      if (approvalStatus !== 'approved') {
+        return {
+          ok: false,
+          reason: 'api_failed',
+          next: snapshot,
+          message: 'A live approved driver session is required to accept this order.',
+        };
       }
 
       mutationInFlightRef.current = true;
@@ -331,55 +496,30 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
           };
         }
 
-        let local = applyLocalAccept(orderId, checkedIn);
+        const identity = selectedOffer ? getDriverAssignmentIdentity(selectedOffer) : null;
+        if (identity) {
+          resolvedAssignmentIdentitiesRef.current.add(identity);
+        } else {
+          resolvedUnidentifiedOrderIdsRef.current.add(orderId);
+        }
+        assignmentMutationVersionRef.current += 1;
+
+        let local = applyLocalAccept(
+          orderId,
+          checkedIn,
+          reference,
+          selectedOffer,
+          true,
+          false,
+        );
         if (!local.ok && local.reason === 'already_accepted') {
           // Server + local already have the order — continue to detail + navigate.
           local = { ok: true, next: local.next, navigateToActive: true };
-        } else if (!local.ok && local.reason === 'missing') {
-          // Assignments poll may have cleared the offer after server accept — seed then accept.
-          setState((prev) => {
-            const seed = {
-              id: orderId,
-              pickup: 'Assigned store',
-              pickupAddress: '',
-              dropoff: 'Delivery address pending',
-              payment: 'COD' as const,
-              itemCount: 0,
-              itemsSummary: 'Items from live assignment',
-              status: 'Assigned' as const,
-              storeAssigned: true,
-              assignedAt: Date.now(),
-            };
-            const withOffer = {
-              ...prev,
-              available: [...prev.available.filter((item) => item.id !== orderId), seed],
-              busyOrderId: null as string | null,
-              transitionLock: false,
-            };
-            local = acceptDemoOrder(withOffer, orderId, checkedIn);
-            return local.ok ? local.next : prev;
-          });
-          if (!local.ok) {
-            return local;
-          }
         } else if (!local.ok) {
           return local;
         }
 
-        const detail = await fetchOrderDetail(orderId);
-        captureContractShape({
-          endpoint: `GET /api/driver/v1/orders/${orderId}`,
-          httpStatus: detail.status,
-          success: detail.ok,
-          body: detail.body,
-          notes: ['post-accept order detail', `pathOrderId=${orderId}`],
-        });
-        if (detail.ok) {
-          const patch = mapDriverOrderDetailToDeliveryPatch(detail.body);
-          if (patch) {
-            setState((prev) => mergeRunningDeliveryPatch(prev, orderId, patch));
-          }
-        }
+        void refreshOrderDetail(orderId);
         return local.ok
           ? local
           : { ok: true, next: stateRef.current, navigateToActive: true };
@@ -387,12 +527,21 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
         mutationInFlightRef.current = false;
       }
     },
-    [applyLocalAccept, approvalStatus, liveAuth],
+    [applyLocalAccept, approvalStatus, refreshOrderDetail],
   );
 
   const decline = useCallback(
-    async (orderId: string): Promise<DeclineResult> => {
+    async (orderId: string, assignment?: AssignmentReference): Promise<DeclineResult> => {
       const snapshot = stateRef.current;
+      const selectedOffer = snapshot.available.find((offer) =>
+        offerMatchesReference(offer, orderId, assignment),
+      );
+      const reference = assignment ?? (selectedOffer
+        ? {
+            assignmentId: selectedOffer.assignmentId,
+            assignmentVersion: selectedOffer.assignmentVersion,
+          }
+        : undefined);
       if (mutationInFlightRef.current) {
         return { ok: false, reason: 'busy', next: snapshot };
       }
@@ -423,7 +572,14 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
             message: live.message ?? live.errorCode ?? `Reject failed (${live.status})`,
           };
         }
-        return applyLocalDecline(orderId);
+        const identity = selectedOffer ? getDriverAssignmentIdentity(selectedOffer) : null;
+        if (identity) {
+          resolvedAssignmentIdentitiesRef.current.add(identity);
+        } else {
+          resolvedUnidentifiedOrderIdsRef.current.add(orderId);
+        }
+        assignmentMutationVersionRef.current += 1;
+        return applyLocalDecline(orderId, reference, selectedOffer);
       } finally {
         mutationInFlightRef.current = false;
       }
@@ -618,9 +774,17 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
         return { ok: false, reason: 'busy', next: snapshot, simulation: 'live_api' };
       }
 
-      const callLive = liveAuth && approvalStatus === 'approved';
-      if (!callLive) {
+      if (!LIVE_DRIVER_API_ENABLED) {
         return applyLocalVerifyBag(orderId, qrPayload);
+      }
+      if (approvalStatus !== 'approved') {
+        return {
+          ok: false,
+          reason: 'api_failed',
+          next: snapshot,
+          simulation: 'live_api',
+          message: 'A live approved driver session is required to verify pickup.',
+        };
       }
 
       const delivery = snapshot.runningById[orderId];
@@ -683,7 +847,7 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
         mutationInFlightRef.current = false;
       }
     },
-    [applyLocalVerifyBag, approvalStatus, liveAuth],
+    [applyLocalVerifyBag, approvalStatus],
   );
 
   const verifyAllBagsPreview = useCallback(() => {
@@ -1637,7 +1801,17 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
   );
 
   const refreshLiveAssignments = useCallback(async () => {
+    const requestSequence = ++assignmentRefreshSequenceRef.current;
+    const mutationVersion = assignmentMutationVersionRef.current;
     const result = await fetchOrderAssignments();
+    if (!shouldApplyAssignmentFeedResponse({
+      requestSequence,
+      latestRequestSequence: assignmentRefreshSequenceRef.current,
+      mutationVersionAtRequest: mutationVersion,
+      currentMutationVersion: assignmentMutationVersionRef.current,
+    })) {
+      return;
+    }
     captureContractShape({
       endpoint: 'GET /api/driver/v1/orders/assignments',
       httpStatus: result.status,
@@ -1649,19 +1823,44 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
       setLiveAssignmentsNote(
         `Assignments unavailable (${result.message ?? result.errorCode ?? result.status}).`,
       );
-      setState((prev) => ({ ...prev, available: [] }));
       return;
     }
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      const diagnostic = {
+        httpStatus: result.status,
+        targetOrderIdSuffix: TARGET_ASSIGNMENT_DIAGNOSTIC_ORDER_ID.slice(-6),
+        assignments: getTargetAssignmentDiagnostics(
+          result.body,
+          TARGET_ASSIGNMENT_DIAGNOSTIC_ORDER_ID,
+        ),
+      };
+      const fingerprint = JSON.stringify(diagnostic);
+      if (assignmentDiagnosticFingerprintRef.current !== fingerprint) {
+        assignmentDiagnosticFingerprintRef.current = fingerprint;
+        console.info('[driver-assignment-diagnostic]', {
+          ...diagnostic,
+          targetOrderPresent: diagnostic.assignments.length > 0,
+        });
+      }
+    }
     const offers = mapDriverAssignmentsToOffers(result.body);
+    resolvedUnidentifiedOrderIdsRef.current = retainPresentUnidentifiedResolutions(
+      resolvedUnidentifiedOrderIdsRef.current,
+      offers,
+    );
+    const visibleOffers = filterResolvedLiveAssignments(
+      offers,
+      resolvedAssignmentIdentitiesRef.current,
+      resolvedUnidentifiedOrderIdsRef.current,
+    );
     setLiveAssignmentsNote(
-      offers.length > 0
-        ? `Live assignments: ${offers.length} order(s).`
+      visibleOffers.length > 0
+        ? `Live assignments: ${visibleOffers.length} order(s).`
         : 'Live assignments: empty list (none assigned to this driver).',
     );
     setState((prev) => ({
       ...prev,
-      available: offers,
-      busyOrderId: null,
+      available: visibleOffers,
     }));
   }, []);
 
@@ -1702,7 +1901,7 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
   // Poll live assignments while checked in — supports admin assignment without push.
   useEffect(() => {
     if (!liveAuth || !isCheckedIn || approvalStatus !== 'approved') return;
-    void refreshLiveAssignments();
+    void Promise.resolve().then(refreshLiveAssignments);
     const poll = setInterval(() => {
       void refreshLiveAssignments();
     }, 20_000);
@@ -1712,8 +1911,14 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
   const resetOrdersSession = useCallback(() => {
     clearAssignmentTimer();
     mutationInFlightRef.current = false;
+    detailRequestsInFlightRef.current.clear();
+    assignmentRefreshSequenceRef.current += 1;
+    assignmentMutationVersionRef.current += 1;
+    resolvedAssignmentIdentitiesRef.current.clear();
+    resolvedUnidentifiedOrderIdsRef.current.clear();
     setLiveAssignmentsNote(null);
     setLiveHistoryNote(null);
+    setOrderDetailsById({});
     const boot = createInitialDemoOrders();
     setState(liveAuth ? { ...boot, history: [] } : boot);
   }, [clearAssignmentTimer, liveAuth]);
@@ -1742,6 +1947,8 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
       runningCount: countRunningOrders(state),
       activeDelivery: state.activeDelivery,
       history: state.history,
+      orderDetailsById,
+      refreshOrderDetail,
       accept,
       selectOrder,
       decline,
@@ -1779,6 +1986,8 @@ export function DemoOrdersProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
+      orderDetailsById,
+      refreshOrderDetail,
       liveAssignmentsNote,
       liveHistoryNote,
       accept,

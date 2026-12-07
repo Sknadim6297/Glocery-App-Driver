@@ -1,7 +1,6 @@
 import { router, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-  Alert,
   BackHandler,
   Pressable,
   ScrollView,
@@ -57,6 +56,7 @@ export function DriverSidebar() {
     checkInTime,
     isCheckedIn,
     isApproved,
+    markLiveCheckedOut,
     checkOut,
     releaseDutyBusy,
     assignedStore,
@@ -70,6 +70,8 @@ export function DriverSidebar() {
   const liveAuth = isLiveDriverAuthEnabled();
   const [logoutVisible, setLogoutVisible] = useState(false);
   const [checkoutVisible, setCheckoutVisible] = useState(false);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   const drawerWidth = getDrawerWidth(screenWidth);
   const progress = useSharedValue(0);
@@ -106,6 +108,7 @@ export function DriverSidebar() {
     if (item.isDutyAction) {
       closeDrawer();
       if (isCheckedIn) {
+        setCheckoutError(null);
         setCheckoutVisible(true);
         return;
       }
@@ -139,46 +142,76 @@ export function DriverSidebar() {
   }
 
   function onConfirmCheckout(acknowledgePendingCod: boolean) {
-    void (async () => {
-      // Block checkout while any running order remains (including return-pending).
-      if (liveAuth && isApproved) {
-        const gps = await readDeviceGpsFix();
-        if (!gps.ok) {
-          // Do not fabricate coordinates — abort live checkout until GPS is available.
-          Alert.alert('Location required', gps.message);
-          releaseDutyBusy();
-          return;
-        }
-        const live = await checkOutDriverDuty({
-          lat: gps.fix.lat,
-          lng: gps.fix.lng,
-        });
-        captureContractShape({
-          endpoint: 'POST /api/driver/v1/duty/check-out',
-          httpStatus: live.status,
-          success: live.ok,
-          body: live.body,
-          notes: ['sidebar checkout', 'real device GPS'],
-        });
-        if (!live.ok) {
-          releaseDutyBusy();
-          return;
-        }
-      }
+    if (checkoutLoading) return;
+    if (runningCount > 0) {
+      setCheckoutError(
+        `Finish or hand over ${runningCount === 1 ? 'the active delivery' : 'all active deliveries'} before checking out.`,
+      );
+      return;
+    }
+    if (liveAuth && !isApproved) {
+      setCheckoutError('Your account is not approved to check out through the live duty service.');
+      return;
+    }
 
-      const result = checkOut(runningCount > 0, undefined, {
-        hasOutstandingCod,
-        requireSettledCodBeforeCheckout,
-        acknowledgePendingCod,
-      });
-      if (!result.ok) {
+    setCheckoutLoading(true);
+    setCheckoutError(null);
+    void (async () => {
+      try {
+        if (liveAuth) {
+          const gps = await readDeviceGpsFix();
+          if (!gps.ok) {
+            setCheckoutError(gps.message);
+            return;
+          }
+          const live = await checkOutDriverDuty({
+            lat: gps.fix.lat,
+            lng: gps.fix.lng,
+          });
+          captureContractShape({
+            endpoint: 'POST /api/driver/v1/duty/check-out',
+            httpStatus: live.status,
+            success: live.ok,
+            body: live.body,
+            notes: ['sidebar checkout', 'real device GPS'],
+          });
+          if (!live.ok) {
+            setCheckoutError(
+              live.message ?? live.errorCode ?? `Checkout failed (${live.status}). Please try again.`,
+            );
+            return;
+          }
+          markLiveCheckedOut();
+        } else {
+          const result = checkOut(false, undefined, {
+            hasOutstandingCod,
+            requireSettledCodBeforeCheckout,
+            acknowledgePendingCod,
+          });
+          if (!result.ok) {
+            setCheckoutError(
+              result.reason === 'cod_settlement_required' || result.reason === 'cod_ack_required'
+                ? (result.message ?? 'Resolve the pending COD requirement before checking out.')
+                : result.reason === 'not_checked_in'
+                  ? 'You are already checked out. Refresh your duty status and try again.'
+                  : 'Checkout could not be completed. Please try again.',
+            );
+            return;
+          }
+        }
+        onDutyCheckOut();
         releaseDutyBusy();
-        return;
+        setCheckoutVisible(false);
+        router.replace('/duty/check-in');
+      } catch (error) {
+        setCheckoutError(
+          error instanceof Error && error.message
+            ? error.message
+            : 'Checkout failed unexpectedly. Please try again.',
+        );
+      } finally {
+        setCheckoutLoading(false);
       }
-      onDutyCheckOut();
-      releaseDutyBusy();
-      setCheckoutVisible(false);
-      router.replace('/duty/check-in');
     })();
   }
 
@@ -259,10 +292,16 @@ export function DriverSidebar() {
         visible={checkoutVisible}
         checkInTime={checkInTime}
         blockedByActiveDelivery={runningCount > 0}
+        activeDeliveryCount={runningCount}
         blockedByCodSettlement={hasOutstandingCod && requireSettledCodBeforeCheckout}
         hasOutstandingCod={hasOutstandingCod}
         pendingCodLabel={pendingSettlementLabel}
-        onCancel={() => setCheckoutVisible(false)}
+        loading={checkoutLoading}
+        error={checkoutError}
+        onCancel={() => {
+          setCheckoutError(null);
+          setCheckoutVisible(false);
+        }}
         onConfirm={onConfirmCheckout}
       />
     </>

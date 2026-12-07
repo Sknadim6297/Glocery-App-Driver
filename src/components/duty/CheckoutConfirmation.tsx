@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 
@@ -9,9 +9,12 @@ type CheckoutConfirmationProps = {
   blockedByActiveDelivery: boolean;
   /** Strict policy — must settle COD first. */
   blockedByCodSettlement?: boolean;
+  activeDeliveryCount?: number;
   /** Soft policy — show ack for outstanding COD. */
   hasOutstandingCod?: boolean;
   pendingCodLabel?: string;
+  loading?: boolean;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: (acknowledgePendingCod: boolean) => void;
 };
@@ -21,8 +24,11 @@ export function CheckoutConfirmation({
   checkInTime,
   blockedByActiveDelivery,
   blockedByCodSettlement = false,
+  activeDeliveryCount = 0,
   hasOutstandingCod = false,
   pendingCodLabel,
+  loading = false,
+  error,
   onCancel,
   onConfirm,
 }: CheckoutConfirmationProps) {
@@ -49,16 +55,23 @@ export function CheckoutConfirmation({
           </Text>
           <Text style={styles.body}>
             {blockedByActiveDelivery
-              ? 'You still have an active delivery or an unfinished return to store. Complete or hand over every open assignment before checking out.'
+              ? `You still have ${activeDeliveryCount || 'an'} unfinished ${activeDeliveryCount === 1 ? 'delivery' : activeDeliveryCount > 1 ? 'deliveries or returns' : 'delivery or return'}. Complete or hand over every open assignment before checking out.`
               : blockedByCodSettlement
                 ? 'Pending COD cash must be settled with the store before check out under the current store policy.'
                 : `Checking out ends today’s store duty${checkInTime ? ` (started at ${checkInTime})` : ''}. You will stop receiving new order offers.`}
           </Text>
 
+          {error ? (
+            <Text style={styles.error} accessibilityRole="alert" testID="checkout-error">
+              {error}
+            </Text>
+          ) : null}
+
           {needsCodAck ? (
             <Pressable
               accessibilityRole="checkbox"
               accessibilityState={{ checked: ackCod }}
+              disabled={loading}
               onPress={() => setAckCod((prev) => !prev)}
               style={styles.ackRow}
               testID="checkout-cod-ack">
@@ -77,6 +90,7 @@ export function CheckoutConfirmation({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Cancel check out"
+              disabled={loading}
               onPress={onCancel}
               style={({ pressed }) => [styles.btn, styles.btnGhost, pressed && styles.pressed]}
               testID="checkout-cancel">
@@ -85,17 +99,25 @@ export function CheckoutConfirmation({
             {!hardBlocked ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Confirm check out"
-                disabled={needsCodAck && !ackCod}
+                accessibilityLabel={loading ? 'Checking out' : 'Confirm check out'}
+                accessibilityState={{ disabled: loading || (needsCodAck && !ackCod), busy: loading }}
+                disabled={loading || (needsCodAck && !ackCod)}
                 onPress={() => onConfirm(ackCod)}
                 style={({ pressed }) => [
                   styles.btn,
                   styles.btnDanger,
-                  needsCodAck && !ackCod && styles.btnDisabled,
-                  pressed && !(needsCodAck && !ackCod) && styles.pressed,
+                  (loading || (needsCodAck && !ackCod)) && styles.btnDisabled,
+                  pressed && !loading && !(needsCodAck && !ackCod) && styles.pressed,
                 ]}
                 testID="checkout-confirm">
-                <Text style={styles.btnDangerText}>Check Out</Text>
+                {loading ? (
+                  <View style={styles.loadingRow}>
+                    <ActivityIndicator color={colors.white} size="small" />
+                    <Text style={styles.btnDangerText}>Checking out</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.btnDangerText}>Check Out</Text>
+                )}
               </Pressable>
             ) : null}
           </View>
@@ -133,6 +155,18 @@ const styles = StyleSheet.create({
     fontSize: typeScale.body.size,
     lineHeight: typeScale.body.line,
     color: colors.textSecondary,
+  },
+  error: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size,
+    lineHeight: typeScale.caption.line,
+    color: colors.danger,
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
   },
   ackRow: {
     flexDirection: 'row',

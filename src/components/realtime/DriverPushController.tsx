@@ -238,12 +238,20 @@ export function DriverPushController() {
       received = Notifications.addNotificationReceivedListener((notification) => {
         const parsed = parseIncomingOrderPushData(notification.request.content.data);
         if (!parsed.isIncomingOrderHint) return;
-        void handleRemoteIncomingOrder(parsed.orderId);
+        void handleRemoteIncomingOrder({
+          orderId: parsed.orderId,
+          assignmentId: parsed.assignmentId,
+          assignmentVersion: parsed.assignmentVersion,
+        });
       });
       response = Notifications.addNotificationResponseReceivedListener((event) => {
         const parsed = parseIncomingOrderPushData(event.notification.request.content.data);
-        if (!parsed.isIncomingOrderHint && !parsed.orderId) return;
-        void handleRemoteIncomingOrder(parsed.orderId);
+        if (!parsed.isIncomingOrderHint) return;
+        void handleRemoteIncomingOrder({
+          orderId: parsed.orderId,
+          assignmentId: parsed.assignmentId,
+          assignmentVersion: parsed.assignmentVersion,
+        });
       });
     } catch {
       // Local/foreground listeners unavailable in this runtime — assignment polling remains.

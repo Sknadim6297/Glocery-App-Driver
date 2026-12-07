@@ -393,7 +393,7 @@ async function appendRegistrationBinaryFile(
   const needsExpoFile = reactNativeBlobRejectsBinaryParts();
   if (needsExpoFile) {
     try {
-      const { Directory, File, Paths } = await import('expo-file-system');
+      const { Directory, Paths } = await import('expo-file-system');
       if (!Paths?.cache) {
         throw new Error('expo-file-system Paths.cache is unavailable.');
       }

@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { Redirect, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,9 +34,9 @@ export default function ApprovalWelcomeScreen() {
   const [driverId, setDriverId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [alreadySeen, setAlreadySeen] = useState(false);
-  const scale = useRef(new Animated.Value(0.72)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
-  const checkScale = useRef(new Animated.Value(0)).current;
+  const [scale] = useState(() => new Animated.Value(0.72));
+  const [opacity] = useState(() => new Animated.Value(0));
+  const [checkScale] = useState(() => new Animated.Value(0));
 
   const gate = resolveAccessRedirect({
     signedIn: session.signedIn,

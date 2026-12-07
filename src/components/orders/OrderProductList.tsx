@@ -1,15 +1,24 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ProductThumb } from '@/components/orders/ProductThumb';
-import type { DemoOrderLineItem } from '@/constants/assignedOrderDemo';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
-import { resolveLineUnitPriceLabel } from '@/orders/mockDeliveryServices';
+
+type OrderProductListItem = {
+  id: string;
+  name?: string;
+  qty?: number;
+  unit?: string;
+  imageUrl?: string;
+  unitPriceLabel?: string;
+};
 
 type OrderProductListProps = {
-  items: DemoOrderLineItem[];
+  items: OrderProductListItem[];
   paymentLabel: string;
   paymentStatusLabel?: string | null;
   orderAmountLabel?: string | null;
+  orderAmountTitle?: string;
+  liveMode?: boolean;
 };
 
 /** Packed lines for the active order. Prices render only when the fixture has them. */
@@ -18,6 +27,8 @@ export function OrderProductList({
   paymentLabel,
   paymentStatusLabel,
   orderAmountLabel,
+  orderAmountTitle = 'Order amount',
+  liveMode = false,
 }: OrderProductListProps) {
   const paymentMeta = [paymentLabel, paymentStatusLabel?.trim() || null, orderAmountLabel || null]
     .filter(Boolean)
@@ -32,32 +43,35 @@ export function OrderProductList({
       </View>
       {orderAmountLabel ? (
         <Text style={styles.amount} testID="active-order-amount">
-          Order amount {orderAmountLabel}
+          {orderAmountTitle} {orderAmountLabel}
         </Text>
       ) : null}
       {items.length === 0 ? (
         <Text style={styles.empty} testID="active-product-empty">
-          Item list is not on this order yet.
+          {liveMode ? 'Product details unavailable from the order API.' : 'Item list is not on this order yet.'}
         </Text>
       ) : (
         items.map((item) => {
-          const unit = item.unit?.trim() || 'pc';
-          const price = resolveLineUnitPriceLabel(item);
+          const unit = item.unit?.trim();
+          const price = item.unitPriceLabel?.trim();
           return (
             <View key={item.id} style={styles.row} testID={`active-product-${item.id}`}>
               <ProductThumb
                 imageUrl={item.imageUrl}
                 size={48}
-                label={item.name}
+                label={item.name ?? 'Product name unavailable'}
+                liveMode={liveMode}
                 testID={`active-product-thumb-${item.id}`}
               />
               <View style={styles.copy}>
                 <Text style={styles.name} numberOfLines={2}>
-                  {item.name}
+                  {item.name ?? 'Product name unavailable'}
                 </Text>
                 <Text style={styles.qty}>
-                  Ordered {item.qty} {unit}
-                  {price ? ` · ${price}` : ''}
+                  {item.qty == null
+                    ? 'Quantity unavailable'
+                    : `Ordered ${item.qty}${unit ? ` ${unit}` : ''}`}
+                  {price ? ` · ${price}` : liveMode ? ' · Price unavailable' : ''}
                 </Text>
               </View>
             </View>

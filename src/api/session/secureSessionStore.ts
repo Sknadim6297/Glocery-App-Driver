@@ -30,32 +30,42 @@ export type SecureSessionResult<T> = {
 const ACCESS_TOKEN_KEY = 'mayapur.driver.session.accessToken';
 const REFRESH_TOKEN_KEY = 'mayapur.driver.session.refreshToken';
 const ACCESS_EXPIRES_AT_KEY = 'mayapur.driver.session.accessExpiresAtMs';
+const LEGACY_BROWSER_SESSION_KEYS = [
+  ACCESS_TOKEN_KEY,
+  REFRESH_TOKEN_KEY,
+  ACCESS_EXPIRES_AT_KEY,
+] as const;
 
 let adapterOverride: SecureKvAdapter | null = null;
+let platformOverrideForTests: 'web' | 'native' | null = null;
+const webMemoryAdapter = createMemorySecureKvAdapter();
 
-function createWebLocalStorageAdapter(): SecureKvAdapter {
-  return {
-    async getItem(key) {
-      if (typeof localStorage === 'undefined') return null;
-      return localStorage.getItem(key);
-    },
-    async setItem(key, value) {
-      if (typeof localStorage === 'undefined') return;
-      localStorage.setItem(key, value);
-    },
-    async deleteItem(key) {
-      if (typeof localStorage === 'undefined') return;
+function isWebRuntime(): boolean {
+  return (platformOverrideForTests ?? (typeof document !== 'undefined' ? 'web' : 'native')) === 'web';
+}
+
+/** Remove only keys written by the old browser token adapter. */
+function removeLegacyBrowserSession(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    for (const key of LEGACY_BROWSER_SESSION_KEYS) {
       localStorage.removeItem(key);
-    },
-  };
+    }
+  } catch {
+    // Browser storage may be disabled; legacy values are never read by the new adapter.
+  }
 }
 
 async function getDefaultAdapter(): Promise<SecureKvAdapter> {
+  if (isWebRuntime()) {
+    removeLegacyBrowserSession();
+    return webMemoryAdapter;
+  }
+
   try {
     const SecureStore = await import('expo-secure-store');
-    // Expo web ships an empty native module stub — fall back to localStorage.
     if (typeof SecureStore.getItemAsync !== 'function') {
-      return createWebLocalStorageAdapter();
+      throw new Error('Expo SecureStore is unavailable on this platform.');
     }
     return {
       getItem: (key) => SecureStore.getItemAsync(key),
@@ -63,7 +73,8 @@ async function getDefaultAdapter(): Promise<SecureKvAdapter> {
       deleteItem: (key) => SecureStore.deleteItemAsync(key),
     };
   } catch {
-    return createWebLocalStorageAdapter();
+    // Never downgrade native authentication credentials to browser-like storage.
+    throw new Error('SecureStore is unavailable on this platform.');
   }
 }
 
@@ -87,6 +98,11 @@ function toStorageError(error: unknown): NormalizedApiError {
 /** Inject an in-memory adapter for unit tests. */
 export function setSecureSessionStoreAdapter(adapter: SecureKvAdapter | null): void {
   adapterOverride = adapter;
+}
+
+/** Test-only platform override for exercising browser storage behavior in Node. */
+export function setSecureSessionPlatformForTests(platform: 'web' | 'native' | null): void {
+  platformOverrideForTests = platform;
 }
 
 export function createMemorySecureKvAdapter(

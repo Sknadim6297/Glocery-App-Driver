@@ -90,6 +90,12 @@ export async function clearDriverAuthSession(): Promise<void> {
   await clearSecureSessionTokensSafe();
 }
 
+/** Clear local credentials and notify the app after refresh can no longer recover the session. */
+export async function invalidateDriverSession(): Promise<void> {
+  await clearDriverAuthSession();
+  await notifySessionInvalid();
+}
+
 /**
  * Prepare refresh gate using confirmed { refreshToken } contract.
  * Coalesces concurrent callers via TokenRefreshGate.runExclusive.
@@ -154,7 +160,6 @@ export async function recoverFromUnauthorized(): Promise<'refreshed' | 'failed'>
   if (ok) {
     return 'refreshed';
   }
-  await clearDriverAuthSession();
-  await notifySessionInvalid();
+  await invalidateDriverSession();
   return 'failed';
 }

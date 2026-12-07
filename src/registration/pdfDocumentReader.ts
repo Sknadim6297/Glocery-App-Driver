@@ -75,7 +75,7 @@ export async function readPdfDocumentAsBase64(uri: string): Promise<PdfReadResul
         platform: Platform.OS,
         uriScheme: scheme,
         exists: info.exists,
-        size: typeof info.size === 'number' ? info.size : null,
+        size: info.exists ? info.size : null,
         isDirectory: 'isDirectory' in info ? info.isDirectory : null,
         // Log path shape only — never file contents.
         pathHint: trimmed.replace(/[^/]+$/, '…'),
@@ -141,7 +141,6 @@ export async function readPdfDocumentAsBase64(uri: string): Promise<PdfReadResul
       }
     }
 
-    const last = attempts[attempts.length - 1];
     const expoGoLimitation =
       Platform.OS === 'android'
         ? 'Expo Go often cannot Base64-read DocumentPicker PDF cache files via ExponentFileSystem. A development build (EAS) with the same expo-document-picker + expo-file-system versions is required for reliable PDF uploads on Android.'

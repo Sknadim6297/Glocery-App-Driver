@@ -218,7 +218,6 @@ export default function DutyCheckInScreen() {
               lat: gps.fix.lat,
               lng: gps.fix.lng,
               accuracyMeters: gps.fix.accuracyMeters,
-              clientCheckedInAt: new Date().toISOString(),
             });
             captureContractShape({
               endpoint: 'POST /api/driver/v1/duty/check-in',
@@ -247,17 +246,31 @@ export default function DutyCheckInScreen() {
             const after = await fetchDriverMe();
             if (after.ok) {
               const next = mapDriverMeProfile(after.body);
+              const nextApprovalStatus = inferApprovalStatus(next);
+              const nextDutyStatus = resolveDutyStatusAfterSuccessfulCheckIn(
+                inferDutyStatus(next),
+              );
               applyLiveProfileStatuses({
-                approvalStatus: inferApprovalStatus(next),
-                dutyStatus: resolveDutyStatusAfterSuccessfulCheckIn(inferDutyStatus(next)),
+                approvalStatus: nextApprovalStatus,
+                dutyStatus: nextDutyStatus,
               });
               captureContractShape({
                 endpoint: 'GET /api/driver/v1/me',
                 httpStatus: after.status,
                 success: after.ok,
                 body: after.body,
-                notes: ['post-duty-check-in verify', 'force checked_in if /me lags'],
+                notes: ['post-duty-check-in verify', 'successful POST is fallback only if /me omits duty status'],
               });
+              if ((nextApprovalStatus ?? liveApproval) !== 'approved') {
+                setErrorHint('Your account is no longer approved for duty.');
+                releaseDutyBusy();
+                return;
+              }
+              if (nextDutyStatus !== 'checked_in') {
+                setErrorHint('The server reports that you are checked out. Please check in again.');
+                releaseDutyBusy();
+                return;
+              }
             } else {
               applyLiveProfileStatuses({
                 approvalStatus: liveApproval,

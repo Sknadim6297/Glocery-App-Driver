@@ -8,6 +8,9 @@ import {
   listActiveOrderItems,
   previewRunningOrderItem,
   resolveCustomerOrderAmountLabel,
+  resolveDeliveryPickupBoxNumber,
+  resolveDeliveryPickupQrPayload,
+  resolveDeliveryPickupTableLabel,
   resolveLineUnitPriceLabel,
   resolvePickupNote,
   resolveProductImageUri,
@@ -69,5 +72,27 @@ describe('Order details preview', () => {
       unitPriceLabel: ' ₹120 ',
     };
     assert.equal(resolveLineUnitPriceLabel(priced), '₹120');
+  });
+
+  it('does not seed fixture details when creating a live accepted delivery', () => {
+    const source = DEMO_ORDER_REQUESTS[0]!;
+    const order = {
+      ...source,
+      customerName: 'API Customer',
+      customerPhone: '+919800000001',
+      storePhone: undefined,
+    };
+    const delivery = toActiveDeliveryFromRequest(order, false);
+
+    assert.equal(delivery.customerName, 'API Customer');
+    assert.equal(delivery.storePhone, undefined);
+    assert.equal(delivery.items, undefined);
+    assert.equal(delivery.pickupBoxNumber, undefined);
+    assert.equal(delivery.pickupTableLabel, undefined);
+    assert.equal(delivery.pickupQrPayload, undefined);
+    assert.deepEqual(listActiveOrderItems(delivery, true), []);
+    assert.equal(resolveDeliveryPickupBoxNumber(delivery, true), '');
+    assert.equal(resolveDeliveryPickupTableLabel(delivery, true), 'Unavailable');
+    assert.equal(resolveDeliveryPickupQrPayload(delivery, true), '');
   });
 });

@@ -8,8 +8,8 @@ import {
 } from '../postCheckInNavigation';
 
 describe('post-check-in navigation', () => {
-  it('keeps checked_in even when GET /me still reports checked_out', () => {
-    assert.equal(resolveDutyStatusAfterSuccessfulCheckIn('checked_out'), 'checked_in');
+  it('respects explicit GET /me duty status and falls back only when omitted', () => {
+    assert.equal(resolveDutyStatusAfterSuccessfulCheckIn('checked_out'), 'checked_out');
     assert.equal(resolveDutyStatusAfterSuccessfulCheckIn(null), 'checked_in');
     assert.equal(resolveDutyStatusAfterSuccessfulCheckIn('checked_in'), 'checked_in');
   });

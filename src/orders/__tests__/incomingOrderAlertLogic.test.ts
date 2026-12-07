@@ -62,6 +62,45 @@ describe('incomingOrderAlertLogic', () => {
     assert.equal(result.nextKnownIds.has(next.id), true);
   });
 
+  it('re-enqueues the same OrderId when backend supplies a new assignment identity', () => {
+    const reassigned = {
+      ...DEMO_ORDER_REQUESTS[0]!,
+      id: DEMO_ORDER_REQUESTS[0]!.id,
+      assignmentId: 'asn-new',
+    };
+    const result = resolveAutomaticIncomingEnqueue({
+      isCheckedIn: true,
+      isApproved: true,
+      available: [reassigned],
+      knownIds: new Set(['assignment:asn-old']),
+      wasCheckedIn: true,
+    });
+    assert.ok(result);
+    assert.deepEqual(result.enqueueIds, ['assignment:asn-new']);
+  });
+
+  it('forgets a known order key after it disappears from the available feed', () => {
+    const absent = resolveAutomaticIncomingEnqueue({
+      isCheckedIn: true,
+      isApproved: true,
+      available: [],
+      knownIds: new Set(['same-order']),
+      wasCheckedIn: true,
+    });
+    assert.ok(absent);
+    assert.equal(absent.nextKnownIds.has('same-order'), false);
+
+    const returned = resolveAutomaticIncomingEnqueue({
+      isCheckedIn: true,
+      isApproved: true,
+      available: [{ ...DEMO_ORDER_REQUESTS[0]!, id: 'same-order' }],
+      knownIds: absent.nextKnownIds,
+      wasCheckedIn: true,
+    });
+    assert.ok(returned);
+    assert.deepEqual(returned.enqueueIds, ['same-order']);
+  });
+
   it('can enqueue legacy non-assigned offers when present', () => {
     const radarOffer = {
       ...DEMO_ORDER_REQUESTS[0]!,

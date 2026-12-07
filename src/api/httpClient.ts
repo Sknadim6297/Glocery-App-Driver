@@ -243,10 +243,14 @@ export async function driverHttpRequest(init: DriverRequestInit): Promise<Driver
   };
 
   if (init.authenticated) {
-    const { ensureFreshAccessToken, recoverFromUnauthorized } = await sessionLifecycle();
+    const {
+      ensureFreshAccessToken,
+      invalidateDriverSession,
+    } = await sessionLifecycle();
     const fresh = await ensureFreshAccessToken();
     if (!fresh) {
-      await recoverFromUnauthorized();
+      // ensureFreshAccessToken already attempted the refresh. Do not issue it twice.
+      await invalidateDriverSession();
       const error = createNormalizedApiError('http', {
         status: 401,
         message: 'Session expired. Please sign in again.',

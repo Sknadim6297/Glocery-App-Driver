@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ViewStyle,
 } from 'react-native';
 
 import type { DriverProfileSnapshot } from '@/api/auth/driverProfile';
@@ -370,7 +371,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: colors.white,
-  },
+  } satisfies ViewStyle,
   identity: {
     flex: 1,
     minWidth: 0,

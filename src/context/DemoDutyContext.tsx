@@ -16,6 +16,7 @@ import {
   checkInDemoDuty,
   checkOutDemoDuty,
   clearDutyBusy,
+  applyLiveDutyCheckedOut,
   createInitialDemoDuty,
   resetDutyOnSignOut,
   simulateAdminApproval,
@@ -62,6 +63,7 @@ type DemoDutyContextValue = {
    * Idempotent — safe when /me already shows checked_in; never reverts to checked_out.
    */
   markLiveCheckedIn: (timeLabel?: string) => void;
+  markLiveCheckedOut: () => void;
   checkOut: (
     hasActiveDelivery: boolean,
     timeLabel?: string,
@@ -69,6 +71,7 @@ type DemoDutyContextValue = {
       hasOutstandingCod?: boolean;
       requireSettledCodBeforeCheckout?: boolean;
       acknowledgePendingCod?: boolean;
+      recordLocalTimes?: boolean;
     },
   ) => CheckOutResult;
   releaseDutyBusy: () => void;
@@ -154,18 +157,20 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
 
-  const markLiveCheckedIn = useCallback((timeLabel?: string) => {
-    const label = timeLabel ?? formatNowLabel();
-    const checkedInAt = new Date().toISOString();
+  const markLiveCheckedIn = useCallback(() => {
     setState((prev) => ({
       ...prev,
       dutyStatus: 'checked_in',
-      checkInTime: prev.checkInTime ?? label,
+      checkInTime: null,
       checkOutTime: null,
-      checkInAt: prev.checkInAt ?? checkedInAt,
+      checkInAt: null,
       checkOutAt: null,
       dutyBusy: false,
     }));
+  }, []);
+
+  const markLiveCheckedOut = useCallback(() => {
+    setState((prev) => applyLiveDutyCheckedOut(prev));
   }, []);
 
   const checkOut = useCallback(
@@ -176,6 +181,7 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
         hasOutstandingCod?: boolean;
         requireSettledCodBeforeCheckout?: boolean;
         acknowledgePendingCod?: boolean;
+        recordLocalTimes?: boolean;
       },
     ): CheckOutResult => {
       let result: CheckOutResult = {
@@ -183,15 +189,17 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
         reason: 'not_checked_in',
         next: createInitialDemoDuty(),
       };
-      const checkedOutAt = new Date().toISOString();
+      const recordLocalTimes = options?.recordLocalTimes !== false;
+      const checkedOutAt = recordLocalTimes ? new Date().toISOString() : undefined;
       setState((prev) => {
         result = checkOutDemoDuty(prev, {
           hasActiveDelivery,
-          timeLabel: timeLabel ?? formatNowLabel(),
+          timeLabel: recordLocalTimes ? timeLabel ?? formatNowLabel() : '',
           checkedOutAt,
           hasOutstandingCod: options?.hasOutstandingCod,
           requireSettledCodBeforeCheckout: options?.requireSettledCodBeforeCheckout,
           acknowledgePendingCod: options?.acknowledgePendingCod,
+          recordLocalTimes,
         });
         return result.next;
       });
@@ -232,6 +240,7 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
       simulateAdminSuspensionPreview,
       checkIn,
       markLiveCheckedIn,
+      markLiveCheckedOut,
       checkOut,
       releaseDutyBusy,
       resetDutySession,
@@ -245,6 +254,7 @@ export function DemoDutyProvider({ children }: { children: ReactNode }) {
       simulateAdminSuspensionPreview,
       checkIn,
       markLiveCheckedIn,
+      markLiveCheckedOut,
       checkOut,
       releaseDutyBusy,
       resetDutySession,

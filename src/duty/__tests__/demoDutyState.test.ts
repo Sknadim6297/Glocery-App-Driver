@@ -12,6 +12,7 @@ import {
   checkInDemoDuty,
   checkOutDemoDuty,
   clearDutyBusy,
+  applyLiveDutyCheckedOut,
   createInitialDemoDuty,
   isOperationalAccessAllowed,
   isSlideComplete,
@@ -158,6 +159,52 @@ describe('Store duty sidebar checkout', () => {
     if (!result.ok) return;
     assert.equal(result.next.dutyStatus, 'checked_out');
     assert.equal(result.next.checkOutTime, '2:00 PM');
+  });
+
+  it('live checkout changes duty without fabricating local timestamps or shift history', () => {
+    const pending = submitDemoRegistration(createInitialDemoDuty());
+    const approved = simulateAdminApproval(pending);
+    const checkedIn = checkInDemoDuty(approved, {
+      slideProgress: 1,
+      timeLabel: '10:00 AM',
+      checkedInAt: '2026-12-07T04:30:00.000Z',
+    });
+    assert.equal(checkedIn.ok, true);
+    if (!checkedIn.ok) return;
+    const ready = clearDutyBusy(checkedIn.next);
+
+    const result = checkOutDemoDuty(ready, {
+      hasActiveDelivery: false,
+      timeLabel: '',
+      recordLocalTimes: false,
+    });
+
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.next.dutyStatus, 'checked_out');
+    assert.equal(result.next.checkOutTime, null);
+    assert.equal(result.next.checkOutAt, null);
+    assert.equal(result.next.shiftHistory.length, 0);
+  });
+
+  it('confirmed live checkout sets offline without local attendance fields', () => {
+    const state = {
+      ...createInitialDemoDuty(),
+      approvalStatus: 'approved' as const,
+      dutyStatus: 'checked_in' as const,
+      checkInTime: '10:00 AM',
+      checkInAt: '2026-12-07T04:30:00.000Z',
+      dutyBusy: true,
+    };
+
+    const next = applyLiveDutyCheckedOut(state);
+
+    assert.equal(next.dutyStatus, 'checked_out');
+    assert.equal(next.checkInTime, null);
+    assert.equal(next.checkInAt, null);
+    assert.equal(next.checkOutTime, null);
+    assert.equal(next.checkOutAt, null);
+    assert.equal(next.dutyBusy, false);
   });
 
   it('checkout blocked while active delivery unfinished', () => {

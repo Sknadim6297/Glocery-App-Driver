@@ -100,7 +100,7 @@ export default function PieceReviewScreen() {
   const orderedTotal = sumOrderedPieces(items);
 
   const billPreview = useMemo(() => {
-    if (!activeDelivery) return null;
+    if (!activeDelivery?.payment) return null;
     return calculateOrderBill({
       lines: items.map((item) => ({
         id: item.id,

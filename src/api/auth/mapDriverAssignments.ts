@@ -57,11 +57,14 @@ function extractAssignmentList(body: unknown): unknown[] {
   return [];
 }
 
-function mapPayment(raw: string | null): DemoPaymentType {
-  if (!raw) return 'Prepaid';
+function mapPayment(raw: string | null): DemoPaymentType | undefined {
+  if (!raw) return undefined;
   const token = raw.toLowerCase();
   if (token.includes('cod') || token.includes('cash')) return 'COD';
-  return 'Prepaid';
+  if (token.includes('prepaid') || token.includes('online') || token === 'paid') {
+    return 'Prepaid';
+  }
+  return undefined;
 }
 
 function formatMoney(amount: number | null): string | undefined {
@@ -77,10 +80,114 @@ function formatMoney(amount: number | null): string | undefined {
   }
 }
 
+const OFFERABLE_ASSIGNMENT_STATUSES = new Set(['available', 'pending', 'assigned', 'offered']);
+const TERMINAL_ASSIGNMENT_STATUSES = new Set([
+  'accepted',
+  'rejected',
+  'declined',
+  'cancelled',
+  'canceled',
+  'completed',
+  'expired',
+  'withdrawn',
+]);
+
+function normalizeAssignmentStatus(value: string): string {
+  return value.trim().toLowerCase().replace(/[\s-]+/g, '_');
+}
+
+export function getDriverAssignmentIdentity(
+  offer: Pick<DemoOrderRequest, 'assignmentId' | 'assignmentVersion'>,
+): string | null {
+  if (offer.assignmentId) return `assignment:${offer.assignmentId}`;
+  if (offer.assignmentVersion) return `version:${offer.assignmentVersion}`;
+  return null;
+}
+
+export function getIncomingAssignmentKey(
+  offer: Pick<DemoOrderRequest, 'id' | 'assignmentId' | 'assignmentVersion'>,
+): string {
+  return getDriverAssignmentIdentity(offer) ?? offer.id;
+}
+
+export function filterResolvedLiveAssignments(
+  offers: DemoOrderRequest[],
+  resolvedAssignmentIdentities: Set<string>,
+  unresolvedOrderIds: Set<string>,
+): DemoOrderRequest[] {
+  return offers.filter((offer) => {
+    const identity = getDriverAssignmentIdentity(offer);
+    if (identity) return !resolvedAssignmentIdentities.has(identity);
+    return !unresolvedOrderIds.has(offer.id);
+  });
+}
+
+export function retainPresentUnidentifiedResolutions(
+  resolvedOrderIds: Set<string>,
+  offers: DemoOrderRequest[],
+): Set<string> {
+  const presentOrderIds = new Set(offers.map((offer) => offer.id));
+  return new Set([...resolvedOrderIds].filter((orderId) => presentOrderIds.has(orderId)));
+}
+
+export type TargetAssignmentDiagnostic = {
+  assignmentIdSuffix: string | null;
+  statusField: string | null;
+  rawStatus: string | null;
+};
+
+/** Returns only status and masked identity data for rows matching one target order. */
+export function getTargetAssignmentDiagnostics(
+  body: unknown,
+  targetOrderId: string,
+): TargetAssignmentDiagnostic[] {
+  const rows: TargetAssignmentDiagnostic[] = [];
+  for (const raw of extractAssignmentList(body)) {
+    const row = asRecord(raw);
+    if (!row) continue;
+    const orderId = readString(row, [
+      'orderId',
+      'OrderId',
+      'order_id',
+      'OrderNo',
+      'orderNo',
+      'id',
+      'Id',
+    ]);
+    if (orderId !== targetOrderId) continue;
+
+    const statusFields = ['assignmentStatus', 'AssignmentStatus', 'status', 'Status'];
+    const statusField = statusFields.find((key) => readString(row, [key]) != null) ?? null;
+    const status = statusField ? readString(row, [statusField]) : null;
+    const assignmentId = readString(row, ['assignmentId', 'AssignmentId', 'assignment_id']);
+    const safeAssignmentId = assignmentId?.replace(/[^a-zA-Z0-9]/g, '') ?? '';
+    rows.push({
+      assignmentIdSuffix:
+        safeAssignmentId.length > 4 ? `…${safeAssignmentId.slice(-4)}` : assignmentId ? '***' : null,
+      statusField,
+      rawStatus: status
+        ? status.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 64)
+        : null,
+    });
+  }
+  return rows;
+}
+
+export function shouldApplyAssignmentFeedResponse(input: {
+  requestSequence: number;
+  latestRequestSequence: number;
+  mutationVersionAtRequest: number;
+  currentMutationVersion: number;
+}): boolean {
+  return (
+    input.requestSequence === input.latestRequestSequence &&
+    input.mutationVersionAtRequest === input.currentMutationVersion
+  );
+}
+
 function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
   const row = asRecord(raw);
   if (!row) return null;
-  // Prefer customer OrderId for accept/reject paths — never use AssignmentId when OrderId exists.
   const orderId = readString(row, [
     'orderId',
     'OrderId',
@@ -93,13 +200,40 @@ function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
     'AssignmentId',
     'assignment_id',
   ]);
+  const assignmentVersion = readString(row, [
+    'assignmentVersion',
+    'AssignmentVersion',
+    'assignment_version',
+  ]);
   const legacyId = readString(row, ['id', 'Id']);
-  const id = orderId ?? legacyId ?? assignmentId;
+  const id = orderId ?? legacyId;
   if (!id) return null;
 
-  const pickup =
-    readString(row, ['pickup', 'Pickup', 'storeName', 'StoreName', 'hubName', 'HubName']) ??
-    'Assigned store';
+  const assignmentStatus = readString(row, [
+    'assignmentStatus',
+    'AssignmentStatus',
+    'status',
+    'Status',
+  ]);
+  const normalizedAssignmentStatus = assignmentStatus
+    ? normalizeAssignmentStatus(assignmentStatus)
+    : null;
+  if (
+    normalizedAssignmentStatus &&
+    (TERMINAL_ASSIGNMENT_STATUSES.has(normalizedAssignmentStatus) ||
+      !OFFERABLE_ASSIGNMENT_STATUSES.has(normalizedAssignmentStatus))
+  ) {
+    return null;
+  }
+
+  const pickup = readString(row, [
+    'pickup',
+    'Pickup',
+    'storeName',
+    'StoreName',
+    'hubName',
+    'HubName',
+  ]) ?? undefined;
   const pickupAddress =
     readString(row, [
       'pickupAddress',
@@ -107,18 +241,17 @@ function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
       'storeAddress',
       'StoreAddress',
       'pickupLine1',
-    ]) ?? '';
-  const dropoff =
-    readString(row, [
-      'dropoff',
-      'Dropoff',
-      'deliveryAddress',
-      'DeliveryAddress',
-      'customerAddress',
-      'CustomerAddress',
-      'address',
-      'Address',
-    ]) ?? 'Delivery address pending';
+    ]) ?? undefined;
+  const dropoff = readString(row, [
+    'dropoff',
+    'Dropoff',
+    'deliveryAddress',
+    'DeliveryAddress',
+    'customerAddress',
+    'CustomerAddress',
+    'address',
+    'Address',
+  ]) ?? undefined;
   const deliveryArea =
     readString(row, [
       'deliveryArea',
@@ -135,14 +268,13 @@ function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
   const payment = mapPayment(
     readString(row, ['payment', 'Payment', 'paymentMode', 'PaymentMode', 'paymentMethod', 'PaymentMethod']),
   );
-  const itemCount =
-    readNumber(row, ['itemCount', 'ItemCount', 'itemsCount', 'ItemsCount']) ??
-    (Array.isArray(row.items) || Array.isArray(row.Items) || Array.isArray(row.CartItems)
-      ? ((row.items ?? row.Items ?? row.CartItems) as unknown[]).length
-      : 0);
-  const itemsSummary =
-    readString(row, ['itemsSummary', 'ItemsSummary', 'itemSummary', 'ItemSummary']) ??
-    (itemCount > 0 ? `${itemCount} item(s)` : 'Items from live assignment');
+  const itemCount = readNumber(row, ['itemCount', 'ItemCount', 'itemsCount', 'ItemsCount']) ?? undefined;
+  const itemsSummary = readString(row, [
+    'itemsSummary',
+    'ItemsSummary',
+    'itemSummary',
+    'ItemSummary',
+  ]) ?? undefined;
   const collectAmount = formatMoney(
     readNumber(row, [
       'collectAmount',
@@ -169,19 +301,27 @@ function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
     'mobile',
     'Mobile',
   ]);
-  const orderStatus = readString(row, ['status', 'Status', 'orderStatus', 'OrderStatus']);
+  const storePhone = readString(row, ['storePhone', 'StorePhone', 'hubPhone', 'HubPhone']);
+  const orderStatus = readString(row, ['orderStatus', 'OrderStatus']);
 
   return {
     id,
+    assignmentId: assignmentId ?? undefined,
+    assignmentVersion: assignmentVersion ?? undefined,
+    assignmentStatus: assignmentStatus ?? undefined,
     pickup,
     pickupAddress,
     dropoff,
     payment,
     itemCount,
     itemsSummary,
-    status: 'Assigned',
+    status: normalizedAssignmentStatus
+      ? (normalizedAssignmentStatus[0]!.toUpperCase() + normalizedAssignmentStatus.slice(1)) as
+          DemoOrderRequest['status']
+      : 'Assigned',
     customerName: customerName ?? undefined,
     customerPhone: customerPhone ?? undefined,
+    storePhone: storePhone ?? undefined,
     collectAmount,
     storeAssigned: true,
     assignedAt: now,
@@ -192,7 +332,7 @@ function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
   };
 }
 
-/** Returns only rows with a real order id from the live payload. */
+/** Returns only offerable rows with an OrderId (or legacy order id) from the live payload. */
 export function mapDriverAssignmentsToOffers(
   body: unknown,
   now = Date.now(),
@@ -202,8 +342,10 @@ export function mapDriverAssignmentsToOffers(
   const seen = new Set<string>();
   for (const row of list) {
     const mapped = mapOneAssignment(row, now);
-    if (!mapped || seen.has(mapped.id)) continue;
-    seen.add(mapped.id);
+    if (!mapped) continue;
+    const key = getIncomingAssignmentKey(mapped);
+    if (seen.has(key)) continue;
+    seen.add(key);
     out.push(mapped);
   }
   return out;

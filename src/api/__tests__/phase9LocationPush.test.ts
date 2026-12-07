@@ -155,10 +155,20 @@ describe('Phase 9 location / push helpers', () => {
   it('parses incoming order push data and token change rules', () => {
     assert.deepEqual(parseIncomingOrderPushData({ type: 'incoming_order', orderId: 'A1' }), {
       orderId: 'A1',
+      assignmentId: null,
+      assignmentVersion: null,
+      isIncomingOrderHint: true,
+    });
+    assert.deepEqual(parseIncomingOrderPushData({ AssignmentId: 'ASN-1' }), {
+      orderId: null,
+      assignmentId: 'ASN-1',
+      assignmentVersion: null,
       isIncomingOrderHint: true,
     });
     assert.deepEqual(parseIncomingOrderPushData({ hello: 'world' }), {
       orderId: null,
+      assignmentId: null,
+      assignmentVersion: null,
       isIncomingOrderHint: false,
     });
     assert.equal(mapPushPlatform('android'), 'android');

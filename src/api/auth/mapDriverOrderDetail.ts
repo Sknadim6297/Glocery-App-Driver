@@ -3,42 +3,50 @@
  * Only maps fields present on the payload — never invents phones, items, or amounts.
  */
 
-import type { DemoOrderLineItem } from '@/constants/assignedOrderDemo';
 import type {
-  DemoActiveDelivery,
   DemoPaymentType,
   DeliveryStage,
 } from '@/constants/dashboardDemo';
 import { DELIVERY_STAGES } from '@/constants/dashboardDemo';
 
-export type DriverOrderDetailPatch = Partial<
-  Pick<
-    DemoActiveDelivery,
-    | 'pickup'
-    | 'pickupAddress'
-    | 'dropoff'
-    | 'customerName'
-    | 'customerPhone'
-    | 'storePhone'
-    | 'payment'
-    | 'paymentStatus'
-    | 'itemCount'
-    | 'itemsSummary'
-    | 'items'
-    | 'collectAmount'
-    | 'distance'
-    | 'eta'
-    | 'payout'
-    | 'pickupBoxNumber'
-    | 'pickupTableLabel'
-    | 'pickupQrPayload'
-    | 'stage'
-    | 'landmark'
-    | 'deliveryInstructions'
-    | 'dropoffLatitude'
-    | 'dropoffLongitude'
-  >
->;
+export type DriverOrderDetailItem = {
+  id: string;
+  name?: string;
+  qty?: number;
+  consentedQty?: number;
+  category?: string;
+  unit?: string;
+  imageUrl?: string;
+  unitPriceLabel?: string;
+  unitPricePaise?: number;
+};
+
+export type DriverOrderDetailPatch = {
+  pickup?: string;
+  pickupAddress?: string;
+  dropoff?: string;
+  customerName?: string;
+  customerPhone?: string;
+  storePhone?: string;
+  payment?: DemoPaymentType;
+  paymentStatus?: string;
+  itemCount?: number;
+  itemsSummary?: string;
+  items?: DriverOrderDetailItem[];
+  collectAmount?: string;
+  orderTotal?: string;
+  distance?: string;
+  eta?: string;
+  payout?: string;
+  pickupBoxNumber?: string;
+  pickupTableLabel?: string;
+  pickupQrPayload?: string;
+  stage?: DeliveryStage;
+  landmark?: string;
+  deliveryInstructions?: string;
+  dropoffLatitude?: number;
+  dropoffLongitude?: number;
+};
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -79,7 +87,13 @@ function mapPayment(raw: string | null): DemoPaymentType | undefined {
   if (!raw) return undefined;
   const token = raw.toLowerCase();
   if (token.includes('cod') || token.includes('cash')) return 'COD';
-  if (token.includes('prepaid') || token.includes('online') || token.includes('paid')) {
+  if (
+    token.includes('prepaid') ||
+    token.includes('online') ||
+    token === 'paid' ||
+    token.includes('upi') ||
+    token.includes('card')
+  ) {
     return 'Prepaid';
   }
   return undefined;
@@ -128,7 +142,7 @@ function extractItemsList(row: Record<string, unknown>): unknown[] {
   return [];
 }
 
-function mapLineItem(raw: unknown, index: number): DemoOrderLineItem | null {
+function mapLineItem(raw: unknown, index: number): DriverOrderDetailItem | null {
   const row = asRecord(raw);
   if (!row) return null;
   const name = readString(row, [
@@ -139,11 +153,8 @@ function mapLineItem(raw: unknown, index: number): DemoOrderLineItem | null {
     'title',
     'Title',
   ]);
-  if (!name) return null;
-  const qty =
-    readNumber(row, ['qty', 'Qty', 'quantity', 'Quantity', 'orderedQty', 'OrderedQty']) ?? 1;
-  const consented =
-    readNumber(row, ['consentedQty', 'ConsentedQty', 'acceptedQty', 'AcceptedQty']) ?? qty;
+  const qty = readNumber(row, ['qty', 'Qty', 'quantity', 'Quantity', 'orderedQty', 'OrderedQty']);
+  const consented = readNumber(row, ['consentedQty', 'ConsentedQty', 'acceptedQty', 'AcceptedQty']);
   const unitPricePaiseDirect = readNumber(row, [
     'unitPricePaise',
     'UnitPricePaise',
@@ -165,11 +176,11 @@ function mapLineItem(raw: unknown, index: number): DemoOrderLineItem | null {
   return {
     id:
       readString(row, ['id', 'Id', 'productId', 'ProductId', 'lineId', 'LineId']) ??
-      `line-${index + 1}`,
-    name: variant ? `${name} (${variant})` : name,
-    qty,
-    consentedQty: consented,
-    category: readString(row, ['category', 'Category']) ?? 'Item',
+      `api-line-${index + 1}`,
+    name: name ? (variant ? `${name} (${variant})` : name) : undefined,
+    qty: qty ?? undefined,
+    consentedQty: consented ?? undefined,
+    category: readString(row, ['category', 'Category']) ?? undefined,
     unit: unit ?? variant ?? undefined,
     imageUrl:
       readString(row, ['imageUrl', 'ImageUrl', 'image', 'Image', 'image1', 'Image1', 'photoUrl']) ??
@@ -296,28 +307,50 @@ export function mapDriverOrderDetailToDeliveryPatch(
 
   const mappedItems = extractItemsList(row)
     .map((item, index) => mapLineItem(item, index))
-    .filter((item): item is DemoOrderLineItem => item != null);
+    .filter((item): item is DriverOrderDetailItem => item != null);
   if (mappedItems.length > 0) {
     patch.items = mappedItems;
-    patch.itemCount = mappedItems.length;
-    patch.itemsSummary = mappedItems.map((item) => item.name).join(', ');
-  } else {
-    const itemCount = readNumber(row, [
-      'itemCount',
-      'ItemCount',
-      'itemsCount',
-      'ItemsCount',
-    ]);
-    if (itemCount != null) patch.itemCount = itemCount;
-
-    const itemsSummary = readString(row, [
-      'itemsSummary',
-      'ItemsSummary',
-      'itemSummary',
-      'ItemSummary',
-    ]);
-    if (itemsSummary) patch.itemsSummary = itemsSummary;
   }
+  const itemCount = readNumber(row, [
+    'itemCount',
+    'ItemCount',
+    'itemsCount',
+    'ItemsCount',
+  ]);
+  if (itemCount != null) patch.itemCount = itemCount;
+
+  const itemsSummary = readString(row, [
+    'itemsSummary',
+    'ItemsSummary',
+    'itemSummary',
+    'ItemSummary',
+  ]) ?? mappedItems.flatMap((item) => item.name ? [item.name] : []).join(', ');
+  if (itemsSummary) patch.itemsSummary = itemsSummary;
+
+  const orderTotalPaise = readNumber(row, [
+    'orderTotalPaise',
+    'OrderTotalPaise',
+    'totalAmountPaise',
+    'TotalAmountPaise',
+    'grandTotalPaise',
+    'GrandTotalPaise',
+  ]);
+  const orderTotal =
+    orderTotalPaise != null
+      ? formatMoney(orderTotalPaise / 100)
+      : formatMoney(
+          readNumber(row, [
+            'orderTotal',
+            'OrderTotal',
+            'totalAmount',
+            'TotalAmount',
+            'grandTotal',
+            'GrandTotal',
+            'orderAmount',
+            'OrderAmount',
+          ]),
+        );
+  if (orderTotal) patch.orderTotal = orderTotal;
 
   const collectAmount = formatMoney(
     readNumber(row, [

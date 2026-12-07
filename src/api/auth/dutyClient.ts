@@ -20,7 +20,6 @@ export type DutyCheckInPayload = {
   lat: number;
   lng: number;
   accuracyMeters?: number;
-  clientCheckedInAt?: string;
 };
 
 export type DutyCheckOutPayload = {
@@ -64,7 +63,6 @@ export async function checkInDriverDuty(
     lng: payload.lng,
   };
   if (payload.accuracyMeters != null) body.accuracyMeters = payload.accuracyMeters;
-  if (payload.clientCheckedInAt) body.clientCheckedInAt = payload.clientCheckedInAt;
 
   const result = await driverHttpRequest({
     method: 'POST',

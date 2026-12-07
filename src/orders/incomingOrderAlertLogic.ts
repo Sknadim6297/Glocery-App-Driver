@@ -1,4 +1,5 @@
 import type { DemoOrderRequest } from '@/constants/dashboardDemo';
+import { getIncomingAssignmentKey } from '@/api/auth/mapDriverAssignments';
 import {
   INCOMING_ORDER_ALERT_MAX,
   POPUP_ONLY_ORDER_ID,
@@ -9,7 +10,7 @@ export type IncomingAlertOrder = DemoOrderRequest & {
   popupOnly?: boolean;
 };
 
-/** Append new IDs to a FIFO queue without duplicates. */
+/** Append new assignment keys to a FIFO queue without duplicates. */
 export function enqueueIncomingIds(
   queue: string[],
   incomingIds: string[],
@@ -60,17 +61,14 @@ export function resolveAutomaticIncomingEnqueue(args: {
   }
 
   // Mark all visible ids as known so check-in does not re-fire later.
-  const nextKnownIds = new Set(knownIds);
-  for (const order of available) {
-    nextKnownIds.add(order.id);
-  }
+  const nextKnownIds = new Set(available.map(getIncomingAssignmentKey));
 
   const newcomers = justCheckedIn
     ? available
-    : available.filter((order) => !knownIds.has(order.id));
+    : available.filter((order) => !knownIds.has(getIncomingAssignmentKey(order)));
 
   return {
-    enqueueIds: newcomers.map((order) => order.id),
+    enqueueIds: newcomers.map(getIncomingAssignmentKey),
     nextKnownIds,
     settleCheckedIn: true,
   };

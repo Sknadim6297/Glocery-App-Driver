@@ -19,6 +19,7 @@ import { ActionButton } from '@/components/ui/ActionButton';
 import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
+import { isLiveApiDataMode } from '@/api/mode';
 import {
   isCompletePickupBoxCode,
   isPickupVerifiedPreview,
@@ -48,6 +49,7 @@ function goBackToActive(orderId?: string | null) {
 export default function PickupScanScreen() {
   const insets = useSafeAreaInsets();
   const { isOpen, closeDrawer } = useDriverDrawer();
+  const liveApiMode = isLiveApiDataMode();
   const { busyOrderId, transitionLock, verifyBagPreview, releaseBusy } = useDemoOrders();
   const {
     delivery: activeDelivery,
@@ -130,12 +132,12 @@ export default function PickupScanScreen() {
   );
 
   const onSimulateQr = useCallback(() => {
-    if (locked || verified || !canScanHere || !demoQr) return;
+    if (liveApiMode || locked || verified || !canScanHere || !demoQr) return;
     setScanLocked(true);
     applyVerifyCode(demoQr, 'Pickup QR verified. Return to confirm pickup.');
     if (cooldownRef.current) clearTimeout(cooldownRef.current);
     cooldownRef.current = setTimeout(() => setScanLocked(false), SCAN_COOLDOWN_MS);
-  }, [locked, verified, canScanHere, demoQr, applyVerifyCode]);
+  }, [liveApiMode, locked, verified, canScanHere, demoQr, applyVerifyCode]);
 
   const onSubmitManualCode = useCallback(() => {
     if (locked || verified || !canScanHere) return;
@@ -346,7 +348,7 @@ export default function PickupScanScreen() {
               </View>
             ) : null}
 
-            {mode === 'qr' && demoQr ? (
+            {mode === 'qr' && demoQr && !liveApiMode ? (
               <View style={styles.demoBox} testID="pickup-scan-demo-tools">
                 <Text style={styles.demoTitle}>Preview tools</Text>
                 <Text style={styles.demoBody}>

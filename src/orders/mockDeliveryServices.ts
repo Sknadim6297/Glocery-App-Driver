@@ -19,6 +19,7 @@ import {
   type DemoActiveDelivery,
   type DemoProofPhoto,
 } from '@/constants/dashboardDemo';
+import { isLiveApiDataMode } from '@/api/mode';
 import {
   evaluateDeliveryCompletionReadiness,
   isPickupVerifiedPreview,
@@ -57,38 +58,68 @@ export type SimulatedProofResult =
       simulation: 'proof_preview';
     };
 
-export function resolveOrderItems(orderId: string): DemoOrderLineItem[] {
-  return getAssignedOrderDetails(orderId)?.items ?? [];
+export function resolveOrderItems(
+  orderId: string,
+  liveApiMode = isLiveApiDataMode(),
+): DemoOrderLineItem[] {
+  return liveApiMode ? [] : getAssignedOrderDetails(orderId)?.items ?? [];
 }
 
-export function resolvePickupBoxNumber(orderId: string): string | undefined {
-  return getAssignedOrderDetails(orderId)?.pickupBoxNumber;
+export function resolvePickupBoxNumber(
+  orderId: string,
+  liveApiMode = isLiveApiDataMode(),
+): string | undefined {
+  return liveApiMode ? undefined : getAssignedOrderDetails(orderId)?.pickupBoxNumber;
 }
 
-export function resolvePickupTableLabel(orderId: string): string | undefined {
-  return getAssignedOrderDetails(orderId)?.pickupTableLabel;
+export function resolvePickupTableLabel(
+  orderId: string,
+  liveApiMode = isLiveApiDataMode(),
+): string | undefined {
+  return liveApiMode ? undefined : getAssignedOrderDetails(orderId)?.pickupTableLabel;
 }
 
-export function resolvePickupQrPayload(orderId: string): string | undefined {
-  return getAssignedOrderDetails(orderId)?.pickupQrPayload;
+export function resolvePickupQrPayload(
+  orderId: string,
+  liveApiMode = isLiveApiDataMode(),
+): string | undefined {
+  return liveApiMode ? undefined : getAssignedOrderDetails(orderId)?.pickupQrPayload;
 }
 
-export function resolveDeliveryPickupBoxNumber(delivery: DemoActiveDelivery): string {
-  return delivery.pickupBoxNumber ?? resolvePickupBoxNumber(delivery.id) ?? '';
+export function resolveDeliveryPickupBoxNumber(
+  delivery: DemoActiveDelivery,
+  liveApiMode = isLiveApiDataMode(),
+): string {
+  return delivery.pickupBoxNumber ??
+    (liveApiMode ? '' : resolvePickupBoxNumber(delivery.id, liveApiMode) ?? '');
 }
 
-export function resolveDeliveryPickupTableLabel(delivery: DemoActiveDelivery): string {
-  return delivery.pickupTableLabel ?? resolvePickupTableLabel(delivery.id) ?? 'Pickup table';
+export function resolveDeliveryPickupTableLabel(
+  delivery: DemoActiveDelivery,
+  liveApiMode = isLiveApiDataMode(),
+): string {
+  return delivery.pickupTableLabel ??
+    (liveApiMode
+      ? 'Unavailable'
+      : resolvePickupTableLabel(delivery.id, liveApiMode) ?? 'Pickup table');
 }
 
-export function resolveDeliveryPickupQrPayload(delivery: DemoActiveDelivery): string {
-  return delivery.pickupQrPayload ?? resolvePickupQrPayload(delivery.id) ?? '';
+export function resolveDeliveryPickupQrPayload(
+  delivery: DemoActiveDelivery,
+  liveApiMode = isLiveApiDataMode(),
+): string {
+  return delivery.pickupQrPayload ??
+    (liveApiMode ? '' : resolvePickupQrPayload(delivery.id, liveApiMode) ?? '');
 }
 
 /** Ordered line items for the active delivery (cloned fixtures on accept). */
-export function listActiveOrderItems(delivery: DemoActiveDelivery): DemoOrderLineItem[] {
+export function listActiveOrderItems(
+  delivery: DemoActiveDelivery,
+  liveApiMode = isLiveApiDataMode(),
+): DemoOrderLineItem[] {
   if (delivery.items?.length) return delivery.items;
-  return resolveOrderItems(delivery.id).map((item) => ({ ...item }));
+  if (liveApiMode) return [];
+  return resolveOrderItems(delivery.id, liveApiMode).map((item) => ({ ...item }));
 }
 
 /** First packed item, used as the compact Running Orders preview. */
@@ -126,7 +157,11 @@ export function resolveCustomerOrderAmountLabel(delivery: DemoActiveDelivery): s
 }
 
 /** Store note from the assigned fixture, when one was written. */
-export function resolvePickupNote(orderId: string): string | null {
+export function resolvePickupNote(
+  orderId: string,
+  liveApiMode = isLiveApiDataMode(),
+): string | null {
+  if (liveApiMode) return null;
   const notes = getAssignedOrderDetails(orderId)?.notes?.trim();
   return notes ? notes : null;
 }

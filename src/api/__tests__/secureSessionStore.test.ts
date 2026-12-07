@@ -7,6 +7,7 @@ import {
   hasSecureAccessToken,
   readSecureSessionTokens,
   setSecureSessionStoreAdapter,
+  setSecureSessionPlatformForTests,
   writeSecureSessionTokens,
 } from '../session/secureSessionStore';
 
@@ -17,6 +18,7 @@ describe('secureSessionStore', () => {
 
   afterEach(() => {
     setSecureSessionStoreAdapter(null);
+    setSecureSessionPlatformForTests(null);
   });
 
   it('writes and reads opaque tokens', async () => {
@@ -56,5 +58,55 @@ describe('secureSessionStore', () => {
     });
     const stored = await readSecureSessionTokens();
     assert.equal(stored.accessExpiresAtMs, expires);
+  });
+
+  it('keeps native adapter tokens persistent across store reads', async () => {
+    setSecureSessionPlatformForTests('native');
+    const nativeSecureStore = createMemorySecureKvAdapter();
+    setSecureSessionStoreAdapter(nativeSecureStore);
+    await writeSecureSessionTokens({ accessToken: 'native-access', refreshToken: 'native-refresh' });
+    setSecureSessionStoreAdapter(nativeSecureStore);
+    assert.equal((await readSecureSessionTokens()).accessToken, 'native-access');
+    assert.equal((await readSecureSessionTokens()).refreshToken, 'native-refresh');
+  });
+
+  it('uses memory-only browser auth and removes only the three legacy token keys', async () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const values = new Map<string, string>([
+      ['mayapur.driver.session.accessToken', 'legacy-access'],
+      ['mayapur.driver.session.refreshToken', 'legacy-refresh'],
+      ['mayapur.driver.session.accessExpiresAtMs', '123'],
+      ['unrelated.preference', 'keep-me'],
+    ]);
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      },
+    });
+    try {
+      setSecureSessionStoreAdapter(null);
+      setSecureSessionPlatformForTests('web');
+      assert.equal((await readSecureSessionTokens()).accessToken, null);
+      assert.equal(values.has('mayapur.driver.session.accessToken'), false);
+      assert.equal(values.has('mayapur.driver.session.refreshToken'), false);
+      assert.equal(values.has('mayapur.driver.session.accessExpiresAtMs'), false);
+      assert.equal(values.get('unrelated.preference'), 'keep-me');
+
+      await writeSecureSessionTokens({ accessToken: 'web-access', refreshToken: 'web-refresh' });
+      assert.equal((await readSecureSessionTokens()).accessToken, 'web-access');
+      assert.equal(values.has('mayapur.driver.session.accessToken'), false);
+      await clearSecureSessionTokens();
+      assert.equal((await readSecureSessionTokens()).accessToken, null);
+      assert.equal(values.get('unrelated.preference'), 'keep-me');
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', originalDescriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, 'localStorage');
+      }
+    }
   });
 });

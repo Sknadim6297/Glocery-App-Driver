@@ -189,8 +189,9 @@ export function isDriverDutyCheckInSuccess(body: unknown, httpOk: boolean): bool
   if (status != null && status !== 'Success') {
     return false;
   }
-  if (status === 'Success') return true;
   const duty = normalizeDutyStatusToken(readDutyStatusField(body));
+  if (isCheckedOutDutyToken(duty)) return false;
+  if (status === 'Success') return true;
   return duty.length > 0 && isCheckedInDutyToken(duty);
 }
 
@@ -203,8 +204,9 @@ export function isDriverDutyCheckOutSuccess(body: unknown, httpOk: boolean): boo
   if (status != null && status !== 'Success') {
     return false;
   }
-  if (status === 'Success') return true;
   const duty = normalizeDutyStatusToken(readDutyStatusField(body));
+  if (isCheckedInDutyToken(duty)) return false;
+  if (status === 'Success') return true;
   return duty.length > 0 && isCheckedOutDutyToken(duty);
 }
 

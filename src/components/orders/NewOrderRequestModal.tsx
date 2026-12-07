@@ -54,7 +54,7 @@ export function NewOrderRequestModal({
       }}
       testID="new-order-request-modal">
       <View style={styles.backdrop} testID="new-order-request-backdrop">
-        <Pressable style={StyleSheet.absoluteFillObject} accessibilityElementsHidden />
+        <Pressable style={StyleSheet.absoluteFill} accessibilityElementsHidden />
         <View style={[styles.card, { width: cardWidth }]} testID="new-order-request-card">
           <View style={styles.iconWrap} testID="new-order-request-icon">
             <Feather name="package" size={28} color={colors.primaryInk} />

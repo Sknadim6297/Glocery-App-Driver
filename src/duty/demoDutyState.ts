@@ -193,6 +193,8 @@ export function checkOutDemoDuty(
     requireSettledCodBeforeCheckout?: boolean;
     /** Soft policy acknowledgment that pending COD remains. */
     acknowledgePendingCod?: boolean;
+    /** Live checkout has no verified server timestamp; omit local attendance fields. */
+    recordLocalTimes?: boolean;
   },
 ): CheckOutResult {
   if (state.dutyStatus !== 'checked_in') {
@@ -224,11 +226,14 @@ export function checkOutDemoDuty(
     }
   }
 
-  const checkOutAt = options.checkedOutAt ?? new Date().toISOString();
-  const checkInAt = state.checkInAt;
+  const recordLocalTimes = options.recordLocalTimes !== false;
+  const checkOutAt = recordLocalTimes
+    ? options.checkedOutAt ?? new Date().toISOString()
+    : null;
+  const checkInAt = recordLocalTimes ? state.checkInAt : null;
   let shiftHistory = state.shiftHistory;
 
-  if (checkInAt) {
+  if (checkInAt && checkOutAt) {
     shiftHistory = appendCompletedShift(state.shiftHistory, {
       storeId: state.assignedStore.id,
       storeName: state.assignedStore.name,
@@ -240,7 +245,7 @@ export function checkOutDemoDuty(
   const next: DemoDutySnapshot = {
     ...state,
     dutyStatus: 'checked_out',
-    checkOutTime: options.timeLabel,
+    checkOutTime: recordLocalTimes ? options.timeLabel : null,
     checkOutAt,
     shiftHistory,
     dutyBusy: true,
@@ -251,6 +256,18 @@ export function checkOutDemoDuty(
 export function clearDutyBusy(state: DemoDutySnapshot): DemoDutySnapshot {
   if (!state.dutyBusy) return state;
   return { ...state, dutyBusy: false };
+}
+
+export function applyLiveDutyCheckedOut(state: DemoDutySnapshot): DemoDutySnapshot {
+  return {
+    ...state,
+    dutyStatus: 'checked_out',
+    checkInTime: null,
+    checkOutTime: null,
+    checkInAt: null,
+    checkOutAt: null,
+    dutyBusy: false,
+  };
 }
 
 /**

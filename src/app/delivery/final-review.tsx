@@ -239,8 +239,8 @@ export default function FinalDeliveryReviewScreen() {
     router.replace(
       deliveryBackToStoreHref({
         orderId: result.historyEntry.id,
-        dropoff: activeDelivery.dropoff,
-        customerName: activeDelivery.customerName,
+        dropoff: activeDelivery.dropoff ?? 'Unavailable',
+        customerName: activeDelivery.customerName ?? 'Unavailable',
         deliveredAt: formatDeliveredAt(),
         remainingRunning: remaining,
       }),

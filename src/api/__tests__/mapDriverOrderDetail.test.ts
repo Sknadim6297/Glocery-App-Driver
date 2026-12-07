@@ -39,6 +39,7 @@ describe('mapDriverOrderDetailToDeliveryPatch', () => {
       PaymentMethod: 'COD',
       PaymentStatus: 'Pending',
       AmountToCollect: 420,
+      ItemCount: 2,
       DropoffLatitude: 23.42,
       DropoffLongitude: 88.39,
       Items: [
@@ -80,5 +81,37 @@ describe('mapDriverOrderDetailToDeliveryPatch', () => {
 
   it('returns null when nothing usable is present', () => {
     assert.equal(mapDriverOrderDetailToDeliveryPatch({ Status: 'Success' }), null);
+  });
+
+  it('does not invent missing order or line-item values', () => {
+    const patch = mapDriverOrderDetailToDeliveryPatch({
+      OrderId: 'ORD-EMPTY',
+      PaymentMode: 'Unpaid',
+      Items: [{ ProductId: 'p1' }],
+    });
+
+    assert.ok(patch);
+    assert.equal(patch?.payment, undefined);
+    assert.equal(patch?.customerName, undefined);
+    assert.equal(patch?.customerPhone, undefined);
+    assert.equal(patch?.pickup, undefined);
+    assert.equal(patch?.pickupAddress, undefined);
+    assert.equal(patch?.itemCount, undefined);
+    assert.equal(patch?.orderTotal, undefined);
+    assert.equal(patch?.items?.[0]?.name, undefined);
+    assert.equal(patch?.items?.[0]?.qty, undefined);
+    assert.equal(patch?.items?.[0]?.unitPriceLabel, undefined);
+    assert.equal(patch?.items?.[0]?.imageUrl, undefined);
+  });
+
+  it('maps an explicit total separately from the COD collection amount', () => {
+    const patch = mapDriverOrderDetailToDeliveryPatch({
+      OrderId: 'ORD-TOTAL',
+      OrderTotalPaise: 12345,
+      AmountToCollect: 10000,
+    });
+
+    assert.equal(patch?.orderTotal, '₹123.45');
+    assert.match(patch?.collectAmount ?? '', /10,000/);
   });
 });

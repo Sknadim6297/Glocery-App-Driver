@@ -20,6 +20,8 @@ export function isExpoGoRemotePushUnavailable(env: {
 
 export type ParsedIncomingOrderPush = {
   orderId: string | null;
+  assignmentId: string | null;
+  assignmentVersion: string | null;
   isIncomingOrderHint: boolean;
 };
 
@@ -62,12 +64,14 @@ export function mapPushPlatform(os: string): PushPlatform | null {
 export function parseIncomingOrderPushData(data: unknown): ParsedIncomingOrderPush {
   const root = asRecord(data);
   if (!root) {
-    return { orderId: null, isIncomingOrderHint: false };
+    return { orderId: null, assignmentId: null, assignmentVersion: null, isIncomingOrderHint: false };
   }
   const nested = asRecord(root.data) ?? asRecord(root.payload) ?? null;
   const sources = nested ? [root, nested] : [root];
 
   let orderId: string | null = null;
+  let assignmentId: string | null = null;
+  let assignmentVersion: string | null = null;
   let hint = false;
   for (const source of sources) {
     if (!orderId) {
@@ -75,8 +79,16 @@ export function parseIncomingOrderPushData(data: unknown): ParsedIncomingOrderPu
         'orderId',
         'OrderId',
         'order_id',
-        'assignmentId',
-        'AssignmentId',
+      ]);
+    }
+    if (!assignmentId) {
+      assignmentId = readString(source, ['assignmentId', 'AssignmentId', 'assignment_id']);
+    }
+    if (!assignmentVersion) {
+      assignmentVersion = readString(source, [
+        'assignmentVersion',
+        'AssignmentVersion',
+        'assignment_version',
       ]);
     }
     const type = readString(source, ['type', 'Type', 'event', 'Event', 'action', 'Action']);
@@ -87,8 +99,8 @@ export function parseIncomingOrderPushData(data: unknown): ParsedIncomingOrderPu
       hint = true;
     }
   }
-  if (orderId) hint = true;
-  return { orderId, isIncomingOrderHint: hint };
+  if (orderId || assignmentId || assignmentVersion) hint = true;
+  return { orderId, assignmentId, assignmentVersion, isIncomingOrderHint: hint };
 }
 
 export function shouldRegisterPushToken(prevToken: string | null, nextToken: string): boolean {

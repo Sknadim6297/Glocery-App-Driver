@@ -179,7 +179,7 @@ export async function probeLocalUriAccess(uri: string): Promise<{
     const info = await Legacy.getInfoAsync(uri.trim());
     getInfo = {
       exists: info.exists,
-      size: typeof info.size === 'number' ? info.size : null,
+      size: info.exists ? info.size : null,
       error: null,
     };
   } catch (error) {

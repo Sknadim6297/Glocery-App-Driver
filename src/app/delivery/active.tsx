@@ -38,8 +38,10 @@ import {
 import { colors, control, fonts, radii, shadow, space, typeScale } from '@/constants/theme';
 import { useDemoDuty } from '@/context/DemoDutyContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
+import type { DriverOrderDetailPatch } from '@/api/auth/mapDriverOrderDetail';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
+import { isLiveApiDataMode } from '@/api/mode';
 import { customerCallReasonLabel } from '@/orders/customerCall';
 import {
   canStartReturn,
@@ -99,9 +101,26 @@ export default function ActiveDeliveryScreen() {
     escalateIssue,
     recordContactAttempt,
     releaseBusy,
+    orderDetailsById,
+    refreshOrderDetail,
   } = useDemoOrders();
   const { delivery: activeDelivery, staleExplicitId } = useScopedRunningDelivery();
   const driverPhone = session.signedIn ? session.phone : undefined;
+  const liveApiMode = isLiveApiDataMode();
+  const activeDeliveryId = activeDelivery?.id;
+  const orderDetailState = activeDeliveryId ? orderDetailsById[activeDeliveryId] : undefined;
+  const orderDetailStatus = orderDetailState?.status;
+  const liveOrderDetails = orderDetailState?.details;
+
+  useEffect(() => {
+    if (
+      liveApiMode &&
+      activeDeliveryId &&
+      (!orderDetailStatus || orderDetailStatus === 'idle')
+    ) {
+      void refreshOrderDetail(activeDeliveryId);
+    }
+  }, [liveApiMode, activeDeliveryId, orderDetailStatus, refreshOrderDetail]);
 
   const [confirmPickup, setConfirmPickup] = useState(false);
   const [confirmIssue, setConfirmIssue] = useState(false);
@@ -207,6 +226,20 @@ export default function ActiveDeliveryScreen() {
     }
 
     if (activeDelivery.stage === 'arrived_customer') {
+      if (
+        liveApiMode &&
+        !activeDelivery.pieceReviewConfirmed &&
+        (!(liveOrderDetails?.payment ?? activeDelivery.payment) ||
+          !(liveOrderDetails?.dropoff ?? activeDelivery.dropoff) ||
+          !liveOrderDetails ||
+          !liveOrderDetails.items?.length ||
+          liveOrderDetails.items.some((item) => item.name == null || item.qty == null))
+      ) {
+        setActionHint(
+          'Payment type and complete item quantities must be available from order details before item review.',
+        );
+        return;
+      }
       if (canOpenFinalDeliveryReview(activeDelivery)) {
         router.push(deliveryFinalReviewHref(activeDelivery.id));
         return;
@@ -260,6 +293,8 @@ export default function ActiveDeliveryScreen() {
     startReturn,
     ensurePieceReviewDraft,
     releaseBusy,
+    liveApiMode,
+    liveOrderDetails,
   ]);
 
   const onConfirmPickup = useCallback(async (): Promise<boolean> => {
@@ -463,7 +498,10 @@ export default function ActiveDeliveryScreen() {
       setActionHint('Customer contact unlocks after you accept the order.');
       return;
     }
-    const target = resolveCustomerDialTarget(activeDelivery.customerPhone, driverPhone);
+    const phone = liveApiMode
+      ? orderDetailsById[activeDelivery.id]?.details?.customerPhone ?? activeDelivery.customerPhone
+      : activeDelivery.customerPhone;
+    const target = resolveCustomerDialTarget(phone, driverPhone);
     if (!target.ok) {
       setActionHint(
         target.reason === 'driver_number'
@@ -473,7 +511,7 @@ export default function ActiveDeliveryScreen() {
       return;
     }
     setConfirmCall(true);
-  }, [activeDelivery, driverPhone]);
+  }, [activeDelivery, driverPhone, liveApiMode, orderDetailsById]);
 
   const onConfirmCustomerCall = useCallback(
     async (payload: { reason: CustomerCallReason; notes: string }) => {
@@ -484,7 +522,10 @@ export default function ActiveDeliveryScreen() {
         setActionHint('Customer contact unlocks after you accept the order.');
         return;
       }
-      const target = resolveCustomerDialTarget(activeDelivery.customerPhone, driverPhone);
+      const phone = liveApiMode
+        ? orderDetailsById[activeDelivery.id]?.details?.customerPhone ?? activeDelivery.customerPhone
+        : activeDelivery.customerPhone;
+      const target = resolveCustomerDialTarget(phone, driverPhone);
       if (!target.ok) {
         setConfirmCall(false);
         setActionHint(
@@ -532,12 +573,15 @@ export default function ActiveDeliveryScreen() {
         setCallDialBusy(false);
       }
     },
-    [activeDelivery, callDialBusy, driverPhone, recordContactAttempt],
+    [activeDelivery, callDialBusy, driverPhone, recordContactAttempt, liveApiMode, orderDetailsById],
   );
 
   const openStoreDialer = useCallback(async () => {
     if (!activeDelivery) return;
-    const target = resolveStoreDialTarget(activeDelivery.storePhone);
+    const storePhone = liveApiMode
+      ? orderDetailsById[activeDelivery.id]?.details?.storePhone ?? activeDelivery.storePhone
+      : activeDelivery.storePhone;
+    const target = resolveStoreDialTarget(storePhone);
     if (!target.ok) {
       setActionHint('Store number is unavailable.');
       return;
@@ -553,7 +597,7 @@ export default function ActiveDeliveryScreen() {
     } catch {
       setActionHint('Could not open the phone dialer.');
     }
-  }, [activeDelivery]);
+  }, [activeDelivery, liveApiMode, orderDetailsById]);
 
   const footerPad = Math.max(insets.bottom, space.sm);
 
@@ -590,10 +634,31 @@ export default function ActiveDeliveryScreen() {
               <Text style={styles.hintBannerText}>{actionHint}</Text>
             </View>
           ) : null}
+          {liveApiMode && activeDelivery && orderDetailState?.status === 'loading' ? (
+            <View style={styles.panel} testID="active-order-details-loading">
+              <Text style={styles.panelTitle}>Loading order details…</Text>
+            </View>
+          ) : null}
+          {liveApiMode && activeDelivery && orderDetailState?.status === 'error' ? (
+            <View style={styles.panel} testID="active-order-details-error">
+              <Text style={styles.panelTitle}>Order details unavailable</Text>
+              <Text style={styles.hintBannerText}>
+                {orderDetailState.error ?? 'Unable to load order details.'}
+              </Text>
+              <ActionButton
+                label="Retry order details"
+                variant="secondary"
+                onPress={() => void refreshOrderDetail(activeDelivery.id)}
+                testID="active-order-details-retry"
+              />
+            </View>
+          ) : null}
 
           {activeDelivery ? (
             <ActiveDeliveryBody
               delivery={activeDelivery}
+              liveApiMode={liveApiMode}
+              liveOrderDetails={liveOrderDetails}
               driverPhone={driverPhone}
               locked={locked}
               onDirections={openDirections}
@@ -646,7 +711,11 @@ export default function ActiveDeliveryScreen() {
       <PickupConfirmModal
         visible={confirmPickup}
         orderId={activeDelivery?.id ?? ''}
-        storeName={activeDelivery?.pickup ?? 'the store'}
+        storeName={
+          liveApiMode
+            ? liveOrderDetails?.pickup ?? activeDelivery?.pickup ?? 'Unavailable'
+            : activeDelivery?.pickup ?? 'the store'
+        }
         pickupVerified={
           activeDelivery ? isPickupVerifiedPreview(activeDelivery) : false
         }
@@ -657,8 +726,16 @@ export default function ActiveDeliveryScreen() {
 
       <ReportDeliveryIssueModal
         visible={confirmIssue}
-        payment={activeDelivery?.payment}
-        collectAmount={activeDelivery?.collectAmount}
+        payment={
+          liveApiMode
+            ? liveOrderDetails?.payment ?? activeDelivery?.payment
+            : activeDelivery?.payment
+        }
+        collectAmount={
+          liveApiMode
+            ? liveOrderDetails?.collectAmount ?? activeDelivery?.collectAmount
+            : activeDelivery?.collectAmount
+        }
         title="Undelivered"
         onCancel={() => setConfirmIssue(false)}
         onConfirm={onReportIssue}
@@ -668,7 +745,11 @@ export default function ActiveDeliveryScreen() {
         key={confirmCall ? `call-${activeDelivery?.id ?? 'none'}` : 'call-closed'}
         visible={confirmCall && activeDelivery != null}
         orderId={activeDelivery?.id ?? ''}
-        customerName={activeDelivery?.customerName}
+        customerName={
+          liveApiMode
+            ? liveOrderDetails?.customerName ?? activeDelivery?.customerName ?? 'Unavailable'
+            : activeDelivery?.customerName
+        }
         busy={callDialBusy}
         onCancel={() => {
           if (callDialBusy) return;
@@ -682,7 +763,11 @@ export default function ActiveDeliveryScreen() {
       <StoreHandoverModal
         visible={confirmHandover}
         orderId={activeDelivery?.id ?? ''}
-        storeName={activeDelivery?.pickup ?? 'the store'}
+        storeName={
+          liveApiMode
+            ? liveOrderDetails?.pickup ?? activeDelivery?.pickup ?? 'Unavailable'
+            : activeDelivery?.pickup ?? 'the store'
+        }
         issueReason={
           activeDelivery?.issue ? issueReasonLabel(activeDelivery.issue.reason) : 'Issue'
         }
@@ -696,6 +781,8 @@ export default function ActiveDeliveryScreen() {
 
 function ActiveDeliveryBody({
   delivery,
+  liveApiMode,
+  liveOrderDetails,
   driverPhone,
   locked,
   onDirections,
@@ -708,6 +795,8 @@ function ActiveDeliveryBody({
   onScanPickup,
 }: {
   delivery: DemoActiveDelivery;
+  liveApiMode: boolean;
+  liveOrderDetails?: DriverOrderDetailPatch;
   driverPhone?: string;
   locked: boolean;
   onDirections: (
@@ -724,11 +813,67 @@ function ActiveDeliveryBody({
 }) {
   const step = getDeliveryStepIndex(delivery.stage);
   const totalSteps = DRIVER_PROGRESS_STAGES.length;
+  const displayPickup = liveApiMode
+    ? liveOrderDetails?.pickup ?? delivery.pickup ?? 'Unavailable'
+    : delivery.pickup ?? 'Unavailable';
+  const displayPickupAddress = liveApiMode
+    ? liveOrderDetails?.pickupAddress ?? delivery.pickupAddress ?? 'Unavailable'
+    : delivery.pickupAddress ?? 'Unavailable';
+  const displayDropoff = liveApiMode
+    ? liveOrderDetails?.dropoff ?? delivery.dropoff ?? 'Unavailable'
+    : delivery.dropoff ?? 'Unavailable';
+  const displayCustomerName = liveApiMode
+    ? liveOrderDetails?.customerName ?? delivery.customerName ?? 'Unavailable'
+    : delivery.customerName?.trim() || 'Customer';
+  const displayCustomerPhone = liveApiMode
+    ? liveOrderDetails?.customerPhone ?? delivery.customerPhone
+    : delivery.customerPhone;
+  const displayStorePhone = liveApiMode
+    ? liveOrderDetails?.storePhone ?? delivery.storePhone
+    : delivery.storePhone;
+  const displayPayment = liveApiMode
+    ? liveOrderDetails?.payment ?? delivery.payment ?? 'Unavailable'
+    : delivery.payment ?? 'Unavailable';
+  const displayPaymentStatus = liveApiMode
+    ? liveOrderDetails?.paymentStatus ?? delivery.paymentStatus ?? 'Unavailable'
+    : delivery.paymentStatus;
+  const displayItemCount = liveApiMode
+    ? liveOrderDetails?.itemCount == null
+      ? delivery.itemCount == null
+        ? 'Unavailable'
+        : String(delivery.itemCount)
+      : String(liveOrderDetails.itemCount)
+    : String(delivery.itemCount);
+  const displayOrderAmount = liveApiMode
+    ? liveOrderDetails?.orderTotal ??
+      liveOrderDetails?.collectAmount ??
+      delivery.orderTotal ??
+      delivery.collectAmount ??
+      null
+    : resolveCustomerOrderAmountLabel(delivery);
+  const displayOrderAmountTitle = liveApiMode
+    ? liveOrderDetails?.orderTotal
+      ? 'Order total'
+      : liveOrderDetails?.collectAmount
+        ? 'Amount to collect'
+        : 'Order total'
+    : 'Order amount';
+  const displayItems = liveApiMode ? liveOrderDetails?.items ?? [] : listActiveOrderItems(delivery);
+  const displayLandmark = liveApiMode ? liveOrderDetails?.landmark : delivery.landmark;
+  const displayInstructions = liveApiMode
+    ? liveOrderDetails?.deliveryInstructions
+    : delivery.deliveryInstructions;
+  const displayPickupLatitude = liveApiMode
+    ? liveOrderDetails?.dropoffLatitude
+    : delivery.dropoffLatitude;
+  const displayPickupLongitude = liveApiMode
+    ? liveOrderDetails?.dropoffLongitude
+    : delivery.dropoffLongitude;
   const showCod =
-    delivery.payment === 'COD' && Boolean(delivery.collectAmount);
-  const storeDial = resolveStoreDialTarget(delivery.storePhone);
-  const customerDial = resolveCustomerDialTarget(delivery.customerPhone, driverPhone);
-  const customerName = delivery.customerName?.trim() || 'Customer';
+    displayPayment === 'COD' && Boolean(displayOrderAmount);
+  const storeDial = resolveStoreDialTarget(displayStorePhone);
+  const customerDial = resolveCustomerDialTarget(displayCustomerPhone, driverPhone);
+  const customerName = displayCustomerName;
   const issue = delivery.issue ?? null;
   const returnFlow = delivery.returnFlow ?? null;
   const retryCount = delivery.retryCount ?? 0;
@@ -749,9 +894,9 @@ function ActiveDeliveryBody({
   const pickupVerified = isPickupVerifiedPreview(delivery);
   const boxNumber = resolveDeliveryPickupBoxNumber(delivery);
   const customerDetailsUnlocked = canRevealCustomerDeliveryDetails(delivery);
-  const customerDirectionsEnabled = canOpenCustomerDirections(delivery);
-  const packedItems = listActiveOrderItems(delivery);
-  const orderAmountLabel = resolveCustomerOrderAmountLabel(delivery);
+  const customerDirectionsEnabled =
+    canOpenCustomerDirections(delivery) &&
+    (!liveApiMode || Boolean(liveOrderDetails?.dropoff));
   const pickupNote = resolvePickupNote(delivery.id);
   // Show store pickup panel only while verification is still needed.
   // After verify (and after Confirm Pickup), the full section is removed.
@@ -787,7 +932,7 @@ function ActiveDeliveryBody({
               ? ' All items were rejected — use Undelivered / Return. Successful delivery is blocked.'
               : delivery.billSnapshot?.hasRejections &&
                   delivery.billSnapshot.status === 'unresolved' &&
-                  delivery.payment === 'COD'
+                  displayPayment === 'COD'
                 ? ' Item adjustments need pricing — amount pending calculation. COD completion is blocked until resolved.'
                 : delivery.proofPhotoConfirmed || delivery.previewProofUploaded
                   ? ' Next step is Final Delivery Review, then Slide to Delivered.'
@@ -852,22 +997,36 @@ function ActiveDeliveryBody({
       ) : null}
 
       <OrderProductList
-        items={packedItems}
-        paymentLabel={delivery.payment}
-        paymentStatusLabel={delivery.paymentStatus}
-        orderAmountLabel={orderAmountLabel}
+        items={displayItems}
+        paymentLabel={displayPayment}
+        paymentStatusLabel={displayPaymentStatus}
+        orderAmountLabel={displayOrderAmount ?? (liveApiMode ? 'Unavailable' : null)}
+        orderAmountTitle={displayOrderAmountTitle}
+        liveMode={liveApiMode}
       />
 
       <View style={styles.panel} testID="active-pickup-store-details">
         <Text style={styles.panelTitle}>Pickup store</Text>
-        <InfoCell label="Store" value={delivery.pickup} />
-        {delivery.pickupAddress ? (
-          <InfoCell label="Address" value={delivery.pickupAddress} />
-        ) : null}
+        <InfoCell label="Store" value={displayPickup} />
+        <InfoCell label="Address" value={displayPickupAddress} />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Directions to pickup store"
-          onPress={() => onDirections(delivery.pickupAddress || delivery.pickup)}
+          accessibilityLabel={
+            liveApiMode && displayPickupAddress === 'Unavailable'
+              ? 'Pickup directions unavailable'
+              : 'Directions to pickup store'
+          }
+          accessibilityState={{
+            disabled: liveApiMode && displayPickupAddress === 'Unavailable',
+          }}
+          disabled={liveApiMode && displayPickupAddress === 'Unavailable'}
+          onPress={() =>
+            onDirections(
+              liveApiMode
+                ? (liveOrderDetails?.pickupAddress ?? '')
+                : delivery.pickupAddress || delivery.pickup || '',
+            )
+          }
           style={({ pressed }) => [styles.directionsBtn, pressed && styles.pressed]}
           testID="active-directions-pickup">
           <NavGlyph />
@@ -889,28 +1048,32 @@ function ActiveDeliveryBody({
                 <Text style={styles.customerName} numberOfLines={1} testID="active-customer-name">
                   {customerName}
                 </Text>
-                {customerDial.ok && delivery.customerPhone ? (
+                {displayCustomerPhone ? (
                   <Text style={styles.customerAddress} numberOfLines={1} testID="active-customer-phone">
-                    {delivery.customerPhone}
+                    {displayCustomerPhone}
+                  </Text>
+                ) : liveApiMode ? (
+                  <Text style={styles.customerAddress} testID="active-customer-phone">
+                    Phone unavailable
                   </Text>
                 ) : null}
                 <Text
                   style={styles.customerAddress}
                   numberOfLines={3}
                   testID="active-customer-address">
-                  {delivery.dropoff}
+                  {displayDropoff}
                 </Text>
-                {delivery.landmark ? (
+                {displayLandmark ? (
                   <Text style={styles.customerAddress} numberOfLines={2} testID="active-landmark">
-                    Landmark · {delivery.landmark}
+                    Landmark · {displayLandmark}
                   </Text>
                 ) : null}
-                {delivery.deliveryInstructions ? (
+                {displayInstructions ? (
                   <Text
                     style={styles.customerAddress}
                     numberOfLines={3}
                     testID="active-delivery-instructions">
-                    Note · {delivery.deliveryInstructions}
+                    Note · {displayInstructions}
                   </Text>
                 ) : null}
               </View>
@@ -941,14 +1104,19 @@ function ActiveDeliveryBody({
                   accessibilityLabel={
                     customerDirectionsEnabled
                       ? 'Directions to delivery address'
-                      : 'Customer directions unlock after you accept'
+                      : liveApiMode
+                        ? 'Customer address unavailable'
+                        : 'Customer directions unlock after you accept'
                   }
                   accessibilityState={{ disabled: !customerDirectionsEnabled }}
-                  disabled={!customerDirectionsEnabled}
+                  disabled={
+                    !customerDirectionsEnabled ||
+                    (liveApiMode && displayDropoff === 'Unavailable')
+                  }
                   onPress={() =>
-                    onDirections(delivery.dropoff, {
-                      latitude: delivery.dropoffLatitude,
-                      longitude: delivery.dropoffLongitude,
+                    onDirections(displayDropoff, {
+                      latitude: displayPickupLatitude,
+                      longitude: displayPickupLongitude,
                     })
                   }
                   style={({ pressed }) => [
@@ -995,28 +1163,36 @@ function ActiveDeliveryBody({
       <View style={styles.compactCard} testID="active-order-meta">
         <View style={styles.metaChips}>
           <View style={styles.metaChip} testID="active-meta-items">
-            <Text style={styles.metaChipValue}>{delivery.itemCount}</Text>
+            <Text style={styles.metaChipValue}>{displayItemCount}</Text>
             <Text style={styles.metaChipLabel}>items</Text>
           </View>
           <View style={styles.metaChip} testID="active-meta-pay">
-            <Text style={styles.metaChipValue}>{delivery.payment}</Text>
+            <Text style={styles.metaChipValue}>{displayPayment}</Text>
             <Text style={styles.metaChipLabel}>payment</Text>
           </View>
-          {delivery.paymentStatus ? (
+          {displayPaymentStatus ? (
             <View style={styles.metaChip} testID="active-meta-pay-status">
               <Text style={styles.metaChipValue} numberOfLines={1}>
-                {delivery.paymentStatus}
+                {displayPaymentStatus}
               </Text>
               <Text style={styles.metaChipLabel}>status</Text>
             </View>
           ) : null}
-          {showCod || delivery.collectAmount ? (
+          {showCod || displayOrderAmount ? (
             <View style={[styles.metaChip, styles.metaChipCollect]} testID="active-meta-collect">
               <Text style={[styles.metaChipValue, styles.metaChipValueCollect]}>
-                {delivery.collectAmount}
+                {displayOrderAmount}
               </Text>
               <Text style={styles.metaChipLabel}>
-                {delivery.payment === 'COD' ? 'collect' : 'total'}
+                {liveApiMode
+                  ? liveOrderDetails?.orderTotal
+                    ? 'total'
+                    : liveOrderDetails?.collectAmount
+                      ? 'collect'
+                      : 'amount'
+                  : displayPayment === 'COD'
+                    ? 'collect'
+                    : 'total'}
               </Text>
             </View>
           ) : null}
@@ -1033,6 +1209,10 @@ function ActiveDeliveryBody({
               <MaterialCommunityIcons name="cellphone" size={15} color={colors.ink} />
               <Text style={styles.quickChipText}>Store</Text>
             </Pressable>
+          ) : liveApiMode ? (
+            <Text style={styles.quickChipText} testID="active-call-store-unavailable">
+              Store phone unavailable
+            </Text>
           ) : null}
           <Pressable
             accessibilityRole="button"
@@ -1156,15 +1336,29 @@ function ActiveDeliveryBody({
           </View>
           <View style={styles.infoGrid}>
             <InfoCell label="Order" value={`#${delivery.id}`} />
-            <InfoCell label="Store" value={delivery.pickup} />
-            <InfoCell label="Store address" value={delivery.pickupAddress} />
+            <InfoCell label="Store" value={displayPickup} />
+            <InfoCell label="Store address" value={displayPickupAddress} />
             <InfoCell label="Return reason" value={issueReasonLabel(returnFlow.reason)} />
-            <InfoCell label="Package" value={delivery.itemsSummary} />
+            <InfoCell
+              label="Package"
+              value={
+                liveApiMode
+                  ? liveOrderDetails?.itemsSummary ?? delivery.itemsSummary ?? 'Unavailable'
+                  : delivery.itemsSummary ?? 'Unavailable'
+              }
+            />
           </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Directions to store"
-            onPress={() => onDirections(delivery.pickupAddress || delivery.pickup)}
+            disabled={liveApiMode && displayPickupAddress === 'Unavailable'}
+            onPress={() =>
+              onDirections(
+                liveApiMode
+                  ? (liveOrderDetails?.pickupAddress ?? '')
+                  : delivery.pickupAddress || delivery.pickup || '',
+              )
+            }
             style={({ pressed }) => [styles.directionsBtn, pressed && styles.pressed]}
             testID="active-return-directions">
             <NavGlyph />

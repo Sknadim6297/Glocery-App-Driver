@@ -1,8 +1,8 @@
 import { Feather } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
-import { colors, radii } from '@/constants/theme';
+import { colors, fonts, radii, typeScale } from '@/constants/theme';
 import { resolveProductImageUri } from '@/orders/mockDeliveryServices';
 
 type ProductThumbProps = {
@@ -10,6 +10,7 @@ type ProductThumbProps = {
   /** 40–56 dp. Defaults to the order-details size. */
   size?: number;
   label?: string;
+  liveMode?: boolean;
   testID?: string;
 };
 
@@ -21,6 +22,7 @@ export function ProductThumb({
   imageUrl,
   size = 48,
   label = 'Product',
+  liveMode = false,
   testID,
 }: ProductThumbProps) {
   const uri = resolveProductImageUri(imageUrl);
@@ -42,6 +44,11 @@ export function ProductThumb({
           size={Math.max(16, Math.round(size * 0.42))}
           color={colors.textSecondary}
         />
+        {liveMode ? (
+          <Text style={styles.unavailable} numberOfLines={2}>
+            Image unavailable
+          </Text>
+        ) : null}
       </View>
     );
   }
@@ -66,5 +73,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.softBackground,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  unavailable: {
+    fontFamily: fonts.medium,
+    fontSize: typeScale.caption.size * 0.75,
+    lineHeight: typeScale.caption.line * 0.75,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: 2,
   },
 });
