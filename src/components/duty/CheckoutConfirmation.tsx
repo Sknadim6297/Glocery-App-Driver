@@ -41,10 +41,18 @@ export function CheckoutConfirmation({
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onCancel}
+      onRequestClose={() => {
+        if (!loading) onCancel();
+      }}
       onShow={() => setAckCod(false)}>
       <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityLabel="Dismiss" />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          disabled={loading}
+          onPress={onCancel}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss"
+        />
         <View style={styles.sheet} accessibilityRole="alert" testID="checkout-confirmation">
           <Text style={styles.title}>
             {blockedByActiveDelivery
@@ -90,9 +98,15 @@ export function CheckoutConfirmation({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Cancel check out"
+              accessibilityState={{ disabled: loading }}
               disabled={loading}
               onPress={onCancel}
-              style={({ pressed }) => [styles.btn, styles.btnGhost, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.btn,
+                styles.btnGhost,
+                loading && styles.btnDisabled,
+                pressed && !loading && styles.pressed,
+              ]}
               testID="checkout-cancel">
               <Text style={styles.btnGhostText}>{hardBlocked ? 'Back' : 'Stay on duty'}</Text>
             </Pressable>
