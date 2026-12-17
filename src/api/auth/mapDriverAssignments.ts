@@ -50,7 +50,7 @@ function extractAssignmentList(body: unknown): unknown[] {
     const nested = asRecord(value);
     if (nested) {
       for (const inner of ['assignments', 'Assignments', 'orders', 'Orders', 'items', 'Items']) {
-        if (Array.isArray(nested[inner])) return nested[inner] as unknown[];
+        if (Array.isArray(nested[inner])) return nested[inner];
       }
     }
   }
@@ -81,31 +81,43 @@ function formatMoney(amount: number | null): string | undefined {
 }
 
 const OFFERABLE_ASSIGNMENT_STATUSES = new Set(['available', 'pending', 'assigned', 'offered']);
-const TERMINAL_ASSIGNMENT_STATUSES = new Set([
-  'accepted',
-  'rejected',
-  'declined',
-  'cancelled',
-  'canceled',
-  'completed',
-  'expired',
-  'withdrawn',
-]);
 
 function normalizeAssignmentStatus(value: string): string {
   return value.trim().toLowerCase().replace(/[\s-]+/g, '_');
 }
 
+function readServerAssignedAt(row: Record<string, unknown>): string | undefined {
+  const timestamp = row.assignedAt ?? row.AssignedAt;
+  // Preserve the wire value, including any fractional seconds.
+  return typeof timestamp === 'string' &&
+    /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,18})?(?:Z|[+-]\d{2}:?\d{2})?$/.test(timestamp)
+    ? timestamp : undefined;
+}
+
+function readAssignmentFields(row: Record<string, unknown>) {
+  return {
+    id: readString(row, ['orderId', 'OrderId', 'order_id', 'OrderNo', 'orderNo', 'id', 'Id']),
+    assignmentId: readString(row, ['assignmentId', 'AssignmentId', 'assignment_id']),
+    assignmentStatus: readString(row, ['assignmentStatus', 'AssignmentStatus', 'status', 'Status']),
+    assignedAt: readServerAssignedAt(row),
+  };
+}
+
+// Client-only identity. A second-resolution timestamp can collide on rapid
+// reassignment; never send this key as an API ID or treat it as a write precondition.
+function timestampOfferKey(orderId: string, assignedAt: string): string {
+  return `timestamp:${JSON.stringify([orderId, assignedAt])}`;
+}
+
 export function getDriverAssignmentIdentity(
-  offer: Pick<DemoOrderRequest, 'assignmentId' | 'assignmentVersion'>,
+  offer: Pick<DemoOrderRequest, 'id' | 'assignmentId' | 'assignedAt'>,
 ): string | null {
   if (offer.assignmentId) return `assignment:${offer.assignmentId}`;
-  if (offer.assignmentVersion) return `version:${offer.assignmentVersion}`;
-  return null;
+  return offer.assignedAt ? timestampOfferKey(offer.id, offer.assignedAt) : null;
 }
 
 export function getIncomingAssignmentKey(
-  offer: Pick<DemoOrderRequest, 'id' | 'assignmentId' | 'assignmentVersion'>,
+  offer: Pick<DemoOrderRequest, 'id' | 'assignmentId' | 'assignedAt'>,
 ): string {
   return getDriverAssignmentIdentity(offer) ?? offer.id;
 }
@@ -113,12 +125,12 @@ export function getIncomingAssignmentKey(
 export function filterResolvedLiveAssignments(
   offers: DemoOrderRequest[],
   resolvedAssignmentIdentities: Set<string>,
-  unresolvedOrderIds: Set<string>,
+  unresolvedOrderIds?: Set<string>,
 ): DemoOrderRequest[] {
   return offers.filter((offer) => {
     const identity = getDriverAssignmentIdentity(offer);
     if (identity) return !resolvedAssignmentIdentities.has(identity);
-    return !unresolvedOrderIds.has(offer.id);
+    return unresolvedOrderIds != null && !unresolvedOrderIds.has(offer.id);
   });
 }
 
@@ -128,49 +140,6 @@ export function retainPresentUnidentifiedResolutions(
 ): Set<string> {
   const presentOrderIds = new Set(offers.map((offer) => offer.id));
   return new Set([...resolvedOrderIds].filter((orderId) => presentOrderIds.has(orderId)));
-}
-
-export type TargetAssignmentDiagnostic = {
-  assignmentIdSuffix: string | null;
-  statusField: string | null;
-  rawStatus: string | null;
-};
-
-/** Returns only status and masked identity data for rows matching one target order. */
-export function getTargetAssignmentDiagnostics(
-  body: unknown,
-  targetOrderId: string,
-): TargetAssignmentDiagnostic[] {
-  const rows: TargetAssignmentDiagnostic[] = [];
-  for (const raw of extractAssignmentList(body)) {
-    const row = asRecord(raw);
-    if (!row) continue;
-    const orderId = readString(row, [
-      'orderId',
-      'OrderId',
-      'order_id',
-      'OrderNo',
-      'orderNo',
-      'id',
-      'Id',
-    ]);
-    if (orderId !== targetOrderId) continue;
-
-    const statusFields = ['assignmentStatus', 'AssignmentStatus', 'status', 'Status'];
-    const statusField = statusFields.find((key) => readString(row, [key]) != null) ?? null;
-    const status = statusField ? readString(row, [statusField]) : null;
-    const assignmentId = readString(row, ['assignmentId', 'AssignmentId', 'assignment_id']);
-    const safeAssignmentId = assignmentId?.replace(/[^a-zA-Z0-9]/g, '') ?? '';
-    rows.push({
-      assignmentIdSuffix:
-        safeAssignmentId.length > 4 ? `…${safeAssignmentId.slice(-4)}` : assignmentId ? '***' : null,
-      statusField,
-      rawStatus: status
-        ? status.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 64)
-        : null,
-    });
-  }
-  return rows;
 }
 
 export function shouldApplyAssignmentFeedResponse(input: {
@@ -185,46 +154,17 @@ export function shouldApplyAssignmentFeedResponse(input: {
   );
 }
 
-function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
+function mapOneAssignment(raw: unknown): DemoOrderRequest | null {
   const row = asRecord(raw);
   if (!row) return null;
-  const orderId = readString(row, [
-    'orderId',
-    'OrderId',
-    'order_id',
-    'OrderNo',
-    'orderNo',
-  ]);
-  const assignmentId = readString(row, [
-    'assignmentId',
-    'AssignmentId',
-    'assignment_id',
-  ]);
+  const { id, assignmentId, assignmentStatus, assignedAt } = readAssignmentFields(row);
   const assignmentVersion = readString(row, [
     'assignmentVersion',
     'AssignmentVersion',
     'assignment_version',
   ]);
-  const legacyId = readString(row, ['id', 'Id']);
-  const id = orderId ?? legacyId;
-  if (!id) return null;
-
-  const assignmentStatus = readString(row, [
-    'assignmentStatus',
-    'AssignmentStatus',
-    'status',
-    'Status',
-  ]);
-  const normalizedAssignmentStatus = assignmentStatus
-    ? normalizeAssignmentStatus(assignmentStatus)
-    : null;
-  if (
-    normalizedAssignmentStatus &&
-    (TERMINAL_ASSIGNMENT_STATUSES.has(normalizedAssignmentStatus) ||
-      !OFFERABLE_ASSIGNMENT_STATUSES.has(normalizedAssignmentStatus))
-  ) {
-    return null;
-  }
+  const status = normalizeAssignmentStatus(assignmentStatus ?? '');
+  if (!id || (!assignmentId && !assignedAt) || !OFFERABLE_ASSIGNMENT_STATUSES.has(status)) return null;
 
   const pickup = readString(row, [
     'pickup',
@@ -315,16 +255,13 @@ function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
     payment,
     itemCount,
     itemsSummary,
-    status: normalizedAssignmentStatus
-      ? (normalizedAssignmentStatus[0]!.toUpperCase() + normalizedAssignmentStatus.slice(1)) as
-          DemoOrderRequest['status']
-      : 'Assigned',
+    status: (status[0].toUpperCase() + status.slice(1)) as DemoOrderRequest['status'],
     customerName: customerName ?? undefined,
     customerPhone: customerPhone ?? undefined,
     storePhone: storePhone ?? undefined,
     collectAmount,
     storeAssigned: true,
-    assignedAt: now,
+    assignedAt,
     // Area-safe preview only — never dump full street into radar/distance fields.
     distance: deliveryArea ?? undefined,
     // Preserve raw status text in summary when present for cross-app checks.
@@ -332,21 +269,53 @@ function mapOneAssignment(raw: unknown, now: number): DemoOrderRequest | null {
   };
 }
 
-/** Returns only offerable rows with an OrderId (or legacy order id) from the live payload. */
+/** Accepted rows are not offers; detail must still confirm an active stage before restoration. */
+export function getAcceptedAssignmentOrderIds(body: unknown): string[] {
+  const accepted = new Set<string>();
+  const pending = new Set<string>();
+  for (const raw of extractAssignmentList(body)) {
+    const row = asRecord(raw);
+    if (!row) continue;
+    const { id, assignmentStatus } = readAssignmentFields(row);
+    if (!id) continue;
+    const status = normalizeAssignmentStatus(assignmentStatus ?? '');
+    if (status === 'accepted') accepted.add(id);
+    if (OFFERABLE_ASSIGNMENT_STATUSES.has(status)) pending.add(id);
+  }
+  return [...accepted].filter((id) => !pending.has(id));
+}
+
+/** Return only unambiguous offers; the mutation endpoints address orders, not offers. */
 export function mapDriverAssignmentsToOffers(
   body: unknown,
-  now = Date.now(),
+  _now?: number, // Retained for callers of the old mapper; never used as assignment identity.
 ): DemoOrderRequest[] {
   const list = extractAssignmentList(body);
-  const out: DemoOrderRequest[] = [];
-  const seen = new Set<string>();
-  for (const row of list) {
-    const mapped = mapOneAssignment(row, now);
-    if (!mapped) continue;
-    const key = getIncomingAssignmentKey(mapped);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(mapped);
+  const offeredCountByOrder = new Map<string, number>();
+  const identityClaims = new Map<string, number>();
+  const claim = (key: string) => identityClaims.set(key, (identityClaims.get(key) ?? 0) + 1);
+
+  for (const raw of list) {
+    const row = asRecord(raw);
+    if (!row) continue;
+    const { id, assignmentId, assignedAt, assignmentStatus } = readAssignmentFields(row);
+    if (assignmentId) claim(`assignment:${assignmentId}`);
+    if (!id) continue;
+    // Count historical rows as well: a same-second reassignment can collide
+    // with a terminal row even if only one offer is currently actionable.
+    if (assignedAt) claim(timestampOfferKey(id, assignedAt));
+    if (OFFERABLE_ASSIGNMENT_STATUSES.has(normalizeAssignmentStatus(assignmentStatus ?? ''))) {
+      offeredCountByOrder.set(id, (offeredCountByOrder.get(id) ?? 0) + 1);
+    }
   }
-  return out;
+
+  const offers: DemoOrderRequest[] = [];
+  for (const row of list) {
+    const mapped = mapOneAssignment(row);
+    const key = mapped ? getDriverAssignmentIdentity(mapped) : null;
+    const ambiguous = mapped != null && key != null &&
+      ((offeredCountByOrder.get(mapped.id) ?? 0) > 1 || (identityClaims.get(key) ?? 0) > 1);
+    if (mapped && key && !ambiguous) offers.push(mapped);
+  }
+  return offers;
 }

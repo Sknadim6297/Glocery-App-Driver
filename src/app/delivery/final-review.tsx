@@ -69,7 +69,6 @@ function formatDeliveredAt(date = new Date()): string {
 function paymentMethodLabel(delivery: DemoActiveDelivery): string {
   const mode = delivery.customerPaymentRecord?.mode;
   if (mode === 'cash') return 'Cash';
-  if (mode === 'demo_scan_pay') return 'Demo Scan & Pay';
   if (mode === 'prepaid' || delivery.payment === 'Prepaid') return 'Prepaid';
   return delivery.payment === 'COD' ? 'COD' : 'Prepaid';
 }
@@ -200,8 +199,6 @@ export default function FinalDeliveryReviewScreen() {
         orderId: activeDelivery.id,
         paymentMode: record.mode,
         cashCollectedConfirmed: record.writesCodLedger && record.mode === 'cash',
-        demoScanPayConfirmed:
-          record.mode === 'demo_scan_pay' && record.demoScanPayStatus === 'simulated_success',
       }),
     );
 
@@ -221,8 +218,6 @@ export default function FinalDeliveryReviewScreen() {
                     ? 'All items were rejected. Use Undelivered / Return.'
                     : result.reason === 'cod_not_confirmed'
                       ? 'Confirm cash collected before completing a COD delivery.'
-                      : result.reason === 'demo_payment_not_confirmed'
-                        ? 'Simulate Demo Payment success before completing — QR alone is not paid.'
                         : result.reason === 'api_failed'
                           ? result.message ?? 'Server rejected delivery completion.'
                           : result.reason === 'wrong_order'
@@ -324,7 +319,7 @@ export default function FinalDeliveryReviewScreen() {
     return <Redirect href={deliveryPaymentHref(activeDelivery.id)} />;
   }
 
-  if (!activeDelivery.proofPhotoConfirmed && !activeDelivery.previewProofUploaded) {
+  if (!activeDelivery.proofPhotoConfirmed) {
     return <Redirect href={deliveryProofHref(activeDelivery.id)} />;
   }
 
@@ -508,11 +503,7 @@ export default function FinalDeliveryReviewScreen() {
                 value={collectedLabel(activeDelivery)}
                 testID="final-review-collected"
               />
-              {activeDelivery.customerPaymentRecord?.mode === 'demo_scan_pay' ? (
-                <Text style={styles.demoNote} testID="final-review-demo-note">
-                  Demo Scan & Pay is a simulated settlement — not a real bank transfer.
-                </Text>
-              ) : null}
+
               {activeDelivery.billSnapshot?.prepaidReconciliationNeeded ? (
                 <Text style={styles.reconcileNote} testID="final-review-prepaid-reconcile">
                   Prepaid adjustment — pending refund / reconciliation with support.
@@ -544,6 +535,7 @@ export default function FinalDeliveryReviewScreen() {
 
           <View style={styles.card} testID="final-review-otp">
             <Text style={styles.cardTitle}>Delivery OTP</Text>
+
             <Text style={styles.bodyMuted} testID="final-review-otp-status">
               {otpVerified
                 ? 'Customer OTP verified. You can complete delivery.'
@@ -804,11 +796,6 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     padding: space.lg,
     gap: space.sm,
-  },
-  demoNote: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
-    color: colors.textSecondary,
   },
   reconcileNote: {
     fontFamily: fonts.medium,

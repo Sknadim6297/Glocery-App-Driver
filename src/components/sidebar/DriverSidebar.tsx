@@ -1,5 +1,5 @@
 import { router, usePathname } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   Pressable,
@@ -17,7 +17,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { checkOutDriverDuty } from '@/api/auth/dutyClient';
+import { checkOutDriverDuty, readDutyShiftId } from '@/api/auth/dutyClient';
+import { clearSecureDutyShiftId, readSecureDutyShiftId } from '@/api/session/secureDutyShiftStore';
+import { recoverActiveDutyShift } from '@/api/auth/recoverActiveDutyShift';
+import { addSessionTeardownListener } from '@/api/session/sessionTeardown';
 import { captureContractShape } from '@/api/auth/saveContractShape';
 import { isLiveDriverAuthEnabled } from '@/api/mode';
 import { CheckoutConfirmation } from '@/components/duty/CheckoutConfirmation';
@@ -71,6 +74,19 @@ export function DriverSidebar() {
   const [logoutVisible, setLogoutVisible] = useState(false);
   const [checkoutVisible, setCheckoutVisible] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const checkoutRequest = useRef<AbortController | null>(null);
+  const runningCountRef = useRef(runningCount);
+  useEffect(() => {
+    runningCountRef.current = runningCount;
+  }, [runningCount]);
+  useEffect(() => {
+    const abort = () => checkoutRequest.current?.abort();
+    const unsubscribe = addSessionTeardownListener(abort);
+    return () => {
+      unsubscribe();
+      abort();
+    };
+  }, []);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   const drawerWidth = getDrawerWidth(screenWidth);
@@ -142,7 +158,7 @@ export function DriverSidebar() {
   }
 
   function onConfirmCheckout(acknowledgePendingCod: boolean) {
-    if (checkoutLoading) return;
+    if (checkoutRequest.current) return;
     if (runningCount > 0) {
       setCheckoutError(
         `Finish or hand over ${runningCount === 1 ? 'the active delivery' : 'all active deliveries'} before checking out.`,
@@ -154,20 +170,40 @@ export function DriverSidebar() {
       return;
     }
 
+    const request = new AbortController();
+    checkoutRequest.current = request;
     setCheckoutLoading(true);
     setCheckoutError(null);
     void (async () => {
       try {
         if (liveAuth) {
+          let activeShiftId = await readSecureDutyShiftId(session.phone);
+          if (request.signal.aborted) return;
+          if (!activeShiftId) {
+            const recovery = await recoverActiveDutyShift(session.phone, request.signal);
+            if (request.signal.aborted) return;
+            if (!recovery.ok) {
+              setCheckoutError(recovery.message);
+              return;
+            }
+            activeShiftId = recovery.shiftId;
+          }
           const gps = await readDeviceGpsFix();
+          if (request.signal.aborted) return;
           if (!gps.ok) {
             setCheckoutError(gps.message);
             return;
           }
+          if (runningCountRef.current > 0) {
+            setCheckoutError('Finish or hand over all active deliveries before checking out.');
+            return;
+          }
           const live = await checkOutDriverDuty({
+            shiftId: activeShiftId,
             lat: gps.fix.lat,
             lng: gps.fix.lng,
-          });
+          }, { signal: request.signal });
+          if (request.signal.aborted) return;
           captureContractShape({
             endpoint: 'POST /api/driver/v1/duty/check-out',
             httpStatus: live.status,
@@ -181,6 +217,12 @@ export function DriverSidebar() {
             );
             return;
           }
+          if (readDutyShiftId(live.body) !== activeShiftId) {
+            setCheckoutError('The server did not confirm checkout for this shift.');
+            return;
+          }
+          await clearSecureDutyShiftId(session.phone);
+          if (request.signal.aborted) return;
           markLiveCheckedOut();
         } else {
           const result = checkOut(false, undefined, {
@@ -210,6 +252,7 @@ export function DriverSidebar() {
             : 'Checkout failed unexpectedly. Please try again.',
         );
       } finally {
+        checkoutRequest.current = null;
         setCheckoutLoading(false);
       }
     })();

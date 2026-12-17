@@ -12,7 +12,7 @@ describe('http client hardening', () => {
 
   it('does not duplicate /api when joining base URL and path', () => {
     const url = buildDriverApiUrl('/api/driver/v1/me');
-    assert.equal(url, 'https://api.supertrading.online/api/driver/v1/me');
+    assert.equal(url, 'https://api.jeepci.com/api/driver/v1/me');
   });
 
   it('URL-encodes path parameters', () => {

@@ -75,8 +75,6 @@ export default function DeliveryPaymentReceiptScreen() {
   const receivedTitle =
     record.mode === 'cash'
       ? 'Cash'
-      : record.mode === 'demo_scan_pay'
-        ? 'Demo Scan & Pay'
         : 'Already Paid';
 
   return (
@@ -102,11 +100,7 @@ export default function DeliveryPaymentReceiptScreen() {
             <Text style={styles.successTitle}>Payment Successful</Text>
             <Text style={styles.successOrder}>Order #{activeDelivery.id}</Text>
             <Text style={styles.successStatus}>Payment status: Successful</Text>
-            {record.mode === 'demo_scan_pay' ? (
-              <Text style={styles.demoNote} testID="payment-receipt-demo-note">
-                Simulated demo settlement — not a real bank transfer.
-              </Text>
-            ) : null}
+
           </View>
 
           <View style={styles.receivedCard} testID="payment-received-card">
@@ -198,14 +192,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: typeScale.body.size,
     color: colors.success,
-  },
-  demoNote: {
-    fontFamily: fonts.medium,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.primaryInk,
-    textAlign: 'center',
-    marginTop: space.xs,
   },
   receivedCard: {
     backgroundColor: colors.surface,

@@ -6,7 +6,7 @@
 
 const configured = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
 
-export const DEFAULT_API_BASE_URL = 'https://api.supertrading.online';
+export const DEFAULT_API_BASE_URL = 'https://api.jeepci.com';
 
 export const LIVE_API_BASE_URL = (
   configured && configured.length > 0 ? configured : DEFAULT_API_BASE_URL

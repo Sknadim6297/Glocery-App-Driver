@@ -19,14 +19,12 @@ import { ActionButton } from '@/components/ui/ActionButton';
 import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
-import { isLiveApiDataMode } from '@/api/mode';
 import {
   isCompletePickupBoxCode,
   isPickupVerifiedPreview,
   normalizePickupBoxCodeInput,
   qrVerifyFailureMessage,
   resolveDeliveryPickupBoxNumber,
-  resolveDeliveryPickupQrPayload,
   resolveDeliveryPickupTableLabel,
 } from '@/orders/mockDeliveryServices';
 import { deliveryActiveHref } from '@/orders/runningOrderNav';
@@ -44,13 +42,11 @@ function goBackToActive(orderId?: string | null) {
 
 /**
  * Store pickup verification — order-specific QR scan or 4-digit pickup code.
- * Local preview match only — not production-secure.
  */
 export default function PickupScanScreen() {
   const insets = useSafeAreaInsets();
   const { isOpen, closeDrawer } = useDriverDrawer();
-  const liveApiMode = isLiveApiDataMode();
-  const { busyOrderId, transitionLock, verifyBagPreview, releaseBusy } = useDemoOrders();
+  const { busyOrderId, transitionLock, verifyPickup, releaseBusy } = useDemoOrders();
   const {
     delivery: activeDelivery,
     orderId,
@@ -71,7 +67,6 @@ export default function PickupScanScreen() {
   const verified = activeDelivery ? isPickupVerifiedPreview(activeDelivery) : false;
   const boxNumber = activeDelivery ? resolveDeliveryPickupBoxNumber(activeDelivery) : '';
   const tableLabel = activeDelivery ? resolveDeliveryPickupTableLabel(activeDelivery) : '';
-  const demoQr = activeDelivery ? resolveDeliveryPickupQrPayload(activeDelivery) : '';
   const manualReady = isCompletePickupBoxCode(manualCode);
 
   useEffect(() => {
@@ -96,7 +91,7 @@ export default function PickupScanScreen() {
     (code: string, successLabel: string) => {
       void (async () => {
         if (!activeDelivery || locked || !canScanHere || verified) return;
-        const result = await Promise.resolve(verifyBagPreview(activeDelivery.id, code));
+        const result = await Promise.resolve(verifyPickup(activeDelivery.id, code));
         if (!result.ok) {
           setFeedback({
             tone: 'err',
@@ -114,7 +109,7 @@ export default function PickupScanScreen() {
         });
       })();
     },
-    [activeDelivery, locked, canScanHere, verified, verifyBagPreview, releaseBusy],
+    [activeDelivery, locked, canScanHere, verified, verifyPickup, releaseBusy],
   );
 
   const onBarcodeScanned = useCallback(
@@ -131,13 +126,6 @@ export default function PickupScanScreen() {
     [locked, verified, canScanHere, mode, applyVerifyCode],
   );
 
-  const onSimulateQr = useCallback(() => {
-    if (liveApiMode || locked || verified || !canScanHere || !demoQr) return;
-    setScanLocked(true);
-    applyVerifyCode(demoQr, 'Pickup QR verified. Return to confirm pickup.');
-    if (cooldownRef.current) clearTimeout(cooldownRef.current);
-    cooldownRef.current = setTimeout(() => setScanLocked(false), SCAN_COOLDOWN_MS);
-  }, [liveApiMode, locked, verified, canScanHere, demoQr, applyVerifyCode]);
 
   const onSubmitManualCode = useCallback(() => {
     if (locked || verified || !canScanHere) return;
@@ -348,21 +336,7 @@ export default function PickupScanScreen() {
               </View>
             ) : null}
 
-            {mode === 'qr' && demoQr && !liveApiMode ? (
-              <View style={styles.demoBox} testID="pickup-scan-demo-tools">
-                <Text style={styles.demoTitle}>Preview tools</Text>
-                <Text style={styles.demoBody}>
-                  Development only — simulate this order’s pickup QR if you cannot print a sticker.
-                </Text>
-                <ActionButton
-                  label="Simulate order QR"
-                  variant="secondary"
-                  disabled={locked}
-                  onPress={onSimulateQr}
-                  testID="pickup-scan-simulate-qr"
-                />
-              </View>
-            ) : null}
+
 
             <Pressable
               accessibilityRole="button"
@@ -574,23 +548,6 @@ const styles = StyleSheet.create({
   },
   feedbackTextErr: {
     color: colors.danger,
-  },
-  demoBox: {
-    backgroundColor: colors.softBackground,
-    borderRadius: radii.md,
-    padding: space.lg,
-    gap: space.sm,
-  },
-  demoTitle: {
-    fontFamily: fonts.bold,
-    fontSize: typeScale.label.size,
-    color: colors.text,
-  },
-  demoBody: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.textSecondary,
   },
   backLink: {
     alignItems: 'center',

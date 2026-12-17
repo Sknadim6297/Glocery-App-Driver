@@ -10,7 +10,7 @@ import {
 describe('post-check-in navigation', () => {
   it('respects explicit GET /me duty status and falls back only when omitted', () => {
     assert.equal(resolveDutyStatusAfterSuccessfulCheckIn('checked_out'), 'checked_out');
-    assert.equal(resolveDutyStatusAfterSuccessfulCheckIn(null), 'checked_in');
+    assert.equal(resolveDutyStatusAfterSuccessfulCheckIn(null), null);
     assert.equal(resolveDutyStatusAfterSuccessfulCheckIn('checked_in'), 'checked_in');
   });
 

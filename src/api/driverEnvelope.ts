@@ -155,59 +155,26 @@ function readDutyStatusField(body: unknown): string | null {
   return readOptionalStatusField(record, ['dutyStatus', 'DutyStatus', 'duty', 'Duty']);
 }
 
-function normalizeDutyStatusToken(value: string | null | undefined): string {
-  return normalizeRegistrationStatusToken(value);
+function isDutyMutationSuccess(
+  body: unknown,
+  httpOk: boolean,
+  expectedDutyStatus: 'checked_in' | 'checked_out',
+): boolean {
+  const record = asObjectRecord(body);
+  return httpOk &&
+    record?.Status === 'Success' &&
+    typeof record.Message === 'string' &&
+    record.dutyStatus === expectedDutyStatus &&
+    typeof record.shiftId === 'string' &&
+    record.shiftId.trim().length > 0;
 }
 
-function isCheckedInDutyToken(token: string): boolean {
-  return (
-    token.includes('check_in') ||
-    token.includes('checked_in') ||
-    token === 'on_duty' ||
-    token === 'onduty' ||
-    token === 'online'
-  );
-}
-
-function isCheckedOutDutyToken(token: string): boolean {
-  return (
-    token.includes('check_out') ||
-    token.includes('checked_out') ||
-    token === 'off_duty' ||
-    token === 'offduty' ||
-    token === 'offline'
-  );
-}
-
-/**
- * Live POST /duty/check-in (observed): HTTP 200 + `{ "dutyStatus": "checked_in" }`
- * without `Status` / `Message`. Do not treat bare HTTP 200 as success.
- */
 export function isDriverDutyCheckInSuccess(body: unknown, httpOk: boolean): boolean {
-  if (!httpOk) return false;
-  const status = readDriverStatus(body);
-  if (status != null && status !== 'Success') {
-    return false;
-  }
-  const duty = normalizeDutyStatusToken(readDutyStatusField(body));
-  if (isCheckedOutDutyToken(duty)) return false;
-  if (status === 'Success') return true;
-  return duty.length > 0 && isCheckedInDutyToken(duty);
+  return isDutyMutationSuccess(body, httpOk, 'checked_in');
 }
 
-/**
- * Live POST /duty/check-out: HTTP 200 + dutyStatus checked_out (same sparse contract).
- */
 export function isDriverDutyCheckOutSuccess(body: unknown, httpOk: boolean): boolean {
-  if (!httpOk) return false;
-  const status = readDriverStatus(body);
-  if (status != null && status !== 'Success') {
-    return false;
-  }
-  const duty = normalizeDutyStatusToken(readDutyStatusField(body));
-  if (isCheckedInDutyToken(duty)) return false;
-  if (status === 'Success') return true;
-  return duty.length > 0 && isCheckedOutDutyToken(duty);
+  return isDutyMutationSuccess(body, httpOk, 'checked_out');
 }
 
 export function readDutyStatusFromBody(body: unknown): string | null {

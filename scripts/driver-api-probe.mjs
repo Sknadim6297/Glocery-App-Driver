@@ -22,7 +22,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 const LOCAL_DIR = join(ROOT, 'docs', 'audit', '.local');
 
-const BASE = (process.env.EXPO_PUBLIC_API_BASE_URL || 'https://api.supertrading.online').replace(
+const BASE = (process.env.EXPO_PUBLIC_API_BASE_URL || 'https://api.jeepci.com').replace(
   /\/+$/,
   '',
 );

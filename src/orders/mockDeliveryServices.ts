@@ -1,25 +1,11 @@
-/**
- * DEVELOPMENT-ONLY delivery simulations for frontend workflow (F0).
- *
- * These helpers are NOT production security:
- * - QR checks are local string matches — not signed server verification
- * - Proof "upload" is an in-memory flag — not private cloud storage
- *
- * Real APIs must replace this layer without redesigning screens.
- */
-
-import {
-  DEMO_ASSIGNED_ORDER_DETAILS,
-  getAssignedOrderDetails,
-  type DemoOrderLineItem,
-} from '@/constants/assignedOrderDemo';
+import type { VerifyBagResult } from '@/orders/demoOrderState';
+import type { DemoOrderLineItem } from '@/constants/assignedOrderDemo';
 import {
   MAX_PROOF_PHOTOS,
   MIN_PROOF_PHOTOS,
   type DemoActiveDelivery,
   type DemoProofPhoto,
 } from '@/constants/dashboardDemo';
-import { isLiveApiDataMode } from '@/api/mode';
 import {
   evaluateDeliveryCompletionReadiness,
   isPickupVerifiedPreview,
@@ -27,99 +13,18 @@ import {
 
 export { MAX_PROOF_PHOTOS, MIN_PROOF_PHOTOS, isPickupVerifiedPreview };
 
-export const MOCK_DELIVERY_DEV_ONLY = true as const;
-
 export type PickupVerifyMethod = 'qr' | 'box_code';
 
-export type SimulatedQrVerifyResult =
-  | {
-      ok: true;
-      method: PickupVerifyMethod;
-      /** DEVELOPMENT-ONLY */
-      simulation: 'qr_preview';
-    }
-  | {
-      ok: false;
-      reason:
-        | 'missing_delivery'
-        | 'wrong_order'
-        | 'unknown_payload'
-        | 'incomplete_code'
-        | 'already_verified'
-        | 'not_at_pickup';
-      simulation: 'qr_preview';
-    };
-
-export type SimulatedProofResult =
-  | { ok: true; simulation: 'proof_preview' }
-  | {
-      ok: false;
-      reason: 'missing_delivery' | 'wrong_order' | 'already_uploaded' | 'not_en_route';
-      simulation: 'proof_preview';
-    };
-
-export function resolveOrderItems(
-  orderId: string,
-  liveApiMode = isLiveApiDataMode(),
-): DemoOrderLineItem[] {
-  return liveApiMode ? [] : getAssignedOrderDetails(orderId)?.items ?? [];
+export function resolveDeliveryPickupBoxNumber(delivery: DemoActiveDelivery): string {
+  return delivery.pickupBoxNumber ?? '';
 }
 
-export function resolvePickupBoxNumber(
-  orderId: string,
-  liveApiMode = isLiveApiDataMode(),
-): string | undefined {
-  return liveApiMode ? undefined : getAssignedOrderDetails(orderId)?.pickupBoxNumber;
+export function resolveDeliveryPickupTableLabel(delivery: DemoActiveDelivery): string {
+  return delivery.pickupTableLabel ?? 'Unavailable';
 }
 
-export function resolvePickupTableLabel(
-  orderId: string,
-  liveApiMode = isLiveApiDataMode(),
-): string | undefined {
-  return liveApiMode ? undefined : getAssignedOrderDetails(orderId)?.pickupTableLabel;
-}
-
-export function resolvePickupQrPayload(
-  orderId: string,
-  liveApiMode = isLiveApiDataMode(),
-): string | undefined {
-  return liveApiMode ? undefined : getAssignedOrderDetails(orderId)?.pickupQrPayload;
-}
-
-export function resolveDeliveryPickupBoxNumber(
-  delivery: DemoActiveDelivery,
-  liveApiMode = isLiveApiDataMode(),
-): string {
-  return delivery.pickupBoxNumber ??
-    (liveApiMode ? '' : resolvePickupBoxNumber(delivery.id, liveApiMode) ?? '');
-}
-
-export function resolveDeliveryPickupTableLabel(
-  delivery: DemoActiveDelivery,
-  liveApiMode = isLiveApiDataMode(),
-): string {
-  return delivery.pickupTableLabel ??
-    (liveApiMode
-      ? 'Unavailable'
-      : resolvePickupTableLabel(delivery.id, liveApiMode) ?? 'Pickup table');
-}
-
-export function resolveDeliveryPickupQrPayload(
-  delivery: DemoActiveDelivery,
-  liveApiMode = isLiveApiDataMode(),
-): string {
-  return delivery.pickupQrPayload ??
-    (liveApiMode ? '' : resolvePickupQrPayload(delivery.id, liveApiMode) ?? '');
-}
-
-/** Ordered line items for the active delivery (cloned fixtures on accept). */
-export function listActiveOrderItems(
-  delivery: DemoActiveDelivery,
-  liveApiMode = isLiveApiDataMode(),
-): DemoOrderLineItem[] {
-  if (delivery.items?.length) return delivery.items;
-  if (liveApiMode) return [];
-  return resolveOrderItems(delivery.id, liveApiMode).map((item) => ({ ...item }));
+export function listActiveOrderItems(delivery: DemoActiveDelivery): DemoOrderLineItem[] {
+  return delivery.items ?? [];
 }
 
 /** First packed item, used as the compact Running Orders preview. */
@@ -128,7 +33,7 @@ export function previewRunningOrderItem(delivery: DemoActiveDelivery): DemoOrder
 }
 
 /**
- * Display a product image when the fixture provides a usable local or remote URI.
+ * Display a product image when the order provides a usable local or remote URI.
  * Empty, missing, and non-URI strings stay placeholders — never invent a URL at runtime.
  */
 export function resolveProductImageUri(imageUrl: string | undefined | null): string | null {
@@ -139,7 +44,7 @@ export function resolveProductImageUri(imageUrl: string | undefined | null): str
   return null;
 }
 
-/** Unit price label only when the line already carries fixture pricing. */
+/** Unit price label only when the line already carries backend pricing. */
 export function resolveLineUnitPriceLabel(item: DemoOrderLineItem): string | null {
   const label = item.unitPriceLabel?.trim();
   return label ? label : null;
@@ -148,22 +53,12 @@ export function resolveLineUnitPriceLabel(item: DemoOrderLineItem): string | nul
 /**
  * Customer order amount when the order already has one.
  * COD uses collectAmount. Driver payout is earnings and is not a customer bill.
- * Prepaid fixtures currently have no customer total.
+ * Prepaid totals are displayed separately.
  */
 export function resolveCustomerOrderAmountLabel(delivery: DemoActiveDelivery): string | null {
   if (delivery.payment !== 'COD') return null;
   const amount = delivery.collectAmount?.trim();
   return amount ? amount : null;
-}
-
-/** Store note from the assigned fixture, when one was written. */
-export function resolvePickupNote(
-  orderId: string,
-  liveApiMode = isLiveApiDataMode(),
-): string | null {
-  if (liveApiMode) return null;
-  const notes = getAssignedOrderDetails(orderId)?.notes?.trim();
-  return notes ? notes : null;
 }
 
 /** Draft qty for an item — confirmed consentedQty, then draft, then ordered qty. */
@@ -263,9 +158,11 @@ export function getArrivedPickupCtaLabel(
   return isPickupVerifiedPreview(delivery) ? 'Confirm Pickup' : 'Scan Pickup QR';
 }
 
-/** User-facing copy for local pickup verification failures (not server errors). */
+type VerifyBagFailure = Extract<VerifyBagResult, { ok: false }>['reason'];
+
+/** User-facing copy for pickup verification failures. */
 export function qrVerifyFailureMessage(
-  reason: Exclude<SimulatedQrVerifyResult, { ok: true }>['reason'] | 'busy',
+  reason: VerifyBagFailure | 'incomplete_code',
 ): string {
   switch (reason) {
     case 'already_verified':
@@ -298,7 +195,7 @@ export function canCompleteDeliveryPreview(delivery: DemoActiveDelivery): {
   if (!isPickupVerifiedPreview(delivery)) missing.push('pickup');
   if (!delivery.pieceReviewConfirmed) missing.push('piece');
   if (!delivery.customerPaymentConfirmed) missing.push('payment');
-  if (!delivery.previewProofUploaded && !delivery.proofPhotoConfirmed) {
+  if (!delivery.proofPhotoConfirmed) {
     missing.push('proof');
   }
   if (missing.length > 0) return { ok: false, missing };
@@ -317,100 +214,7 @@ export function canOpenCompleteDelivery(delivery: DemoActiveDelivery): boolean {
 export function canOpenFinalDeliveryReview(delivery: DemoActiveDelivery): boolean {
   if (delivery.stage !== 'arrived_customer') return false;
   if (!delivery.customerPaymentConfirmed) return false;
-  return Boolean(delivery.proofPhotoConfirmed || delivery.previewProofUploaded);
-}
-
-/**
- * Simulate pickup verification for one order.
- * Accepts either:
- * - Order-specific QR payload (camera scan), or
- * - Exactly 4 numeric digits matching that order's assigned pickup/box code.
- * Local preview match only — not backend / production-secure auth.
- * Production must validate code, order association, and usage/expiry server-side.
- */
-export function simulatePickupVerify(input: {
-  delivery: DemoActiveDelivery | null;
-  orderId: string;
-  /** Raw camera QR payload or manual 4-digit pickup code. */
-  code: string;
-}): SimulatedQrVerifyResult {
-  const delivery = input.delivery;
-  if (!delivery) {
-    return { ok: false, reason: 'missing_delivery', simulation: 'qr_preview' };
-  }
-  if (delivery.id !== input.orderId) {
-    return { ok: false, reason: 'wrong_order', simulation: 'qr_preview' };
-  }
-  if (delivery.stage !== 'arrived_pickup' && delivery.stage !== 'accepted') {
-    return { ok: false, reason: 'not_at_pickup', simulation: 'qr_preview' };
-  }
-  if (delivery.previewPickupVerified) {
-    return { ok: false, reason: 'already_verified', simulation: 'qr_preview' };
-  }
-
-  const raw = input.code.trim();
-  if (!raw) {
-    return { ok: false, reason: 'unknown_payload', simulation: 'qr_preview' };
-  }
-
-  const expectedQr = resolveDeliveryPickupQrPayload(delivery);
-  if (expectedQr && raw === expectedQr) {
-    return { ok: true, method: 'qr', simulation: 'qr_preview' };
-  }
-
-  if (findForeignPickupQr(delivery.id, raw)) {
-    return { ok: false, reason: 'wrong_order', simulation: 'qr_preview' };
-  }
-
-  // Manual entry path: only an exact 4-digit string (spaces allowed) is a box-code candidate.
-  // Never truncate longer digit strings into a false match.
-  const compactDigits = raw.replace(/\s/g, '');
-  if (/^\d+$/.test(compactDigits)) {
-    if (compactDigits.length < 4) {
-      return { ok: false, reason: 'incomplete_code', simulation: 'qr_preview' };
-    }
-    if (compactDigits.length === 4) {
-      const expectedBox = resolveDeliveryPickupBoxNumber(delivery);
-      if (expectedBox && compactDigits === expectedBox) {
-        return { ok: true, method: 'box_code', simulation: 'qr_preview' };
-      }
-      if (findForeignPickupBox(delivery.id, compactDigits)) {
-        return { ok: false, reason: 'wrong_order', simulation: 'qr_preview' };
-      }
-      return { ok: false, reason: 'unknown_payload', simulation: 'qr_preview' };
-    }
-  }
-
-  return { ok: false, reason: 'unknown_payload', simulation: 'qr_preview' };
-}
-
-function findForeignPickupQr(currentOrderId: string, raw: string): boolean {
-  for (const details of Object.values(DEMO_ASSIGNED_ORDER_DETAILS)) {
-    if (details.orderId === currentOrderId) continue;
-    if (details.pickupQrPayload === raw) return true;
-  }
-  return false;
-}
-
-function findForeignPickupBox(currentOrderId: string, digits: string): boolean {
-  for (const details of Object.values(DEMO_ASSIGNED_ORDER_DETAILS)) {
-    if (details.orderId === currentOrderId) continue;
-    if (details.pickupBoxNumber === digits) return true;
-  }
-  return false;
-}
-
-/** @deprecated Use simulatePickupVerify — kept for older call sites during rename. */
-export function simulateQrBagVerify(input: {
-  delivery: DemoActiveDelivery | null;
-  orderId: string;
-  qrPayload: string;
-}): SimulatedQrVerifyResult {
-  return simulatePickupVerify({
-    delivery: input.delivery,
-    orderId: input.orderId,
-    code: input.qrPayload,
-  });
+  return Boolean(delivery.proofPhotoConfirmed);
 }
 
 /** @deprecated Use isPickupVerifiedPreview. */
@@ -438,36 +242,5 @@ export function canConfirmProofPhotos(delivery: DemoActiveDelivery): boolean {
     count >= MIN_PROOF_PHOTOS &&
     count <= MAX_PROOF_PHOTOS
   );
-}
-
-/**
- * Simulate capturing / uploading a proof-of-delivery photo (F0 test helper).
- * Real capture uses addProofPhoto + confirmProofPhotos with camera URIs.
- */
-export function simulateProofPhotoCapture(input: {
-  delivery: DemoActiveDelivery | null;
-  orderId: string;
-}): SimulatedProofResult {
-  const delivery = input.delivery;
-  if (!delivery) {
-    return { ok: false, reason: 'missing_delivery', simulation: 'proof_preview' };
-  }
-  if (delivery.id !== input.orderId) {
-    return { ok: false, reason: 'wrong_order', simulation: 'proof_preview' };
-  }
-  // F0 helper historically gated on en_route; live workflow allows arrived_customer
-  // only after piece review + payment confirmation.
-  const stageOk =
-    delivery.stage === 'en_route' ||
-    (delivery.stage === 'arrived_customer' &&
-      delivery.pieceReviewConfirmed === true &&
-      delivery.customerPaymentConfirmed === true);
-  if (!stageOk) {
-    return { ok: false, reason: 'not_en_route', simulation: 'proof_preview' };
-  }
-  if (delivery.previewProofUploaded || delivery.proofPhotoConfirmed) {
-    return { ok: false, reason: 'already_uploaded', simulation: 'proof_preview' };
-  }
-  return { ok: true, simulation: 'proof_preview' };
 }
 

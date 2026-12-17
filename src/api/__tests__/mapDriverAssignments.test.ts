@@ -16,6 +16,7 @@ describe('mapDriverAssignmentsToOffers', () => {
       Orders: [
         {
           OrderId: 'ORD-1001',
+          AssignmentId: 'assignment-1001',
           DeliveryAddress: 'House 12, Mayapur',
           PaymentMode: 'COD',
           TotalAmount: 420,
@@ -130,8 +131,12 @@ describe('mapDriverAssignmentsToOffers', () => {
   it('does not assume prepaid when payment type is absent or unrecognized', () => {
     const offers = mapDriverAssignmentsToOffers({
       Orders: [
-        { OrderId: 'ORD-NO-PAYMENT' },
-        { OrderId: 'ORD-UNKNOWN-PAYMENT', PaymentMode: 'Unpaid' },
+        { OrderId: 'ORD-NO-PAYMENT', AssignmentId: 'assignment-no-payment' },
+        {
+          OrderId: 'ORD-UNKNOWN-PAYMENT',
+          AssignmentId: 'assignment-unknown-payment',
+          PaymentMode: 'Unpaid',
+        },
       ],
     });
 
@@ -154,8 +159,10 @@ describe('mapDriverAssignmentsToOffers', () => {
     assert.deepEqual(visible.map((offer) => offer.assignmentId), ['asn-new']);
   });
 
-  it('releases unidentified OrderId suppression only after a successful absent feed', () => {
-    const offer = mapDriverAssignmentsToOffers({ Orders: [{ OrderId: 'ORD-1' }] });
+  it('releases OrderId suppression only after a successful absent feed', () => {
+    const offer = mapDriverAssignmentsToOffers({
+      Orders: [{ OrderId: 'ORD-1', AssignmentId: 'assignment-1' }],
+    });
     const resolution = new Set(['ORD-1']);
     assert.equal(retainPresentUnidentifiedResolutions(resolution, offer).has('ORD-1'), true);
     const afterAbsentFeed = retainPresentUnidentifiedResolutions(resolution, []);

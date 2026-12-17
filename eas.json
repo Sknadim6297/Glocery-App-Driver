@@ -12,8 +12,8 @@
         "withoutCredentials": true
       },
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://api.supertrading.online",
-        "EXPO_PUBLIC_DRIVER_AUTH_TEST": "1"
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.jeepci.com",
+        "EXPO_PUBLIC_DRIVER_AUTH_TEST": "0"
       }
     },
     "preview": {
@@ -22,9 +22,23 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://api.supertrading.online",
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.jeepci.com",
         "EXPO_PUBLIC_LIVE_DRIVER_API": "1",
-        "EXPO_PUBLIC_DRIVER_AUTH_TEST": "1",
+        "EXPO_PUBLIC_DRIVER_AUTH_TEST": "0",
+        "EXPO_PUBLIC_UI_PREVIEW": "0"
+      }
+    },
+    "release-apk": {
+      "distribution": "internal",
+      "developmentClient": false,
+      "environment": "production",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.jeepci.com",
+        "EXPO_PUBLIC_LIVE_DRIVER_API": "1",
+        "EXPO_PUBLIC_DRIVER_AUTH_TEST": "0",
         "EXPO_PUBLIC_UI_PREVIEW": "0"
       }
     },
@@ -33,9 +47,9 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://api.supertrading.online",
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.jeepci.com",
         "EXPO_PUBLIC_LIVE_DRIVER_API": "1",
-        "EXPO_PUBLIC_DRIVER_AUTH_TEST": "1",
+        "EXPO_PUBLIC_DRIVER_AUTH_TEST": "0",
         "EXPO_PUBLIC_UI_PREVIEW": "0"
       }
     }

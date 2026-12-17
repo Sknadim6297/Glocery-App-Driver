@@ -15,10 +15,7 @@ import { createOrderIdempotencyKey } from '@/api/auth/ordersClient';
 import { captureContractShape } from '@/api/auth/saveContractShape';
 import { isLiveDriverAuthEnabled } from '@/api/mode';
 import { addSessionTeardownListener } from '@/api/session/sessionTeardown';
-import {
-  REQUIRE_SETTLED_COD_BEFORE_CHECKOUT,
-  SEED_COD_LEDGER_FOR_TESTING,
-} from '@/constants/financePolicy';
+import { REQUIRE_SETTLED_COD_BEFORE_CHECKOUT } from '@/constants/financePolicy';
 import { useDemoDuty } from '@/context/DemoDutyContext';
 import {
   confirmCashierSettlement,
@@ -48,18 +45,6 @@ import {
   type RecordDiscrepancyInput,
   type SubmitHandoverResult,
 } from '@/finance/codLedger';
-import { createSeedCodLedger } from '@/finance/codLedgerSeed';
-
-function createBootCodLedger(): CodLedgerSnapshot {
-  // Live/auth-test must not present seeded COD as server balances.
-  if (isLiveDriverAuthEnabled()) {
-    return createInitialCodLedger(REQUIRE_SETTLED_COD_BEFORE_CHECKOUT);
-  }
-  if (SEED_COD_LEDGER_FOR_TESTING) {
-    return createSeedCodLedger(REQUIRE_SETTLED_COD_BEFORE_CHECKOUT);
-  }
-  return createInitialCodLedger(REQUIRE_SETTLED_COD_BEFORE_CHECKOUT);
-}
 
 type CodLedgerContextValue = {
   collections: CodCollectionRecord[];
@@ -118,7 +103,7 @@ function formatNowLabel(): string {
 }
 
 export function CodLedgerProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<CodLedgerSnapshot>(() => createBootCodLedger());
+  const [state, setState] = useState<CodLedgerSnapshot>(() => createInitialCodLedger(REQUIRE_SETTLED_COD_BEFORE_CHECKOUT));
   const [liveLedgerNote, setLiveLedgerNote] = useState<string | null>(null);
   const stateRef = useRef(state);
   const mutationInFlightRef = useRef(false);

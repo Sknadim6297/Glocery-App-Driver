@@ -13,7 +13,6 @@ import { resolveCollectDisplayLabel } from '@/orders/billPricing';
 import {
   deliveryActiveHref,
   deliveryPaymentReceiptHref,
-  deliveryScanPayHref,
 } from '@/orders/runningOrderNav';
 import { useScopedRunningDelivery } from '@/orders/useScopedRunningDelivery';
 
@@ -105,10 +104,6 @@ export default function DeliveryPaymentScreen() {
     releaseBusy,
   ]);
 
-  const onScanPay = useCallback(() => {
-    if (!activeDelivery || locked || pricingBlocked) return;
-    router.push(deliveryScanPayHref(activeDelivery.id));
-  }, [activeDelivery, locked, pricingBlocked]);
 
   const onPrepaid = useCallback(() => {
     void (async () => {
@@ -228,29 +223,7 @@ export default function DeliveryPaymentScreen() {
                     </View>
                   </Pressable>
 
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={locked}
-                    onPress={onScanPay}
-                    style={({ pressed }) => [styles.methodCard, pressed && styles.pressed]}
-                    testID="payment-method-scan">
-                    <MaterialCommunityIcons
-                      name="qrcode-scan"
-                      size={26}
-                      color={colors.primaryInk}
-                    />
-                    <View style={styles.methodBody}>
-                      <Text style={styles.methodTitle}>Scan & Pay</Text>
-                      <Text style={styles.methodBodyText}>
-                        Open the demo QR screen. Displaying a QR is not payment success.
-                      </Text>
-                    </View>
-                    <MaterialCommunityIcons
-                      name="chevron-right"
-                      size={22}
-                      color={colors.textSecondary}
-                    />
-                  </Pressable>
+
                 </>
               ) : null}
 

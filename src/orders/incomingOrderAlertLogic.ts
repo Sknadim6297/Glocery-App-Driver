@@ -1,14 +1,6 @@
 import type { DemoOrderRequest } from '@/constants/dashboardDemo';
 import { getIncomingAssignmentKey } from '@/api/auth/mapDriverAssignments';
-import {
-  INCOMING_ORDER_ALERT_MAX,
-  POPUP_ONLY_ORDER_ID,
-  POPUP_ONLY_TEST_ORDER,
-} from '@/constants/incomingOrderAlert';
-
-export type IncomingAlertOrder = DemoOrderRequest & {
-  popupOnly?: boolean;
-};
+import { INCOMING_ORDER_ALERT_MAX } from '@/constants/incomingOrderAlert';
 
 /** Append new assignment keys to a FIFO queue without duplicates. */
 export function enqueueIncomingIds(
@@ -72,24 +64,6 @@ export function resolveAutomaticIncomingEnqueue(args: {
     nextKnownIds,
     settleCheckedIn: true,
   };
-}
-
-/**
- * Resolve the single order card for the test trigger.
- * Never inserts popup-only fixtures into shared state.
- */
-export function resolveTestIncomingOrder(
-  available: DemoOrderRequest[],
-): IncomingAlertOrder {
-  const first = available[0];
-  if (first) {
-    return { ...first, popupOnly: false };
-  }
-  return { ...POPUP_ONLY_TEST_ORDER, popupOnly: true };
-}
-
-export function isPopupOnlyOrder(order: IncomingAlertOrder | undefined | null): boolean {
-  return order?.popupOnly === true || order?.id === POPUP_ONLY_ORDER_ID;
 }
 
 export function remainingOfferMs(deadlineAt: number, now = Date.now()): number {

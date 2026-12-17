@@ -4,7 +4,7 @@ import { ProductThumb } from '@/components/orders/ProductThumb';
 import { colors, fonts, radii, space, typeScale } from '@/constants/theme';
 
 type OrderProductListItem = {
-  id: string;
+  id?: string;
   name?: string;
   qty?: number;
   unit?: string;
@@ -18,16 +18,18 @@ type OrderProductListProps = {
   paymentStatusLabel?: string | null;
   orderAmountLabel?: string | null;
   orderAmountTitle?: string;
+  collectAmountLabel?: string | null;
   liveMode?: boolean;
 };
 
-/** Packed lines for the active order. Prices render only when the fixture has them. */
+/** Packed lines for the active order. Prices render only when provided. */
 export function OrderProductList({
   items,
   paymentLabel,
   paymentStatusLabel,
   orderAmountLabel,
   orderAmountTitle = 'Order amount',
+  collectAmountLabel,
   liveMode = false,
 }: OrderProductListProps) {
   const paymentMeta = [paymentLabel, paymentStatusLabel?.trim() || null, orderAmountLabel || null]
@@ -46,16 +48,21 @@ export function OrderProductList({
           {orderAmountTitle} {orderAmountLabel}
         </Text>
       ) : null}
+      {collectAmountLabel ? (
+        <Text style={styles.amount} testID="active-collect-amount">
+          Amount to collect {collectAmountLabel}
+        </Text>
+      ) : null}
       {items.length === 0 ? (
         <Text style={styles.empty} testID="active-product-empty">
-          {liveMode ? 'Product details unavailable from the order API.' : 'Item list is not on this order yet.'}
+          Product details are not available yet.
         </Text>
       ) : (
-        items.map((item) => {
+        items.map((item, index) => {
           const unit = item.unit?.trim();
           const price = item.unitPriceLabel?.trim();
           return (
-            <View key={item.id} style={styles.row} testID={`active-product-${item.id}`}>
+            <View key={`${item.id ?? 'item'}:${index}`} style={styles.row} testID={`active-product-${item.id}`}>
               <ProductThumb
                 imageUrl={item.imageUrl}
                 size={48}

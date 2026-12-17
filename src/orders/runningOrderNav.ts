@@ -52,13 +52,6 @@ export function deliveryPaymentHref(orderId: string): Href {
   };
 }
 
-export function deliveryScanPayHref(orderId: string): Href {
-  return {
-    pathname: '/delivery/scan-pay',
-    params: { orderId },
-  };
-}
-
 export function deliveryPaymentReceiptHref(orderId: string): Href {
   return {
     pathname: '/delivery/payment-receipt',

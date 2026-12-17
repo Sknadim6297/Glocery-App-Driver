@@ -1,15 +1,15 @@
 /**
- * Authoritative delivery-completion readiness checks (local demo).
+ * Authoritative delivery-completion readiness checks.
  * UI may mirror these messages; the reducer must re-validate.
  *
- * Delivery OTP is required before completion (live verify or local bypass/demo mark).
+ * Delivery OTP is required before completion (server verification).
  */
 
 import type { DemoActiveDelivery } from '@/constants/dashboardDemo';
 import { MIN_PROOF_PHOTOS } from '@/constants/dashboardDemo';
 import { blocksSuccessfulDelivery } from '@/orders/failedDelivery';
 
-/** True when this order's pickup QR / box code has been verified locally. */
+/** True when this order's pickup QR / box code has been verified by the server. */
 export function isPickupVerifiedPreview(delivery: DemoActiveDelivery): boolean {
   return delivery.previewPickupVerified === true;
 }
@@ -49,7 +49,6 @@ function countAcceptedItems(delivery: DemoActiveDelivery): number {
 }
 
 function hasValidProofPhoto(delivery: DemoActiveDelivery): boolean {
-  if (delivery.previewProofUploaded === true) return true;
   if (delivery.proofPhotoConfirmed === true) {
     const count = delivery.proofPhotoDraft?.length ?? 0;
     return count >= MIN_PROOF_PHOTOS;
@@ -65,8 +64,6 @@ export function evaluateDeliveryCompletionReadiness(
   delivery: DemoActiveDelivery | null | undefined,
   options?: {
     busy?: boolean;
-    /** Test/helper override — same meaning as completeActiveDelivery.proofPhotoVerified. */
-    proofPhotoVerified?: boolean;
   },
 ): CompletionReadiness {
   const blockers: CompletionBlocker[] = [];
@@ -113,7 +110,7 @@ export function evaluateDeliveryCompletionReadiness(
     });
   }
 
-  if (!options?.proofPhotoVerified && !hasValidProofPhoto(delivery)) {
+  if (!hasValidProofPhoto(delivery)) {
     blockers.push({
       code: 'proof_required',
       message: 'Confirm at least one proof-of-delivery photo.',

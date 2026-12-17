@@ -4,13 +4,12 @@ import type { DutyStatus } from '@/constants/dutyDemo';
 export const WAITING_FOR_ORDERS_HREF = '/orders/new' as const;
 
 /**
- * A confirmed live status wins. A successful check-in POST is the fallback only
- * when GET /me does not include a duty status.
+ * A successful POST does not replace the authoritative duty status from GET /me.
  */
 export function resolveDutyStatusAfterSuccessfulCheckIn(
   meDutyStatus: DutyStatus | null | undefined,
-): DutyStatus {
-  return meDutyStatus ?? 'checked_in';
+): DutyStatus | null {
+  return meDutyStatus ?? null;
 }
 
 /** Where checked-in partners should land from check-in / cold start. */

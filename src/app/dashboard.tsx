@@ -19,10 +19,10 @@ import { DriverSidebar } from '@/components/sidebar/DriverSidebar';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoDuty } from '@/context/DemoDutyContext';
+import { useIncomingOrderAlert } from '@/context/IncomingOrderAlertContext';
 import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
-import { useIncomingOrderAlert } from '@/context/IncomingOrderAlertContext';
 import { buildEarningsSummary } from '@/finance/earnings';
 import { resolveAccessRedirect } from '@/navigation/accessGuard';
 import { RUNNING_ORDERS_HREF } from '@/orders/runningOrderNav';
@@ -36,6 +36,7 @@ export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 360;
+  const { openNextPendingRequest } = useIncomingOrderAlert();
   const { session } = useDemoSession();
   const { openDrawer, isOpen, closeDrawer } = useDriverDrawer();
   const { approvalStatus, dutyStatus, checkInTime, isCheckedIn, assignedStore } = useDemoDuty();
@@ -46,7 +47,6 @@ export default function DashboardScreen() {
     runningCount,
     history,
   } = useDemoOrders();
-  const { triggerTestIncomingOrder, openNextPendingRequest } = useIncomingOrderAlert();
   const earningsSummary = useMemo(() => buildEarningsSummary(history), [history]);
   const todayCompletedCount = useMemo(() => {
     const dayStart = new Date();
@@ -222,22 +222,7 @@ export default function DashboardScreen() {
           </View>
         )}
 
-        {isCheckedIn ? (
-          <View style={styles.previewBox} testID="dashboard-preview-tools">
-            <Text style={styles.previewTitle}>Preview tools</Text>
-            <Text style={styles.previewBody}>
-              Development only — opens the New Order Request screen (swipe Accept / Reject).
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Test Incoming Order"
-              onPress={triggerTestIncomingOrder}
-              style={({ pressed }) => [styles.previewBtn, pressed && styles.pressed]}
-              testID="dashboard-test-incoming-order">
-              <Text style={styles.previewBtnText}>Test incoming order</Text>
-            </Pressable>
-          </View>
-        ) : null}
+
       </ScrollView>
 
       <DriverSidebar />
@@ -395,43 +380,6 @@ const styles = StyleSheet.create({
   earningsMetaStrong: {
     fontFamily: fonts.bold,
     color: colors.text,
-  },
-  previewBox: {
-    marginTop: space.sm,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.border,
-    backgroundColor: colors.softBackground,
-    padding: space.md,
-    gap: space.sm,
-  },
-  previewTitle: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.textSecondary,
-  },
-  previewBody: {
-    fontFamily: fonts.regular,
-    fontSize: typeScale.micro.size,
-    lineHeight: typeScale.micro.line,
-    color: colors.textSecondary,
-  },
-  previewBtn: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    borderRadius: radii.xs,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-  },
-  previewBtnText: {
-    fontFamily: fonts.semibold,
-    fontSize: typeScale.caption.size,
-    lineHeight: typeScale.caption.line,
-    color: colors.textSecondary,
   },
   pressed: {
     opacity: 0.88,

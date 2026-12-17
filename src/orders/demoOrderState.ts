@@ -1,10 +1,5 @@
-import { getAssignedOrderDetails } from '@/constants/assignedOrderDemo';
+import { getDriverAssignmentIdentity } from '@/api/auth/mapDriverAssignments';
 import {
-  DEMO_ACCEPTED_TODAY_BASE,
-  DEMO_HISTORY_SEED,
-  DEMO_ORDER_REQUESTS,
-  DEMO_SEED_ACTIVE_DELIVERY,
-  DEMO_TODAY_STATS,
   DELIVERY_STAGES,
   MAX_PROOF_PHOTOS,
   MIN_PROOF_PHOTOS,
@@ -19,7 +14,6 @@ import {
   type DeliveryStage,
   type ItemRejectionReason,
 } from '@/constants/dashboardDemo';
-import { LIVE_DRIVER_API_ENABLED } from '@/api/mode';
 import { INCOMING_ORDER_ALERT_MS } from '@/constants/incomingOrderAlert';
 import { formatPaise } from '@/finance/money';
 import { calculateOrderBill, resolveCollectDisplayLabel } from '@/orders/billPricing';
@@ -46,25 +40,13 @@ import {
 } from '@/orders/failedDelivery';
 import { evaluateDeliveryCompletionReadiness } from '@/orders/deliveryCompletion';
 import {
-  canOpenCompleteDelivery,
   canRevealCustomerDeliveryDetails,
   isPickupVerifiedPreview,
-  simulateProofPhotoCapture,
-  simulatePickupVerify,
 } from '@/orders/mockDeliveryServices';
-
-/** Stagger between consecutive radar offers so they come and go, not all at once. */
-export const OFFER_RADAR_STAGGER_MS = 4_000;
-
-/**
- * LOCAL DEMO ONLY — delay before introducing the next store-assigned demo offer
- * into the shared available feed (New Order Request screen reuses that feed).
- */
-export const DEMO_ASSIGNMENT_DELAY_MS = OFFER_RADAR_STAGGER_MS;
 
 export type DemoOrdersSnapshot = {
   available: DemoOrderRequest[];
-  /** Orders accepted in this preview session — never also listed as available */
+  /** Orders accepted in this session — never also listed as available */
   acceptedIds: string[];
   declinedIds: string[];
   /** Offers that timed out in the incoming popup — never resurrected by refresh */
@@ -95,14 +77,16 @@ export type DemoOrdersSnapshot = {
 };
 
 export type AssignmentReference = {
+  offerKey?: string;
   assignmentId?: string;
   assignmentVersion?: string;
 };
 
-function matchesAssignmentReference(
+export function matchesAssignmentReference(
   offer: DemoOrderRequest,
   reference?: AssignmentReference,
 ): boolean {
+  if (reference?.offerKey) return getDriverAssignmentIdentity(offer) === reference.offerKey;
   if (reference?.assignmentId) return offer.assignmentId === reference.assignmentId;
   if (reference?.assignmentVersion) {
     return offer.assignmentVersion === reference.assignmentVersion;
@@ -251,7 +235,7 @@ export type CompleteResult =
       ok: true;
       next: DemoOrdersSnapshot;
       historyEntry: DemoHistoryEntry;
-      /** Cash COD only — never emitted for demo Scan & Pay or prepaid. */
+      /** Cash COD only — never emitted for prepaid orders. */
       codCollectionEvent?: CodCollectionEvent;
     }
   | {
@@ -271,7 +255,6 @@ export type CompleteResult =
         | 'all_items_rejected'
         | 'pricing_unresolved'
         | 'payment_mode_required'
-        | 'demo_payment_not_confirmed'
         | 'payment_required'
         | 'wrong_order'
         | 'no_accepted_items'
@@ -296,7 +279,6 @@ export type PaymentConfirmResult =
         | 'pricing_unresolved'
         | 'cod_missing'
         | 'cod_not_confirmed'
-        | 'demo_payment_not_confirmed'
         | 'payment_mode_required'
         | 'no_accepted_items'
         | 'api_failed';
@@ -325,7 +307,6 @@ export type VerifyBagResult =
       ok: true;
       next: DemoOrdersSnapshot;
       method: import('@/orders/mockDeliveryServices').PickupVerifyMethod;
-      simulation: 'qr_preview' | 'live_api';
     }
   | {
       ok: false;
@@ -339,7 +320,6 @@ export type VerifyBagResult =
         | 'not_at_pickup'
         | 'api_failed';
       next: DemoOrdersSnapshot;
-      simulation: 'qr_preview' | 'live_api';
       message?: string;
     };
 
@@ -382,15 +362,6 @@ export type ProofPhotoResult =
         | 'api_failed';
       next: DemoOrdersSnapshot;
       message?: string;
-    };
-
-export type RecordProofResult =
-  | { ok: true; next: DemoOrdersSnapshot; simulation: 'proof_preview' }
-  | {
-      ok: false;
-      reason: 'busy' | 'missing_delivery' | 'wrong_order' | 'already_uploaded' | 'not_en_route';
-      next: DemoOrdersSnapshot;
-      simulation: 'proof_preview';
     };
 
 export type ReportIssueResult =
@@ -496,7 +467,7 @@ type ReturnStageLike = NonNullable<DemoActiveDelivery['returnFlow']>['stage'];
 
 /**
  * Cold-start orders: no visible offers until store check-in.
- * Seed active delivery is restored on first check-in of a session when eligible.
+ * The authenticated assignment feed populates offers.
  */
 export function createInitialDemoOrders(): DemoOrdersSnapshot {
   return syncSnapshotDerivedFields({
@@ -509,33 +480,9 @@ export function createInitialDemoOrders(): DemoOrdersSnapshot {
     runningOrderIds: [],
     selectedOrderId: null,
     activeDelivery: null,
-    history: DEMO_HISTORY_SEED.map((entry) => ({ ...entry })),
+    history: [],
     transitionLock: false,
   });
-}
-
-function buildExcludedOrderIds(state: DemoOrdersSnapshot): Set<string> {
-  const excluded = new Set([
-    ...state.acceptedIds,
-    ...state.declinedIds,
-    ...state.expiredIds,
-    ...state.runningOrderIds,
-  ]);
-  for (const entry of state.history) {
-    if (entry.source === 'session') excluded.add(entry.id);
-  }
-  return excluded;
-}
-
-/** Stamp absolute offer deadlines (staggered radar windows). */
-export function stampOfferDeadlines(
-  orders: DemoOrderRequest[],
-  now = Date.now(),
-): DemoOrderRequest[] {
-  return orders.map((order, index) => ({
-    ...order,
-    offerDeadlineAt: now + INCOMING_ORDER_ALERT_MS + index * OFFER_RADAR_STAGGER_MS,
-  }));
 }
 
 /** Expire timed radar offers only — store-assigned rows are never swept. */
@@ -604,35 +551,14 @@ export function isDriverBusyWithActiveOrder(state: DemoOrdersSnapshot): boolean 
 }
 
 /**
- * Build store-assigned queue for a checked-in driver.
- * DEVELOPMENT-ONLY automatic assignment — driver Accept / Decline from the UI.
- * Step 2B: offers remain available while unlimited running orders are in progress.
- */
-export function buildStoreAssignedFeed(
-  state: DemoOrdersSnapshot,
-  now = Date.now(),
-): DemoOrderRequest[] {
-  const excluded = buildExcludedOrderIds(state);
-  return DEMO_ORDER_REQUESTS.filter((order) => !excluded.has(order.id)).map((order) => ({
-    ...order,
-    status: 'Assigned' as const,
-    storeAssigned: true,
-    assignedAt: now,
-    /** Assigned orders do not auto-expire on the radar. */
-    offerDeadlineAt: undefined,
-  }));
-}
-
-/**
- * Remove one running order and restore eligible offers when the collection is empty.
+ * Remove one running order without modifying the assignment feed.
  * Other running orders are preserved. Selection moves to the next remaining id only
  * when the removed order was selected (single-order UI continuity).
  */
-function removeRunningOrderAndRestoreOffers(
+function removeRunningOrder(
   state: DemoOrdersSnapshot,
   orderId: string,
   extras: Partial<DemoOrdersSnapshot> = {},
-  now = Date.now(),
 ): DemoOrdersSnapshot {
   if (!state.runningById[orderId]) {
     return syncSnapshotDerivedFields({ ...state, ...extras });
@@ -652,134 +578,7 @@ function removeRunningOrderAndRestoreOffers(
     transitionLock: false,
     busyOrderId: null,
   });
-  return {
-    ...cleared,
-    available: buildStoreAssignedFeed(cleared, now),
-  };
-}
-
-/** @deprecated Use removeRunningOrderAndRestoreOffers — name kept for local call sites. */
-function clearActiveDeliveryAndRestoreOffers(
-  state: DemoOrdersSnapshot,
-  extras: Partial<DemoOrdersSnapshot> = {},
-  now = Date.now(),
-): DemoOrdersSnapshot {
-  const orderId = state.selectedOrderId;
-  if (!orderId) {
-    const cleared = syncSnapshotDerivedFields({
-      ...state,
-      ...extras,
-      transitionLock: false,
-      busyOrderId: null,
-    });
-    return {
-      ...cleared,
-      available: buildStoreAssignedFeed(cleared, now),
-    };
-  }
-  return removeRunningOrderAndRestoreOffers(state, orderId, extras, now);
-}
-
-/**
- * Checked-in: load store-assigned demo orders.
- * Does not manufacture an active delivery — driver opens an assignment (legacy accept path).
- * Prefer `beginDemoAssignmentWaiting` + delayed `introduceNextDemoAssignment` for runtime
- * local-demo check-in; this immediate feed remains for tests and manual refresh.
- */
-export function activateOrderFeedOnCheckIn(
-  state: DemoOrdersSnapshot,
-  options?: { includeSeedActive?: boolean },
-  now = Date.now(),
-): DemoOrdersSnapshot {
-  let next = state;
-  if (
-    next.runningOrderIds.length === 0 &&
-    options?.includeSeedActive === true &&
-    !buildExcludedOrderIds(next).has(DEMO_SEED_ACTIVE_DELIVERY.id)
-  ) {
-    const seed = { ...DEMO_SEED_ACTIVE_DELIVERY };
-    next = syncSnapshotDerivedFields({
-      ...next,
-      runningById: { [seed.id]: seed },
-      runningOrderIds: [seed.id],
-      selectedOrderId: seed.id,
-    });
-  }
-
-  return {
-    ...syncSnapshotDerivedFields(next),
-    available: buildStoreAssignedFeed(next, now),
-    busyOrderId: null,
-    transitionLock: false,
-  };
-}
-
-/**
- * Runtime local-demo check-in: clear unaccepted offers and wait for delayed assignment.
- * Preserves running orders and history. Does not fabricate admin assignments.
- */
-export function beginDemoAssignmentWaiting(state: DemoOrdersSnapshot): DemoOrdersSnapshot {
-  return {
-    ...syncSnapshotDerivedFields(state),
-    available: [],
-    busyOrderId: null,
-    transitionLock: false,
-  };
-}
-
-/** True when at least one DEMO_ORDER_REQUESTS row is still eligible to introduce. */
-export function hasEligibleDemoAssignment(state: DemoOrdersSnapshot, now = Date.now()): boolean {
-  return buildStoreAssignedFeed(state, now).length > 0;
-}
-
-/**
- * Introduce exactly one next local demo assignment into `available`.
- * No-ops when an offer is already visible or the pool is exhausted — prevents duplicates.
- */
-export function introduceNextDemoAssignment(
-  state: DemoOrdersSnapshot,
-  now = Date.now(),
-): {
-  ok: boolean;
-  order: DemoOrderRequest | null;
-  next: DemoOrdersSnapshot;
-} {
-  if (state.available.length > 0) {
-    return { ok: false, order: null, next: state };
-  }
-  const nextOrder = buildStoreAssignedFeed(state, now)[0] ?? null;
-  if (!nextOrder) {
-    return { ok: false, order: null, next: state };
-  }
-  return {
-    ok: true,
-    order: nextOrder,
-    next: {
-      ...state,
-      available: [nextOrder],
-      busyOrderId: null,
-      transitionLock: false,
-    },
-  };
-}
-
-/**
- * Guard for the local-demo assignment timer. Keeps a single pending schedule and
- * never arms while checked out or while an offer is already in the feed.
- */
-export function shouldScheduleDemoAssignment(input: {
-  localDemoMode: boolean;
-  isCheckedIn: boolean;
-  availableCount: number;
-  hasEligibleAssignment: boolean;
-  timerPending: boolean;
-}): boolean {
-  if (!input.localDemoMode) return false;
-  if (!input.isCheckedIn) return false;
-  if (input.availableCount > 0) return false;
-  if (!input.hasEligibleAssignment) return false;
-  if (input.timerPending) return false;
-  return true;
+  return cleared;
 }
 
 /**
@@ -795,12 +594,11 @@ export function clearVisibleOffersOnCheckout(state: DemoOrdersSnapshot): DemoOrd
 }
 
 export function getDemoOrdersOverview(state: DemoOrdersSnapshot): DemoOrdersOverview {
-  const pendingDemo = Number.parseInt(DEMO_TODAY_STATS.pending, 10);
   return {
     available: state.available.length,
-    acceptedToday: DEMO_ACCEPTED_TODAY_BASE + state.acceptedIds.length,
-    pending: Number.isFinite(pendingDemo) ? pendingDemo : state.available.length,
-    pendingLabel: DEMO_TODAY_STATS.pending,
+    acceptedToday: state.acceptedIds.length,
+    pending: state.available.length,
+    pendingLabel: String(state.available.length),
   };
 }
 
@@ -909,7 +707,6 @@ export function acceptDemoOrder(
   checkedIn: boolean,
   reference?: AssignmentReference,
   allowPreviouslyAcceptedOrder = false,
-  includeDemoDetails = true,
 ): AcceptResult {
   if (!checkedIn) {
     return { ok: false, reason: 'not_checked_in', next: state };
@@ -923,7 +720,7 @@ export function acceptDemoOrder(
   ) {
     return { ok: false, reason: 'already_accepted', next: state };
   }
-  if (state.expiredIds.includes(orderId)) {
+  if (!reference?.offerKey && state.expiredIds.includes(orderId)) {
     return { ok: false, reason: 'expired', next: state };
   }
   const order = state.available.find(
@@ -944,7 +741,7 @@ export function acceptDemoOrder(
     };
   }
 
-  const delivery = toActiveDeliveryFromRequest(order, includeDemoDetails);
+  const delivery = toActiveDeliveryFromRequest(order);
   const next = syncSnapshotDerivedFields({
     ...state,
     /** Remove only the accepted offer — leave unrelated offers intact. */
@@ -991,18 +788,9 @@ export function selectRunningOrder(
   };
 }
 
-/** Alias — store assignment model (F0). */
-export function startAssignedDelivery(
-  state: DemoOrdersSnapshot,
-  orderId: string,
-  checkedIn: boolean,
-): AcceptResult {
-  return acceptDemoOrder(state, orderId, checkedIn);
-}
-
 /**
  * Remove an available offer from the driver's queue (Accept/Decline flow).
- * Works for store-assigned demo orders — declined IDs stay excluded on refresh.
+ * Works for store-assigned orders — declined IDs stay excluded on refresh.
  */
 export function declineDemoOrder(
   state: DemoOrdersSnapshot,
@@ -1012,10 +800,10 @@ export function declineDemoOrder(
   if (state.busyOrderId != null) {
     return { ok: false, reason: 'busy', next: state };
   }
-  if (state.acceptedIds.includes(orderId)) {
+  if (!reference?.offerKey && !reference?.assignmentId && state.acceptedIds.includes(orderId)) {
     return { ok: false, reason: 'already_accepted', next: state };
   }
-  if (state.expiredIds.includes(orderId)) {
+  if (!reference?.offerKey && !reference?.assignmentId && state.expiredIds.includes(orderId)) {
     return { ok: false, reason: 'missing', next: state };
   }
   const order = state.available.find(
@@ -1081,25 +869,6 @@ export function expireDemoOrder(state: DemoOrdersSnapshot, orderId: string): Exp
 export function clearBusyOrder(state: DemoOrdersSnapshot): DemoOrdersSnapshot {
   if (state.busyOrderId == null && !state.transitionLock) return state;
   return { ...state, busyOrderId: null, transitionLock: false };
-}
-
-/**
- * Local preview refresh while checked in.
- * Checked-out callers should leave the queue empty (no simulated polling).
- */
-export function refreshDemoOrders(
-  state: DemoOrdersSnapshot,
-  checkedIn = true,
-  now = Date.now(),
-): DemoOrdersSnapshot {
-  if (!checkedIn) {
-    return clearVisibleOffersOnCheckout(state);
-  }
-  return {
-    ...state,
-    available: buildStoreAssignedFeed(state, now),
-    busyOrderId: null,
-  };
 }
 
 export function getLatestAcceptedId(state: DemoOrdersSnapshot): string | null {
@@ -1197,16 +966,6 @@ export function completeActiveDelivery(
     paymentMode?: CustomerPaymentMode;
     /** Required when paymentMode is cash for COD. */
     cashCollectedConfirmed?: boolean;
-    /**
-     * Required when paymentMode is demo_scan_pay — explicit simulated success only.
-     * Showing a demo QR alone must never set this.
-     */
-    demoScanPayConfirmed?: boolean;
-    /**
-     * DEVELOPMENT-ONLY — must be true after simulated proof photo upload,
-     * or delivery.previewProofUploaded / proofPhotoConfirmed must already be set.
-     */
-    proofPhotoVerified?: boolean;
     /** Optional clock for tests / period filters. */
     now?: number;
   },
@@ -1249,7 +1008,6 @@ export function completeActiveDelivery(
 
   const readiness = evaluateDeliveryCompletionReadiness(active, {
     busy: false,
-    proofPhotoVerified: options?.proofPhotoVerified === true,
   });
   if (!readiness.ok) {
     const code = readiness.blockers[0]?.code;
@@ -1315,11 +1073,6 @@ export function completeActiveDelivery(
     (options?.cashCollectedConfirmed !== false &&
       stored?.mode === 'cash' &&
       stored.writesCodLedger === true);
-  const demoScanPayConfirmed =
-    options?.demoScanPayConfirmed === true ||
-    (options?.demoScanPayConfirmed !== false &&
-      stored?.mode === 'demo_scan_pay' &&
-      stored.demoScanPayStatus === 'simulated_success');
 
   if (active.payment === 'Prepaid') {
     if (paymentMode !== 'prepaid') {
@@ -1334,24 +1087,16 @@ export function completeActiveDelivery(
         next: state,
       };
     }
-    if (paymentMode !== 'cash' && paymentMode !== 'demo_scan_pay') {
+    if (paymentMode !== 'cash') {
       return { ok: false, reason: 'payment_mode_required', next: state };
     }
     if (paymentMode === 'cash' && !cashCollectedConfirmed) {
       return { ok: false, reason: 'cod_not_confirmed', next: state };
     }
-    if (paymentMode === 'demo_scan_pay' && !demoScanPayConfirmed) {
-      return { ok: false, reason: 'demo_payment_not_confirmed', next: state };
-    }
   }
 
   const completedAt = options?.now ?? Date.now();
-  const paymentLabel =
-    paymentMode === 'cash'
-      ? 'Cash on delivery'
-      : paymentMode === 'demo_scan_pay'
-        ? 'Demo Scan & Pay (simulated)'
-        : 'Online';
+  const paymentLabel = paymentMode === 'cash' ? 'Cash on delivery' : 'Online';
 
   const historyEntry: DemoHistoryEntry = {
     id: active.id,
@@ -1370,21 +1115,19 @@ export function completeActiveDelivery(
     originalCollectAmount:
       active.payment === 'COD' && bill?.hasRejections ? originalCollect : undefined,
     paymentMode,
-    demoPaymentSimulated: paymentMode === 'demo_scan_pay' ? true : undefined,
     payout: active.payout,
     completedAt,
   };
 
-  const next = removeRunningOrderAndRestoreOffers(
+  const next = removeRunningOrder(
     state,
     active.id,
     {
       history: [historyEntry, ...state.history.filter((entry) => entry.id !== active.id)],
     },
-    completedAt,
   );
 
-  // Cash only — never write COD ledger for demo Scan & Pay or prepaid.
+  // Cash only — never write COD ledger for prepaid orders.
   const codCollectionEvent: CodCollectionEvent | undefined =
     paymentMode === 'cash' &&
     active.payment === 'COD' &&
@@ -1634,7 +1377,7 @@ export function completeReturnToStore(
     codReconciliationNeeded: needsReconcile,
   };
 
-  const next = removeRunningOrderAndRestoreOffers(state, active.id, {
+  const next = removeRunningOrder(state, active.id, {
     history: [historyEntry, ...state.history.filter((entry) => entry.id !== active.id)],
   });
 
@@ -1645,71 +1388,6 @@ export function completeReturnToStore(
           amount: active.collectAmount,
           storeName: active.pickup ?? 'Unavailable',
           note: 'Cash recorded before return — pending reconciliation (not a settled collection).',
-        }
-      : undefined;
-
-  return { ok: true, next, historyEntry, codDiscrepancyEvent };
-}
-
-/**
- * Mark unresolved failed delivery into history without inventing a successful delivery.
- * Only when return is not required / already impossible — prefer return path when required.
- */
-export function markDeliveryFailed(
-  state: DemoOrdersSnapshot,
-  timeLabel: string,
-  orderId: string,
-): CompleteReturnResult {
-  if (state.transitionLock || state.busyOrderId != null) {
-    return { ok: false, reason: 'busy', next: state };
-  }
-  const active = getRunningDelivery(state, orderId);
-  if (!active) {
-    return { ok: false, reason: state.runningOrderIds.length ? 'wrong_order' : 'empty', next: state };
-  }
-  if (!active.issue) {
-    return { ok: false, reason: 'no_return', next: state };
-  }
-  if (active.returnFlow) {
-    return { ok: false, reason: 'not_ready', next: state };
-  }
-  if (isReturnRequired(active.issue, active.retryCount ?? 0)) {
-    return { ok: false, reason: 'handover_required', next: state };
-  }
-
-  const needsReconcile = Boolean(
-    active.codReconciliationNeeded || (active.payment === 'COD' && active.codCashRecorded),
-  );
-
-  const historyEntry: DemoHistoryEntry = {
-    id: active.id,
-    payment:
-      active.payment == null
-        ? 'Unavailable'
-        : active.payment === 'COD'
-          ? 'Cash on delivery'
-          : 'Online',
-    total: active.payout ?? '—',
-    status: 'failed',
-    time: timeLabel,
-    source: 'session',
-    destination: active.dropoff,
-    issueReason: issueReasonLabel(active.issue.reason),
-    earningsCredited: false,
-    codReconciliationNeeded: needsReconcile,
-  };
-
-  const next = removeRunningOrderAndRestoreOffers(state, active.id, {
-    history: [historyEntry, ...state.history.filter((entry) => entry.id !== active.id)],
-  });
-
-  const codDiscrepancyEvent: CodDiscrepancyEvent | undefined =
-    needsReconcile && active.collectAmount
-      ? {
-          orderId: active.id,
-          amount: active.collectAmount,
-          storeName: active.pickup ?? 'Unavailable',
-          note: 'Cash recorded before failed delivery — pending reconciliation.',
         }
       : undefined;
 
@@ -1836,32 +1514,6 @@ export function requiresReturnResolution(delivery: DemoActiveDelivery | null): b
   );
 }
 
-/** Test/helper: clear selected (or all) running orders without completing (no history). */
-export function clearActiveDelivery(state: DemoOrdersSnapshot): DemoOrdersSnapshot {
-  if (state.runningOrderIds.length === 0) return state;
-  if (state.selectedOrderId) {
-    return removeRunningOrderAndRestoreOffers(state, state.selectedOrderId);
-  }
-  return clearActiveDeliveryAndRestoreOffers(state);
-}
-
-/** Test helper: clear every running order without inventing history. */
-export function clearAllRunningDeliveries(state: DemoOrdersSnapshot): DemoOrdersSnapshot {
-  if (state.runningOrderIds.length === 0) return state;
-  const cleared = syncSnapshotDerivedFields({
-    ...state,
-    runningById: {},
-    runningOrderIds: [],
-    selectedOrderId: null,
-    transitionLock: false,
-    busyOrderId: null,
-  });
-  return {
-    ...cleared,
-    available: buildStoreAssignedFeed(cleared),
-  };
-}
-
 export function getSessionCompletedHistory(state: DemoOrdersSnapshot): DemoHistoryEntry[] {
   return state.history.filter((entry) => entry.source === 'session' && entry.status === 'completed');
 }
@@ -1901,12 +1553,7 @@ export function ensurePieceReviewDraft(
     };
   }
 
-  const items =
-    active.items?.length
-      ? active.items
-      : LIVE_DRIVER_API_ENABLED
-        ? []
-        : (getAssignedOrderDetails(orderId)?.items.map((item) => ({ ...item })) ?? []);
+  const items = active.items ?? [];
   if (items.length === 0) {
     return { ok: false, reason: 'incomplete_draft', next: state };
   }
@@ -2149,7 +1796,6 @@ export function confirmCustomerPayment(
   options: {
     paymentMode: CustomerPaymentMode;
     cashCollectedConfirmed?: boolean;
-    demoScanPayConfirmed?: boolean;
     now?: number;
   },
 ): PaymentConfirmResult {
@@ -2255,14 +1901,11 @@ export function confirmCustomerPayment(
       next: state,
     };
   }
-  if (paymentMode !== 'cash' && paymentMode !== 'demo_scan_pay') {
+  if (paymentMode !== 'cash') {
     return { ok: false, reason: 'payment_mode_required', next: state };
   }
   if (paymentMode === 'cash' && !options.cashCollectedConfirmed) {
     return { ok: false, reason: 'cod_not_confirmed', next: state };
-  }
-  if (paymentMode === 'demo_scan_pay' && !options.demoScanPayConfirmed) {
-    return { ok: false, reason: 'demo_payment_not_confirmed', next: state };
   }
 
   const record: CustomerPaymentRecord = {
@@ -2271,8 +1914,6 @@ export function confirmCustomerPayment(
     amountLabel: resolvedCollectLabel,
     amountPaise: resolvedAmountPaise,
     writesCodLedger: paymentMode === 'cash',
-    demoScanPayStatus:
-      paymentMode === 'demo_scan_pay' ? 'simulated_success' : undefined,
     recordedAt: now,
   };
 
@@ -2344,7 +1985,6 @@ export function addProofPhoto(
       ...active,
       proofPhotoDraft: draft,
       proofPhotoConfirmed: false,
-      previewProofUploaded: false,
     }),
   };
 }
@@ -2369,7 +2009,6 @@ export function removeProofPhoto(
       ...active,
       proofPhotoDraft: nextDraft,
       proofPhotoConfirmed: false,
-      previewProofUploaded: nextDraft.length > 0 ? active.previewProofUploaded : false,
     }),
   };
 }
@@ -2405,14 +2044,12 @@ export function replaceProofPhoto(
       ...active,
       proofPhotoDraft: nextDraft,
       proofPhotoConfirmed: false,
-      previewProofUploaded: false,
     }),
   };
 }
 
 /**
  * Confirm proof photos for a running order — keeps arrived_customer for completion.
- * Sets previewProofUploaded so later completion gates see local proof as recorded.
  */
 export function confirmProofPhotos(
   state: DemoOrdersSnapshot,
@@ -2437,13 +2074,12 @@ export function confirmProofPhotos(
       ...active,
       proofPhotoDraft: draft.map((photo) => ({ ...photo })),
       proofPhotoConfirmed: true,
-      previewProofUploaded: true,
     }),
   };
 }
 
 /**
- * Mark delivery OTP verified after live Success (or local bypass/demo).
+ * Mark delivery OTP verified after server confirmation.
  * Does not invent OTP values — caller supplies verification outcome only.
  */
 export function markDeliveryOtpVerified(
@@ -2477,58 +2113,8 @@ export function markDeliveryOtpVerified(
 }
 
 /**
- * Local/demo delivery OTP gate — accepts 4–8 digit codes only (no server check).
- * Used when live approved auth is off / onboarding bypass.
- */
-export function verifyDeliveryOtpLocally(
-  state: DemoOrdersSnapshot,
-  orderId: string,
-  otp: string,
-): DeliveryOtpResult {
-  const digits = otp.replace(/\s/g, '');
-  if (!/^\d{4,8}$/.test(digits)) {
-    return { ok: false, reason: 'invalid_otp', next: state, message: 'Enter the 4–8 digit delivery OTP.' };
-  }
-  return markDeliveryOtpVerified(state, orderId);
-}
-
-/**
- * DEVELOPMENT-ONLY — record pickup verification (order QR scan only) on a running delivery.
- * Bound to orderId — rejects cross-order codes.
- */
-export function verifyActiveDeliveryBag(
-  state: DemoOrdersSnapshot,
-  orderId: string,
-  code: string,
-): VerifyBagResult {
-  if (state.transitionLock || state.busyOrderId != null) {
-    return { ok: false, reason: 'busy', next: state, simulation: 'qr_preview' };
-  }
-  const delivery = getRunningDelivery(state, orderId);
-  const simulated = simulatePickupVerify({
-    delivery,
-    orderId,
-    code,
-  });
-  if (!simulated.ok) {
-    return { ok: false, reason: simulated.reason, next: state, simulation: 'qr_preview' };
-  }
-  const active = delivery!;
-
-  return {
-    ok: true,
-    method: simulated.method,
-    simulation: 'qr_preview',
-    next: upsertRunningDelivery(state, {
-      ...active,
-      previewPickupVerified: true,
-    }),
-  };
-}
-
-/**
  * Mark pickup verified after live POST /pickup/verify Success.
- * Does not re-check the QR/box against local fixtures (server is authoritative).
+ * Pickup codes are validated only by the server.
  */
 export function markPickupVerifiedAfterServer(
   state: DemoOrdersSnapshot,
@@ -2536,192 +2122,24 @@ export function markPickupVerifiedAfterServer(
   method: import('@/orders/mockDeliveryServices').PickupVerifyMethod = 'qr',
 ): VerifyBagResult {
   if (state.transitionLock || state.busyOrderId != null) {
-    return { ok: false, reason: 'busy', next: state, simulation: 'live_api' };
+    return { ok: false, reason: 'busy', next: state };
   }
   const active = getRunningDelivery(state, orderId);
   if (!active) {
-    return { ok: false, reason: 'missing_delivery', next: state, simulation: 'live_api' };
+    return { ok: false, reason: 'missing_delivery', next: state };
   }
   if (active.stage !== 'arrived_pickup' && active.stage !== 'accepted') {
-    return { ok: false, reason: 'not_at_pickup', next: state, simulation: 'live_api' };
+    return { ok: false, reason: 'not_at_pickup', next: state };
   }
   if (active.previewPickupVerified) {
-    return { ok: false, reason: 'already_verified', next: state, simulation: 'live_api' };
+    return { ok: false, reason: 'already_verified', next: state };
   }
   return {
     ok: true,
     method,
-    simulation: 'live_api',
     next: upsertRunningDelivery(state, {
       ...active,
       previewPickupVerified: true,
     }),
   };
-}
-
-/** DEVELOPMENT-ONLY — mark pickup verified for one running order (test helper). */
-export function verifyAllActiveBagsPreview(
-  state: DemoOrdersSnapshot,
-  orderId?: string,
-): DemoOrdersSnapshot {
-  const targetId = resolveMutationOrderId(state, orderId);
-  if (!targetId) return state;
-  const active = getRunningDelivery(state, targetId);
-  if (!active) return state;
-  if (!active.pickupQrPayload && !active.pickupBoxNumber) return state;
-  return upsertRunningDelivery(state, {
-    ...active,
-    previewPickupVerified: true,
-  });
-}
-
-/** DEVELOPMENT-ONLY — simulate proof-of-delivery photo upload. */
-export function recordActiveDeliveryProof(
-  state: DemoOrdersSnapshot,
-  orderId: string,
-): RecordProofResult {
-  if (state.transitionLock || state.busyOrderId != null) {
-    return { ok: false, reason: 'busy', next: state, simulation: 'proof_preview' };
-  }
-  const delivery = getRunningDelivery(state, orderId);
-  const simulated = simulateProofPhotoCapture({
-    delivery,
-    orderId,
-  });
-  if (!simulated.ok) {
-    return { ok: false, reason: simulated.reason, next: state, simulation: 'proof_preview' };
-  }
-  const active = delivery!;
-  return {
-    ok: true,
-    simulation: 'proof_preview',
-    next: upsertRunningDelivery(state, {
-      ...active,
-      previewProofUploaded: true,
-    }),
-  };
-}
-
-/**
- * Test helper: advance one running order until en_route with pickup QR gates satisfied.
- * Defaults to the selected order. Stops once stage is en_route.
- */
-export function advanceToEnRouteWithPickupGates(
-  state: DemoOrdersSnapshot,
-  orderId?: string,
-): { ok: true; next: DemoOrdersSnapshot } | { ok: false; next: DemoOrdersSnapshot; reason: string } {
-  const targetId = resolveMutationOrderId(state, orderId);
-  if (!targetId) {
-    return { ok: false, next: state, reason: 'empty' };
-  }
-  let next = clearBusyOrder(state);
-  let guard = 0;
-  while (getRunningDelivery(next, targetId)?.stage !== 'en_route' && guard < 6) {
-    guard += 1;
-    const current = getRunningDelivery(next, targetId);
-    if (!current) {
-      return { ok: false, next, reason: 'wrong_order' };
-    }
-    if (current.stage === 'arrived_pickup') {
-      next = verifyAllActiveBagsPreview(next, targetId);
-    }
-    const step = advanceDeliveryStage(next, targetId);
-    if (!step.ok) {
-      return { ok: false, next: step.next, reason: step.reason };
-    }
-    next = clearBusyOrder(step.next);
-  }
-  if (getRunningDelivery(next, targetId)?.stage !== 'en_route') {
-    return { ok: false, next, reason: 'not_en_route' };
-  }
-  return { ok: true, next };
-}
-
-/**
- * Test helper: inject synthetic available offers so multi-accept can be exercised
- * without waiting for Step 2B feed unlock.
- */
-export function seedAvailableOrdersForTests(
-  state: DemoOrdersSnapshot,
-  orders: DemoOrderRequest[],
-): DemoOrdersSnapshot {
-  const known = new Set(state.available.map((order) => order.id));
-  const merged = [...state.available];
-  for (const order of orders) {
-    if (known.has(order.id)) continue;
-    if (state.runningById[order.id] || state.acceptedIds.includes(order.id)) continue;
-    merged.push({ ...order });
-    known.add(order.id);
-  }
-  return { ...state, available: merged };
-}
-
-/**
- * Test helper: advance to arrived_customer with pickup verified,
- * piece review + payment + proof confirmed (ready for Slide to Delivered).
- */
-export function advanceToCustomerHandoffReady(
-  state: DemoOrdersSnapshot,
-  orderId?: string,
-): { ok: true; next: DemoOrdersSnapshot } | { ok: false; next: DemoOrdersSnapshot; reason: string } {
-  const targetId = resolveMutationOrderId(state, orderId);
-  if (!targetId) {
-    return { ok: false, next: state, reason: 'empty' };
-  }
-
-  const toEnRoute = advanceToEnRouteWithPickupGates(state, targetId);
-  if (!toEnRoute.ok) return toEnRoute;
-  let next = clearBusyOrder(toEnRoute.next);
-
-  const toCustomer = advanceDeliveryStage(next, targetId);
-  if (!toCustomer.ok) {
-    return { ok: false, next: toCustomer.next, reason: toCustomer.reason };
-  }
-  next = clearBusyOrder(toCustomer.next);
-
-  const piece = ensurePieceReviewDraft(next, targetId);
-  if (!piece.ok) return { ok: false, next: piece.next, reason: piece.reason };
-  next = piece.next;
-  const confirmedPiece = confirmPieceReview(next, targetId);
-  if (!confirmedPiece.ok) {
-    return { ok: false, next: confirmedPiece.next, reason: confirmedPiece.reason };
-  }
-  next = confirmedPiece.next;
-
-  const deliveryForPay = getRunningDelivery(next, targetId);
-  if (!deliveryForPay) {
-    return { ok: false, next, reason: 'wrong_order' };
-  }
-  const paid = confirmCustomerPayment(
-    next,
-    targetId,
-    deliveryForPay.payment === 'Prepaid'
-      ? { paymentMode: 'prepaid' }
-      : { paymentMode: 'cash', cashCollectedConfirmed: true },
-  );
-  if (!paid.ok) {
-    return { ok: false, next: paid.next, reason: paid.reason };
-  }
-  next = paid.next;
-
-  const photo = addProofPhoto(next, targetId, `file://proof-${targetId}.jpg`);
-  if (!photo.ok) return { ok: false, next: photo.next, reason: photo.reason };
-  next = photo.next;
-  const confirmedPhotos = confirmProofPhotos(next, targetId);
-  if (!confirmedPhotos.ok) {
-    return { ok: false, next: confirmedPhotos.next, reason: confirmedPhotos.reason };
-  }
-  next = confirmedPhotos.next;
-
-  const otp = markDeliveryOtpVerified(next, targetId);
-  if (!otp.ok) {
-    return { ok: false, next: otp.next, reason: otp.reason };
-  }
-  next = otp.next;
-
-  const delivery = getRunningDelivery(next, targetId);
-  if (!delivery || !canOpenCompleteDelivery(delivery)) {
-    return { ok: false, next, reason: 'not_ready' };
-  }
-  return { ok: true, next };
 }

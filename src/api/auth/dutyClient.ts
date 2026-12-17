@@ -1,6 +1,6 @@
 /**
  * Duty check-in / check-out clients.
- * Live check-in Success (observed): HTTP 200 + `{ dutyStatus: "checked_in" }` — no Status field.
+ * Both mutations return the backend-issued shiftId and resulting dutyStatus.
  */
 
 import { resolveDriverEndpointPath } from '@/api/endpoints';
@@ -19,14 +19,19 @@ export type DutyCheckInPayload = {
   storeId: string;
   lat: number;
   lng: number;
-  accuracyMeters?: number;
 };
 
 export type DutyCheckOutPayload = {
-  shiftId?: string;
-  lat?: number;
-  lng?: number;
+  shiftId: string;
+  lat: number;
+  lng: number;
 };
+
+export function readDutyShiftId(body: unknown): string | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const value = (body as Record<string, unknown>).shiftId;
+  return typeof value === 'string' && value.trim() ? value : null;
+}
 
 function mapDutyResult(
   result: DriverHttpResult,
@@ -62,7 +67,6 @@ export async function checkInDriverDuty(
     lat: payload.lat,
     lng: payload.lng,
   };
-  if (payload.accuracyMeters != null) body.accuracyMeters = payload.accuracyMeters;
 
   const result = await driverHttpRequest({
     method: 'POST',
@@ -80,10 +84,11 @@ export async function checkOutDriverDuty(
   payload: DutyCheckOutPayload,
   options?: { signal?: AbortSignal },
 ): Promise<DriverAuthCallResult<Record<string, unknown>>> {
-  const body: Record<string, unknown> = {};
-  if (payload.shiftId) body.shiftId = payload.shiftId;
-  if (payload.lat != null) body.lat = payload.lat;
-  if (payload.lng != null) body.lng = payload.lng;
+  const body = {
+    shiftId: payload.shiftId,
+    lat: payload.lat,
+    lng: payload.lng,
+  };
 
   const result = await driverHttpRequest({
     method: 'POST',

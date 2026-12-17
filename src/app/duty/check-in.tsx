@@ -14,7 +14,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
 import { fetchDriverMe } from '@/api/auth/driverAuthClient';
-import { checkInDriverDuty } from '@/api/auth/dutyClient';
+import { checkInDriverDuty, readDutyShiftId } from '@/api/auth/dutyClient';
+import { canPersistDutyShift, writeSecureDutyShiftId } from '@/api/session/secureDutyShiftStore';
 import {
   inferApprovalStatus,
   inferDutyStatus,
@@ -28,13 +29,11 @@ import { DriverSidebar } from '@/components/sidebar/DriverSidebar';
 import { DUTY_STATUS_LABELS } from '@/constants/dutyDemo';
 import { colors, control, fonts, radii, space, typeScale } from '@/constants/theme';
 import { useDemoDuty } from '@/context/DemoDutyContext';
-import { useDemoOrders } from '@/context/DemoOrdersContext';
 import { useDemoSession } from '@/context/DemoSessionContext';
 import { useDriverDrawer } from '@/context/DriverDrawerContext';
 import { formatCheckInDateLabel } from '@/duty/checkInDisplay';
 import {
   resolveCheckedInHomePath,
-  resolveDutyStatusAfterSuccessfulCheckIn,
 } from '@/duty/postCheckInNavigation';
 import { readDeviceGpsFix } from '@/location/readDeviceGpsFix';
 import { resolveAccessRedirect } from '@/navigation/accessGuard';
@@ -64,7 +63,6 @@ export default function DutyCheckInScreen() {
     applyLiveProfileStatuses,
     releaseDutyBusy,
   } = useDemoDuty();
-  const { onDutyCheckIn } = useDemoOrders();
   const [errorHint, setErrorHint] = useState<string | null>(null);
   const [liveStoreId, setLiveStoreId] = useState<string | null>(null);
   const [storeAssignmentPending, setStoreAssignmentPending] = useState(false);
@@ -159,7 +157,6 @@ export default function DutyCheckInScreen() {
             // Already on duty per /me — skip duplicate POST, open Waiting for Orders.
             if (liveApproval === 'approved' && existingDuty === 'checked_in') {
               markLiveCheckedIn();
-              onDutyCheckIn();
               releaseDutyBusy();
               router.replace(waitingHref);
               return;
@@ -172,52 +169,35 @@ export default function DutyCheckInScreen() {
             if (liveApproval === 'approved' && !storeResolution.ok) {
               setStoreLookupNote(storeResolution.message);
             }
-            const canLiveCheckIn = liveApproval === 'approved' && storeResolution.ok;
-            if (!canLiveCheckIn) {
-              if (!onboardingBypass) {
-                setErrorHint(
-                  liveApproval !== 'approved'
-                    ? 'Check-in requires an approved partner account.'
-                    : !storeResolution.ok
-                      ? storeResolution.message
-                      : 'Check-in rejected: Drivers.StoreId missing on GET /me.',
-                );
-                releaseDutyBusy();
-                return;
-              }
-              const local = checkIn(1);
-              if (!local.ok) {
-                setErrorHint('Unable to check in right now. Please try again.');
-                releaseDutyBusy();
-                return;
-              }
-              onDutyCheckIn();
+            if (liveApproval !== 'approved' || !storeResolution.ok) {
+              setErrorHint(
+                liveApproval !== 'approved'
+                  ? 'Check-in requires an approved partner account.'
+                  : !storeResolution.ok
+                    ? storeResolution.message
+                    : 'No store is assigned to your account.',
+              );
               releaseDutyBusy();
-              router.replace(waitingHref);
+              return;
+            }
+
+            if (!(await canPersistDutyShift(session.phone))) {
+              setErrorHint('Secure shift storage is unavailable. Check in from the mobile driver app with a verified account.');
+              releaseDutyBusy();
               return;
             }
 
             const gps = await readDeviceGpsFix();
             if (!gps.ok) {
-              if (onboardingBypass) {
-                const local = checkIn(1);
-                if (local.ok) {
-                  onDutyCheckIn();
-                  releaseDutyBusy();
-                  router.replace(waitingHref);
-                  return;
-                }
-              }
               setErrorHint(gps.message);
               releaseDutyBusy();
               return;
             }
 
             const live = await checkInDriverDuty({
-              storeId: assignedStoreId!,
+              storeId: storeResolution.storeId,
               lat: gps.fix.lat,
               lng: gps.fix.lng,
-              accuracyMeters: gps.fix.accuracyMeters,
             });
             captureContractShape({
               endpoint: 'POST /api/driver/v1/duty/check-in',
@@ -227,58 +207,27 @@ export default function DutyCheckInScreen() {
               notes: ['live duty check-in', 'real device GPS'],
             });
             if (!live.ok) {
-              if (onboardingBypass) {
-                const local = checkIn(1);
-                if (local.ok) {
-                  onDutyCheckIn();
-                  releaseDutyBusy();
-                  router.replace(waitingHref);
-                  return;
-                }
-              }
               setErrorHint(live.message ?? 'Duty check-in was rejected by the server.');
               releaseDutyBusy();
               return;
             }
 
-            // POST succeeded — lock local duty to checked_in before /me (may lag).
-            markLiveCheckedIn();
-            const after = await fetchDriverMe();
-            if (after.ok) {
-              const next = mapDriverMeProfile(after.body);
-              const nextApprovalStatus = inferApprovalStatus(next);
-              const nextDutyStatus = resolveDutyStatusAfterSuccessfulCheckIn(
-                inferDutyStatus(next),
-              );
-              applyLiveProfileStatuses({
-                approvalStatus: nextApprovalStatus,
-                dutyStatus: nextDutyStatus,
-              });
-              captureContractShape({
-                endpoint: 'GET /api/driver/v1/me',
-                httpStatus: after.status,
-                success: after.ok,
-                body: after.body,
-                notes: ['post-duty-check-in verify', 'successful POST is fallback only if /me omits duty status'],
-              });
-              if ((nextApprovalStatus ?? liveApproval) !== 'approved') {
-                setErrorHint('Your account is no longer approved for duty.');
-                releaseDutyBusy();
-                return;
-              }
-              if (nextDutyStatus !== 'checked_in') {
-                setErrorHint('The server reports that you are checked out. Please check in again.');
-                releaseDutyBusy();
-                return;
-              }
-            } else {
-              applyLiveProfileStatuses({
-                approvalStatus: liveApproval,
-                dutyStatus: 'checked_in',
-              });
+            const shiftId = readDutyShiftId(live.body);
+            if (!shiftId) {
+              setErrorHint('Check-in succeeded but the server response did not include shiftId. Your shift may already be active; refresh duty status or contact support before trying again.');
+              releaseDutyBusy();
+              return;
             }
 
-            onDutyCheckIn();
+            const shiftStored = await writeSecureDutyShiftId(shiftId, session.phone);
+            if (!shiftStored) {
+              setErrorHint('Check-in was confirmed, but the shift ID could not be saved securely on this device. Do not retry check-in; contact support.');
+              releaseDutyBusy();
+              return;
+            }
+
+            markLiveCheckedIn();
+
             releaseDutyBusy();
             router.replace(waitingHref);
             return;
@@ -300,7 +249,6 @@ export default function DutyCheckInScreen() {
           return;
         }
 
-        onDutyCheckIn();
         releaseDutyBusy();
         router.replace(waitingHref);
       })();
@@ -310,9 +258,8 @@ export default function DutyCheckInScreen() {
       checkIn,
       liveAuth,
       markLiveCheckedIn,
-      onDutyCheckIn,
-      onboardingBypass,
       releaseDutyBusy,
+      session.phone,
     ],
   );
 

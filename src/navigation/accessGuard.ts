@@ -41,7 +41,6 @@ export const OPERATIONAL_PATHS = [
   '/delivery/pickup-scan',
   '/delivery/piece-review',
   '/delivery/payment',
-  '/delivery/scan-pay',
   '/delivery/payment-receipt',
   '/delivery/proof-of-delivery',
   '/delivery/final-review',

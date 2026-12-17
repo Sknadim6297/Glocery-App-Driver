@@ -373,6 +373,7 @@ export default function ProofOfDeliveryScreen() {
           </View>
         ) : null}
 
+
         <View style={[styles.cameraBottom, { paddingBottom: bottomPad }]}>
           <View style={styles.thumbRow} testID="proof-preview-list">
             {photos.length === 0 ? (

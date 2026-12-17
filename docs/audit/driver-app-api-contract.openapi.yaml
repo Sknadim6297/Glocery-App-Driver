@@ -12,7 +12,7 @@ info:
   contact:
     name: Driver App audit handover
 servers:
-  - url: https://api.supertrading.online
+  - url: https://api.jeepci.com
     description: PROPOSED shared API host (customer app default)
 tags:
   - name: Auth

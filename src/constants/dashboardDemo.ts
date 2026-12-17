@@ -1,13 +1,6 @@
-/**
- * Local demo data for the Driver Dashboard / New Orders / Active Delivery UI preview.
- * Not connected to live orders, earnings, or GPS.
- *
- * F0: store-assignment mock foundation. Stages stay a single forward machine;
- * `accepted` means “assigned and opened by driver” (legacy label kept for UI).
- */
+/** Order models and UI labels for backend assignments and deliveries. */
 
 import type { DemoOrderLineItem } from '@/constants/assignedOrderDemo';
-import { getAssignedOrderDetails } from '@/constants/assignedOrderDemo';
 
 /** Local camera proof photo — temporary URI, never uploaded in frontend preview. */
 export type DemoProofPhoto = {
@@ -64,10 +57,10 @@ export type DemoOrderRequest = {
   assignmentStatus?: string;
   /** Pickup store / hub name */
   pickup?: string;
-  /** Street-level pickup address (demo) */
+  /** Street-level pickup address */
   pickupAddress?: string;
   dropoff?: string;
-  /** Present only when demo route estimate is provided */
+  /** Present only when route estimate is provided */
   distance?: string;
   /** Explicitly labeled demo payout — not live earnings */
   payout?: string;
@@ -80,6 +73,12 @@ export type DemoOrderRequest = {
   eta?: string;
   payment?: DemoPaymentType;
   itemCount?: number;
+  items?: DemoOrderLineItem[];
+  pickupBoxNumber?: string;
+  pickupTableLabel?: string;
+  pickupQrPayload?: string;
+  pricingExtras?: OrderPricingExtras;
+  originalBillPaise?: number;
   itemsSummary?: string;
   status: DemoOrderStatus;
   /** Customer display name when provided by order data — never invent. */
@@ -102,12 +101,12 @@ export type DemoOrderRequest = {
    */
   offerDeadlineAt?: number;
   /**
-   * When true, order was assigned by store/admin in the mock foundation.
+   * When true, order was assigned by store/admin by the backend.
    * Driver cannot decline or let it radar-expire.
    */
   storeAssigned?: boolean;
-  /** Epoch ms when the store assignment was created (mock). */
-  assignedAt?: number;
+  /** Epoch ms when the store assignment was created. */
+  assignedAt?: string;
 };
 
 /** Local customer-call reason taxonomy (dialer intent — not call outcome). */
@@ -176,16 +175,9 @@ export type OrderBillSnapshot = {
 
 /**
  * How the customer payable was settled at handoff.
- * `demo_scan_pay` is LOCAL DEMO ONLY — never real UPI/bank settlement.
  */
-export type CustomerPaymentMode = 'cash' | 'demo_scan_pay' | 'prepaid';
+export type CustomerPaymentMode = 'cash' | 'prepaid';
 
-export type DemoScanPayStatus =
-  | 'qr_shown'
-  | 'simulated_success'
-  | 'simulated_failed';
-
-/** Per-order customer payment record written at Confirm Payment (local demo). */
 export type CustomerPaymentRecord = {
   orderId: string;
   mode: CustomerPaymentMode;
@@ -194,8 +186,6 @@ export type CustomerPaymentRecord = {
   amountPaise?: number;
   /** True only for cash that should enter the COD cash ledger. */
   writesCodLedger: boolean;
-  /** Present only for demo Scan & Pay. */
-  demoScanPayStatus?: DemoScanPayStatus;
   recordedAt: number;
 };
 
@@ -264,6 +254,8 @@ export type DemoActiveDelivery = {
   paymentStatus?: string;
   landmark?: string;
   deliveryInstructions?: string;
+  pickupLatitude?: number;
+  pickupLongitude?: number;
   dropoffLatitude?: number;
   dropoffLongitude?: number;
   /** Line items for piece review (F10) — from assigned fixtures. */
@@ -290,18 +282,18 @@ export type DemoActiveDelivery = {
    */
   pieceRejectionDraft?: Record<string, ItemRejectionDraft>;
   /**
-   * Explicit fee/tax/discount paise when ops / demo fixtures provide a complete set.
+   * Explicit fee/tax/discount paise when the backend provides a complete set.
    * Missing extras keep adjusted payables unresolved — never invent zeros.
    */
   pricingExtras?: OrderPricingExtras;
-  /** Auditable original bill from demo fixtures (integer paise). */
+  /** Auditable original bill from the backend (integer paise). */
   originalBillPaise?: number;
   /** Bill snapshot computed at piece-review confirm (integer paise only). */
   billSnapshot?: OrderBillSnapshot;
   /** True after driver confirms piece review for this active order. */
   pieceReviewConfirmed?: boolean;
   /**
-   * True after customer payment is confirmed (COD cash / demo scan / prepaid ack).
+   * True after customer payment is confirmed (cash or prepaid).
    * Required before product photo proof. Does not complete delivery or credit earnings.
    */
   customerPaymentConfirmed?: boolean;
@@ -315,9 +307,8 @@ export type DemoActiveDelivery = {
   /** True after driver confirms at least one proof photo for this order. */
   proofPhotoConfirmed?: boolean;
   /** DEVELOPMENT-ONLY — proof photo recorded for completion gate (local preview). */
-  previewProofUploaded?: boolean;
   /**
-   * True after customer delivery OTP verified (live API or local bypass/demo).
+   * True after customer delivery OTP verified by the server.
    * Required before Slide to Delivered.
    */
   deliveryOtpVerified?: boolean;
@@ -372,11 +363,6 @@ export type DemoHistoryEntry = {
   originalCollectAmount?: string;
   /** Customer payment mode at completion. */
   paymentMode?: CustomerPaymentMode;
-  /**
-   * Demo Scan & Pay was simulated locally — not bank settlement.
-   * Never written for cash or prepaid.
-   */
-  demoPaymentSimulated?: boolean;
   /** Earnings credited only for successful completed deliveries. */
   earningsCredited?: boolean;
   /** Driver delivery payout label when known — never the customer COD amount. */
@@ -385,187 +371,37 @@ export type DemoHistoryEntry = {
   completedAt?: number;
 };
 
-export const DEMO_TODAY_STATS = {
-  deliveries: '08',
-  earnings: '₹640',
-  pending: '02',
-} as const;
-
-/** Baseline “Accepted Today” for New Orders overview (demo label). */
-export const DEMO_ACCEPTED_TODAY_BASE = 3;
-
-/** Optional seed active trip for tests — not auto-injected into the live UI. */
-export const DEMO_SEED_ACTIVE_DELIVERY: DemoActiveDelivery = (() => {
-  const details = getAssignedOrderDetails('ACR148840');
-  return {
-    id: 'ACR148840',
-    stage: 'en_route' as const,
-    pickup: 'Mayapur Bazaar Hub',
-    pickupAddress: 'Main Market Complex, Mayapur',
-    dropoff: 'Goshala Road, Mayapur',
-    customerName: details?.customerName ?? 'Sourav Mitra',
-    customerPhone: details?.customerPhone,
-    storePhone: details?.storePhone,
-    distance: '2.8 km',
-    payout: '₹95',
-    eta: '12 min',
-    payment: 'Prepaid' as const,
-    itemCount: details?.items.length ?? 5,
-    itemsSummary: '5 grocery items',
-    items: details?.items,
-    pickupBoxNumber: details?.pickupBoxNumber,
-    pickupTableLabel: details?.pickupTableLabel,
-    pickupQrPayload: details?.pickupQrPayload,
-    /** Seed is already past pickup — treated as verified in this fixture. */
-    previewPickupVerified: true,
-    pieceReviewConfirmed: false,
-    proofPhotoDraft: undefined,
-    proofPhotoConfirmed: false,
-    previewProofUploaded: false,
-  };
-})();
-
-/**
- * Compact dashboard card fields derived from the seed active delivery.
- * Kept for Phase 4 compatibility; live UI reads context instead.
- */
-export const DEMO_ACTIVE_DELIVERY = {
-  id: DEMO_SEED_ACTIVE_DELIVERY.id,
-  statusLabel: 'Picked up · en route',
-  progress: 0.75,
-  dropoff: DEMO_SEED_ACTIVE_DELIVERY.dropoff,
-  eta: DEMO_SEED_ACTIVE_DELIVERY.eta ?? '12 min',
-} as const;
-
-/** Seed history rows for Delivery History (UI preview). */
-export const DEMO_HISTORY_SEED: DemoHistoryEntry[] = [
-  {
-    id: 'ACR148856',
-    payment: 'Cash on delivery',
-    total: '₹320.00',
-    status: 'completed',
-    time: '2:14 PM',
-    source: 'seed',
-    destination: 'Goshala Road, Mayapur',
-    earningsCredited: true,
-  },
-  {
-    id: 'ACR148851',
-    payment: 'Online',
-    total: '₹185.00',
-    status: 'completed',
-    time: '12:40 PM',
-    source: 'seed',
-    destination: 'Yoga Pith Road',
-    earningsCredited: true,
-  },
-  {
-    id: 'ACR148832',
-    payment: 'Cash on delivery',
-    total: '₹160.00',
-    status: 'completed',
-    time: '7:22 PM',
-    source: 'seed',
-    destination: 'Nabadwip Ghat Road',
-    earningsCredited: true,
-  },
-];
-
-export const DEMO_ORDER_REQUESTS: DemoOrderRequest[] = [
-  {
-    id: 'ACR148901',
-    pickup: 'Mayapur Bazaar Hub',
-    pickupAddress: 'Main Market Complex, Mayapur',
-    dropoff: 'Yoga Pith Road, near Guest House',
-    customerName: 'Ananya Das',
-    customerPhone: '+919830112201',
-    storePhone: '+913473245100',
-    distance: '2.4 km',
-    payout: '₹85',
-    eta: '18 min',
-    payment: 'Prepaid',
-    itemCount: 3,
-    itemsSummary: '3 grocery items',
-    status: 'Assigned',
-    storeAssigned: true,
-  },
-  {
-    id: 'ACR148902',
-    pickup: 'Iskcon Temple Gate',
-    pickupAddress: 'Temple Road entrance counter',
-    dropoff: 'Bhaktisiddhanta Road',
-    customerName: 'Rahul Sen',
-    customerPhone: '+919748223310',
-    storePhone: '+913473245100',
-    distance: '3.1 km',
-    payout: '₹110',
-    collectAmount: '₹420',
-    eta: '22 min',
-    payment: 'COD',
-    itemCount: 5,
-    itemsSummary: '5 grocery items',
-    status: 'Assigned',
-    storeAssigned: true,
-  },
-  {
-    id: 'ACR148903',
-    pickup: 'Mayapur Bazaar Hub',
-    pickupAddress: 'Cold storage bay B2',
-    dropoff: 'Nabadwip Ghat Road',
-    customerName: 'Priya Ghosh',
-    customerPhone: '+919433667788',
-    storePhone: '+913473245100',
-    distance: '4.0 km',
-    payout: '₹130',
-    eta: '28 min',
-    payment: 'Prepaid',
-    itemCount: 2,
-    itemsSummary: '2 grocery items',
-    status: 'Assigned',
-    storeAssigned: true,
-  },
-];
-
-/** Attach assigned fixture details when opening an active delivery. */
+/** Initialize the running delivery from the backend assignment. */
 export function toActiveDeliveryFromRequest(
   order: DemoOrderRequest,
-  includeDemoDetails = true,
 ): DemoActiveDelivery {
-  const details = includeDemoDetails ? getAssignedOrderDetails(order.id) : null;
   return {
     id: order.id,
-    /**
-     * Driver is already at the store after duty check-in — skip redundant
-     * "I've Arrived at Store" and start at pickup verification.
-     */
-    stage: 'arrived_pickup',
+    stage: 'accepted',
     pickup: order.pickup,
     pickupAddress: order.pickupAddress,
     dropoff: order.dropoff,
-    customerName: order.customerName ?? details?.customerName,
+    customerName: order.customerName,
     distance: order.distance,
     payout: order.payout,
-    collectAmount: order.collectAmount,
     eta: order.eta,
     payment: order.payment,
-    itemCount: details?.items.length ?? order.itemCount,
+    itemCount: order.itemCount,
     itemsSummary: order.itemsSummary,
-    storePhone: order.storePhone ?? details?.storePhone,
-    customerPhone: order.customerPhone ?? details?.customerPhone,
-    items: details?.items.map((item) => ({ ...item })),
-    pickupBoxNumber: details?.pickupBoxNumber,
-    pickupTableLabel: details?.pickupTableLabel,
-    pickupQrPayload: details?.pickupQrPayload,
-    pricingExtras: details?.pricingExtras
-      ? { ...details.pricingExtras }
+    storePhone: order.storePhone,
+    customerPhone: order.customerPhone,
+    items: order.items?.map((item) => ({ ...item })),
+    pickupBoxNumber: order.pickupBoxNumber,
+    pickupTableLabel: order.pickupTableLabel,
+    pickupQrPayload: order.pickupQrPayload,
+    pricingExtras: order.pricingExtras ? { ...order.pricingExtras }
       : undefined,
-    originalBillPaise: details?.originalBillPaise,
+    originalBillPaise: order.originalBillPaise,
     previewPickupVerified: false,
     pieceReviewDraft: undefined,
     pieceReviewConfirmed: false,
     proofPhotoDraft: undefined,
     proofPhotoConfirmed: false,
-    previewProofUploaded: false,
   };
 }
 
@@ -625,7 +461,6 @@ export function getArrivedCustomerCtaLabel(
     | 'pieceReviewConfirmed'
     | 'customerPaymentConfirmed'
     | 'proofPhotoConfirmed'
-    | 'previewProofUploaded'
   >,
 ):
   | 'Review items'
@@ -634,7 +469,7 @@ export function getArrivedCustomerCtaLabel(
   | 'Final Delivery Review' {
   if (!delivery.pieceReviewConfirmed) return 'Review items';
   if (!delivery.customerPaymentConfirmed) return 'Confirm Payment';
-  if (!delivery.proofPhotoConfirmed && !delivery.previewProofUploaded) {
+  if (!delivery.proofPhotoConfirmed) {
     return 'Take Product Photos';
   }
   return 'Final Delivery Review';

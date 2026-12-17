@@ -10,7 +10,7 @@ import type {
 import { DELIVERY_STAGES } from '@/constants/dashboardDemo';
 
 export type DriverOrderDetailItem = {
-  id: string;
+  id?: string;
   name?: string;
   qty?: number;
   consentedQty?: number;
@@ -24,11 +24,14 @@ export type DriverOrderDetailItem = {
 export type DriverOrderDetailPatch = {
   pickup?: string;
   pickupAddress?: string;
+  pickupLatitude?: number;
+  pickupLongitude?: number;
   dropoff?: string;
   customerName?: string;
   customerPhone?: string;
   storePhone?: string;
   payment?: DemoPaymentType;
+  paymentMethodLabel?: string;
   paymentStatus?: string;
   itemCount?: number;
   itemsSummary?: string;
@@ -42,6 +45,8 @@ export type DriverOrderDetailPatch = {
   pickupTableLabel?: string;
   pickupQrPayload?: string;
   stage?: DeliveryStage;
+  previewPickupVerified?: boolean;
+  originalBillPaise?: number;
   landmark?: string;
   deliveryInstructions?: string;
   dropoffLatitude?: number;
@@ -76,11 +81,18 @@ function readNumber(source: Record<string, unknown>, keys: string[]): number | n
 function unwrapOrderRecord(body: unknown): Record<string, unknown> | null {
   const root = asRecord(body);
   if (!root) return null;
-  for (const key of ['order', 'Order', 'data', 'Data', 'result', 'Result']) {
-    const nested = asRecord(root[key]);
-    if (nested) return nested;
+  let row = root;
+  let fields = root;
+  for (let depth = 0; depth < 4; depth += 1) {
+    const nested = ['order', 'Order', 'data', 'Data', 'result', 'Result']
+      .map((key) => asRecord(row[key]))
+      .find((candidate) => candidate != null);
+    if (!nested) break;
+    // Some envelopes put the lines beside the order rather than inside it.
+    fields = { ...fields, ...nested };
+    row = nested;
   }
-  return root;
+  return fields;
 }
 
 function mapPayment(raw: string | null): DemoPaymentType | undefined {
@@ -142,7 +154,7 @@ function extractItemsList(row: Record<string, unknown>): unknown[] {
   return [];
 }
 
-function mapLineItem(raw: unknown, index: number): DriverOrderDetailItem | null {
+function mapLineItem(raw: unknown): DriverOrderDetailItem | null {
   const row = asRecord(raw);
   if (!row) return null;
   const name = readString(row, [
@@ -174,9 +186,7 @@ function mapLineItem(raw: unknown, index: number): DriverOrderDetailItem | null 
   const variant = readString(row, ['variant', 'Variant', 'size', 'Size']);
   const unit = readString(row, ['unit', 'Unit']) ?? undefined;
   return {
-    id:
-      readString(row, ['id', 'Id', 'productId', 'ProductId', 'lineId', 'LineId']) ??
-      `api-line-${index + 1}`,
+    id: readString(row, ['lineId', 'LineId', 'id', 'Id', 'productId', 'ProductId']) ?? undefined,
     name: name ? (variant ? `${name} (${variant})` : name) : undefined,
     qty: qty ?? undefined,
     consentedQty: consented ?? undefined,
@@ -195,6 +205,7 @@ function mapLineItem(raw: unknown, index: number): DriverOrderDetailItem | null 
 /** Returns null when the body has no usable order identity/fields. */
 export function mapDriverOrderDetailToDeliveryPatch(
   body: unknown,
+  expectedOrderId?: string,
 ): DriverOrderDetailPatch | null {
   const row = unwrapOrderRecord(body);
   if (!row) return null;
@@ -208,6 +219,7 @@ export function mapDriverOrderDetailToDeliveryPatch(
     'id',
     'Id',
   ]);
+  if (id && expectedOrderId && id !== expectedOrderId) return null;
   const patch: DriverOrderDetailPatch = {};
 
   const pickup = readString(row, [
@@ -220,20 +232,28 @@ export function mapDriverOrderDetailToDeliveryPatch(
   ]);
   if (pickup) patch.pickup = pickup;
 
-  const pickupAddress = readString(row, [
-    'pickupAddress',
-    'PickupAddress',
-    'storeAddress',
-    'StoreAddress',
-    'pickupLine1',
-  ]);
+  const storeAddresses = [row.pickupAddress, row.PickupAddress, row.storeAddress, row.StoreAddress];
+  const pickupAddress = storeAddresses.map(formatAddressBlock).find(Boolean) ?? readString(row, ['pickupLine1']);
   if (pickupAddress) patch.pickupAddress = pickupAddress;
+  for (const address of storeAddresses) {
+    const fields = asRecord(address);
+    if (!fields) continue;
+    const latitude = readNumber(fields, ['latitude', 'Latitude', 'lat', 'Lat']);
+    const longitude = readNumber(fields, ['longitude', 'Longitude', 'lng', 'Lng']);
+    if (latitude != null && longitude != null && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
+      patch.pickupLatitude = latitude;
+      patch.pickupLongitude = longitude;
+      break;
+    }
+  }
 
   const dropoff =
     formatAddressBlock(row.deliveryAddress) ??
     formatAddressBlock(row.DeliveryAddress) ??
     formatAddressBlock(row.address) ??
     formatAddressBlock(row.Address) ??
+    formatAddressBlock(row.customerAddress) ??
+    formatAddressBlock(row.CustomerAddress) ??
     readString(row, [
       'dropoff',
       'Dropoff',
@@ -261,6 +281,8 @@ export function mapDriverOrderDetailToDeliveryPatch(
     'Instructions',
     'notes',
     'Notes',
+  ]) ?? readString(asRecord(row.DeliveryAddress) ?? asRecord(row.deliveryAddress) ?? {}, [
+    'instructions', 'Instructions', 'deliveryInstructions', 'DeliveryInstructions',
   ]);
   if (deliveryInstructions) patch.deliveryInstructions = deliveryInstructions;
 
@@ -285,17 +307,10 @@ export function mapDriverOrderDetailToDeliveryPatch(
   const storePhone = readString(row, ['storePhone', 'StorePhone', 'hubPhone', 'HubPhone']);
   if (storePhone) patch.storePhone = storePhone;
 
-  const payment = mapPayment(
-    readString(row, [
-      'payment',
-      'Payment',
-      'paymentMode',
-      'PaymentMode',
-      'paymentMethod',
-      'PaymentMethod',
-    ]),
-  );
+  const paymentMethod = readString(row, ['paymentMethod', 'PaymentMethod']);
+  const payment = mapPayment(paymentMethod ?? readString(row, ['payment', 'Payment', 'paymentMode', 'PaymentMode']));
   if (payment) patch.payment = payment;
+  if (paymentMethod) patch.paymentMethodLabel = paymentMethod;
 
   const paymentStatus = readString(row, [
     'paymentStatus',
@@ -306,7 +321,7 @@ export function mapDriverOrderDetailToDeliveryPatch(
   if (paymentStatus) patch.paymentStatus = paymentStatus;
 
   const mappedItems = extractItemsList(row)
-    .map((item, index) => mapLineItem(item, index))
+    .map(mapLineItem)
     .filter((item): item is DriverOrderDetailItem => item != null);
   if (mappedItems.length > 0) {
     patch.items = mappedItems;
@@ -352,21 +367,16 @@ export function mapDriverOrderDetailToDeliveryPatch(
         );
   if (orderTotal) patch.orderTotal = orderTotal;
 
-  const collectAmount = formatMoney(
-    readNumber(row, [
-      'collectAmount',
-      'CollectAmount',
-      'totalAmount',
-      'TotalAmount',
-      'grandTotal',
-      'GrandTotal',
-      'orderAmount',
-      'OrderAmount',
-      'amountToCollect',
-      'AmountToCollect',
-    ]),
-  );
+  const collectPaise = readNumber(row, ['collectAmountPaise', 'CollectAmountPaise']);
+  const collectAmount = formatMoney(collectPaise == null
+    ? readNumber(row, ['collectAmount', 'CollectAmount', 'amountToCollect', 'AmountToCollect'])
+    : collectPaise / 100);
   if (collectAmount) patch.collectAmount = collectAmount;
+
+  const originalBillPaise = readNumber(row, ['originalBillPaise', 'OriginalBillPaise']);
+  if (originalBillPaise != null) patch.originalBillPaise = originalBillPaise;
+  const pickupVerified = row.pickupVerified ?? row.PickupVerified;
+  if (typeof pickupVerified === 'boolean') patch.previewPickupVerified = pickupVerified;
 
   const distance = readString(row, ['distance', 'Distance', 'distanceText', 'DistanceText']);
   if (distance) patch.distance = distance;
@@ -429,7 +439,7 @@ export function mapDriverOrderDetailToDeliveryPatch(
   const addrCoords = asRecord(row.DeliveryAddress) ?? asRecord(row.deliveryAddress);
   const nestedLat = lat ?? readNumber(addrCoords ?? {}, ['Latitude', 'latitude', 'lat', 'Lat']);
   const nestedLng = lng ?? readNumber(addrCoords ?? {}, ['Longitude', 'longitude', 'lng', 'Lng']);
-  if (nestedLat != null && nestedLng != null) {
+  if (nestedLat != null && nestedLng != null && Math.abs(nestedLat) <= 90 && Math.abs(nestedLng) <= 180) {
     patch.dropoffLatitude = nestedLat;
     patch.dropoffLongitude = nestedLng;
   }

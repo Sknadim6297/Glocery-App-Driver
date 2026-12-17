@@ -55,7 +55,7 @@ export function DriverLocationController() {
       setLocationHeartbeatInFlight(true);
       try {
         const gps = await readDeviceGpsFix();
-        if (!gps.ok || cancelled) return;
+        if (!gps.ok || cancelled || !eligibleRef.current) return;
         if (shouldSkipHeartbeatSend(lastSentRef.current, gps.fix)) return;
 
         const body = buildHeartbeatBody(gps.fix, busyOrderRef.current);
