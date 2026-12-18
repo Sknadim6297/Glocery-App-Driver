@@ -216,16 +216,9 @@ export async function driverHttpRequest(init: DriverRequestInit): Promise<Driver
         };
       }
 
-      const underlying =
-        error instanceof Error
-          ? error.message.slice(0, 180)
-          : typeof error === 'string'
-            ? error.slice(0, 180)
-            : 'unknown';
-      const normalized = createNormalizedApiError('network', {
-        message: `Unable to connect. Please check your network and try again. (${underlying})`,
-        body: { underlying },
-      });
+      // Do not surface or log raw runtime/network exception text: it can contain
+      // implementation details such as URLs, proxy configuration, or request data.
+      const normalized = createNormalizedApiError('network');
       logDriverApiCall({
         method: init.method,
         path: init.path,
@@ -233,7 +226,6 @@ export async function driverHttpRequest(init: DriverRequestInit): Promise<Driver
         category: 'network',
         endpointId: init.endpointId,
         message: normalized.message,
-        body: { underlying },
       });
       return { ok: false, status: 0, body: null, error: normalized };
     } finally {
